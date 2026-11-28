@@ -155,6 +155,39 @@ Los «0,55 m» de antes eran el promedio: los muros exteriores andan en 0,6–0,
 Algunos tramos quedaron en el grupo equivocado (los del arco inferior cerca de las puntas salieron como «D», y un machón
 de arriba a la derecha como «A2»): se corrigen al revisarlo. Datos: `relevamiento.json` → `nucleo_trazado`.
 
+## Núcleo cerrado (corrección del usuario, 28/11)
+
+Sin caladuras: todos los muros cerrados, como en el dibujo del usuario sobre el trazado (el arco exterior del banco
+corrido, el arco inferior entero, el muro transversal de punta a punta y un muro corto más en u = 1,9 m). Cada «ojo» va
+a la app como **una pieza especial** (un perfil: el contorno exterior de los muros y sus 11 celdas como huecos), con los
+espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_cerrado.json`.
+
+## Primer modelo en la app (para ver el 3D; todavía no está en el menú de ejemplos)
+
+`src/engine/ejemploLeeza.ts` (`ejemploLeeza('lamina')` u `ejemploLeeza('alineada')`), con los datos de
+`src/engine/datosLeeza.ts`:
+
+- 46 niveles sobre PB (F1 a F46, techo a +190,50) y 4 subsuelos, con la piel medida (por debajo de 17 m la base se mete:
+  supuesto).
+- Cada losa es la elipse 0,3 m adentro de la piel, menos el atrio. **El atrio es una franja recta** (supuesto: en las
+  plantas es una «S» que abraza los núcleos): 10 m en el 2º y 19 m en el 10º (medidos con las columnas del atrio), 19 m
+  hasta los 150 m y 13 m arriba (supuesto); gira 45° antihorario de abajo arriba desde 131,5° (medido: 131,7° en el 2º
+  y 136,6° en el 10º; el resto, supuesto). Cada losa sigue siendo un solo contorno: las dos mitades se unen por una tira
+  de 0,3 m en una punta.
+- Los dos núcleos cerrados, del fondo al techo, una pieza por viento cada uno.
+- Las 26 columnas del pórtico como tubos rellenos (Ø 900 a 600 mm), un tramo vertical por piso sobre la elipse del anillo
+  (siguen la panza en escalones de un piso); las que caen en el atrio de un piso no van en ese piso. Solo peso.
+- **Faltan:** las columnas del atrio, los cuatro anillos-cinturón y los puentes, y el viento de Pekín (supuesto V = 38 m/s).
+- Con el método CIRSOC se calcula sin errores y nada queda en «no verifica» (pruebas en `ejemploLeeza.test.ts`).
+
+Opción A (como en la lámina): transparente, desde arriba, corte en el 10º visto desde arriba, render y pisos separados.
+
+![3D opción A](progreso_4_3d_opcion_A.png)
+
+Opción B (eje largo sobre x), las mismas vistas:
+
+![3D opción B](progreso_5_3d_opcion_B.png)
+
 ## Para revisar con el usuario
 
 1. Elegir entre la opción A y la B (o dejar las dos) cuando se armen.
