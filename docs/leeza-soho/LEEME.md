@@ -126,11 +126,38 @@ En la figura de arriba van en verde y numeradas (en la opción A, igual que en l
 - **3 y 6:** en el borde del atrio, en la curva de la «S», cerca del centro.
 - **4 y 5:** redondas y sueltas dentro del piso, entre el anillo y el atrio.
 
-Propuesta: 1, 2, 3, 6, 7 y 8 son las **columnas del atrio** del diagrama de ZHA (curvatura 3D, siguen el giro del
-atrio); 4 y 5 son columnas secundarias del piso. Falta que el usuario lo confirme.
+**Confirmado (28/11):** 1, 2, 3, 6, 7 y 8 son las **columnas del atrio** del diagrama de ZHA (curvatura 3D, siguen el
+giro del atrio); 4 y 5 son columnas secundarias del piso.
+
+Del 2º al 10º, las columnas del atrio de las puntas se separan (el arco que dejan pasa de unos 26° a 42°) y las dos del
+centro se alejan del eje de 4,6 a 12,6 m: **la grieta se abre hacia arriba**, como se ve en el corte B-B. No es un giro
+rígido; para medir el giro de 45° del atrio hacen falta plantas de más arriba.
+
+## Núcleos: primer trazado de los muros
+
+![núcleo](progreso_3_nucleo.png)
+
+Sobre la planta del 10º, en los ejes del núcleo (u a lo largo, t a lo ancho; el centro en (9,65; 17,09) m y el eje u a
+163° de x en la lámina; el otro núcleo es el mismo girado 180°). Primera pasada automática: esqueleto de los muros negros
+y tramos rectos (los arcos quedan como poligonales). Espesores medios por grupo:
+
+| Grupo | Qué es | Espesor |
+|---|---|---|
+| A1 | arco exterior del banco de ascensores (machones entre aberturas) | 0,65 m |
+| A2 | arco interior del banco (el pasillo) | 0,44 m |
+| A3 | tabiques radiales del banco | 0,54 m |
+| C | arco inferior (abierto en el medio: la entrada al núcleo) | 0,62 m |
+| D | muro transversal (t ≈ −3,8 m) | 0,49 m |
+| E | muros interiores de escaleras y plenos | 0,35 m |
+| P | puntas | 0,44 m |
+
+Los «0,55 m» de antes eran el promedio: los muros exteriores andan en 0,6–0,65 m y los interiores en 0,35–0,5 m.
+Algunos tramos quedaron en el grupo equivocado (los del arco inferior cerca de las puntas salieron como «D», y un machón
+de arriba a la derecha como «A2»): se corrigen al revisarlo. Datos: `relevamiento.json` → `nucleo_trazado`.
 
 ## Para revisar con el usuario
 
 1. Elegir entre la opción A y la B (o dejar las dos) cuando se armen.
-2. Confirmar la lectura de las 8 columnas fuera del anillo.
+2. Revisar el trazado del núcleo: tramos que falten o sobren, grupos mal asignados y qué aberturas son reales (las del
+   arco exterior del banco y la entrada del arco inferior).
 3. Si aparecen plantas de más arriba, medir el giro del atrio piso por piso.
