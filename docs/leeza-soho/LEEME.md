@@ -169,28 +169,32 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
 
 - 46 niveles sobre PB (F1 a F46, techo a +190,50) y 4 subsuelos, con la piel medida (por debajo de 17 m la base se mete:
   supuesto).
-- Cada losa es la elipse 0,3 m adentro de la piel, menos el atrio. **El atrio es una franja recta** (supuesto: en las
-  plantas es una «S» que abraza los núcleos): 10 m en el 2º y 19 m en el 10º (medidos con las columnas del atrio), 19 m
-  hasta los 150 m y 13 m arriba (supuesto); gira 45° antihorario de abajo arriba desde 131,5° (medido: 131,7° en el 2º
-  y 136,6° en el 10º; el resto, supuesto). Cada losa sigue siendo un solo contorno: las dos mitades se unen por una tira
-  de 0,3 m en una punta.
+- Cada losa es la elipse 0,3 m adentro de la piel, menos el atrio, que la parte en **dos mitades separadas** (de piel a
+  piel). El vacío del piso es una **franja recta**: en el 10º, las dos líneas de vidrio pegadas a los núcleos son
+  paralelas y están a 18,2 m (medido en la planta), y por ellas pasan las columnas del atrio (1-3-7 de un lado y 2-6-8
+  del otro, a ±9,5 m de la línea del centro). Las «alas» curvas rayadas de la planta son el vidrio del atrio que gira
+  (de otros pisos, visto desde arriba): no son losa de este piso. Ancho: 10 m en el 2º y 19 m en el 10º (medidos), 19 m
+  hasta los 150 m y 13 m arriba (supuesto). Dirección: 131,7° en el 2º y 136,6° en el 10º (medidas) y de ahí gira hasta
+  45° en el techo (supuesto). Para que la losa sea un solo contorno, las dos mitades se unen con una costura de ancho
+  cero en una punta (no agrega área ni se ve).
 - Los dos núcleos cerrados, del fondo al techo, una pieza por viento cada uno.
 - Las 26 columnas del pórtico como tubos rellenos (Ø 900 a 600 mm), un tramo vertical por piso sobre la elipse del anillo
   (siguen la panza en escalones de un piso); las que caen en el atrio de un piso no van en ese piso. Solo peso.
 - **Faltan:** las columnas del atrio, los cuatro anillos-cinturón y los puentes, y el viento de Pekín (supuesto V = 38 m/s).
 - Con el método CIRSOC se calcula sin errores y nada queda en «no verifica» (pruebas en `ejemploLeeza.test.ts`).
 
-Opción A (como en la lámina): transparente, desde arriba, corte en el 10º visto desde arriba, render y pisos separados.
+**Orientación elegida: la de la lámina (opción A).** Primera versión (con la tira de 0,3 m, descartada):
 
-![3D opción A](progreso_4_3d_opcion_A.png)
+![3D opción A, primera versión](progreso_4_3d_opcion_A.png)
 
-Opción B (eje largo sobre x), las mismas vistas:
+Segunda versión, con las dos mitades separadas (transparente, desde arriba, corte en el 10º visto desde arriba, de los
+dos lados donde abre la grieta y render):
 
-![3D opción B](progreso_5_3d_opcion_B.png)
+![3D atrio v2](progreso_6_3d_atrio_v2.png)
 
 ## Para revisar con el usuario
 
-1. Elegir entre la opción A y la B (o dejar las dos) cuando se armen.
+1. ~~Elegir la orientación~~: la de la lámina (28/11).
 2. Revisar el trazado del núcleo: tramos que falten o sobren, grupos mal asignados y qué aberturas son reales (las del
    arco exterior del banco y la entrada del arco inferior).
 3. Si aparecen plantas de más arriba, medir el giro del atrio piso por piso.
