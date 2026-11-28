@@ -185,6 +185,12 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
   franja: de 8,6 a 24,6 m a lo largo del atrio y hasta 4,3 m hacia adentro (medido sobre las curvas). En los otros pisos
   se toman en proporción (a lo largo, respecto de dónde llega la franja a la piel; hacia adentro, respecto del ancho de
   la franja) y giran con el atrio: en la planta del 10º, el abanico rayado son esos bordes de los pisos de abajo.
+  **A revisar (observación del usuario, 28/11): la curva se pronuncia más a medida que baja la torre.** En el 10º, en los
+  ejes de la cuerda 2 → 6, los arcos del abanico (los pisos de abajo) llegan todos cerca de la columna 6, pero del otro
+  lado no terminan en la columna 2: bajan hasta u ≈ −5, n ≈ −6 m, que es donde está la columna 2 en el 2º. Cada piso
+  tiene su lóbulo entre sus propias columnas del atrio, que se mueven con la altura; en el 2º (vestíbulo, +4,10) los
+  lóbulos son grandes huecos redondeados en las dos puntas. Falta medir el borde de la losa del 2º (el usuario lo va a
+  marcar sobre la planta) para pasar de «proporción constante» a una ley que cambie con la altura.
 - Los dos núcleos cerrados, del fondo al techo, una pieza por viento cada uno.
 - Las 26 columnas del pórtico como tubos rellenos (Ø 900 a 600 mm), un tramo vertical por piso sobre la elipse del anillo
   (siguen la panza en escalones de un piso); las que caen en el atrio de un piso no van en ese piso. Solo peso.
