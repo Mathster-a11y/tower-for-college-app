@@ -30,4 +30,15 @@ describe('distancia de una pieza al centro de la losa', () => {
     const O = centroLosa(q, iPB);
     expect(O.x).toBeCloseTo(20, 6); expect(O.y).toBeCloseTo(5, 6);
   });
+  it('hasta los ejes de simetría (el origen, como la planilla) y el muro solo', () => {
+    const d = distanciaAlCentro(p, 'M53', 'A', iPB, { centro: 'simetria' })!;
+    expect(d.O).toEqual({ x: 0, y: 0 });
+    expect(d.dx).toBeCloseTo(-5.4, 6); expect(d.dy).toBeCloseTo(3.605, 6);
+    // el muro solo: M53 está a y = 9 (su baricentro), no en el de la pieza T1
+    const m = distanciaAlCentro(p, 'M53', 'A', iPB, { centro: 'simetria', alcance: 'muro' })!;
+    expect(m.muros).toEqual(['M53']); expect(m.dx).toBeCloseTo(-5.4, 6); expect(m.dy).toBeCloseTo(9, 6);
+    // con la losa de esta planta (esquinas redondeadas, no simétrica) O no cae en el origen
+    const l = distanciaAlCentro(p, 'M53', 'A', iPB, { centro: 'losa' })!;
+    expect(Math.hypot(l.O.x, l.O.y)).toBeGreaterThan(0.05);
+  });
 });

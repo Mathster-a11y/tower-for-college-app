@@ -1,6 +1,7 @@
 /**
- * Distancia de una pieza al centro de la planta (herramienta «Distancia al centro» de Ayudas): el baricentro G de la
- * pieza (la sección de todos sus muros juntos, ponderada por área), el centro O de la losa del nivel (su baricentro), las
+ * Distancia de una pieza (o de un muro solo) al centro de la planta (herramienta «Distancia al centro» de Ayudas): el
+ * baricentro G de la pieza (la sección de todos sus muros juntos, ponderada por área) o del muro, el centro O (los ejes de
+ * simetría de la planta, el origen, o el baricentro de la losa del nivel), las
  * componentes Δx y Δy de O a G y la distancia polar r con el ángulo θ, desde el eje +x y antihorario (0° a 360°).
  * La pieza es la del viento elegido (piezaA o piezaB del muro); un muro sin pieza se mide solo.
  */
@@ -38,10 +39,26 @@ export function baricentroPieza(p: Proyecto, muroId: string, dir: 'A' | 'B'): { 
   return { pieza: nombre || m0.id, sinPieza: !nombre, muros: ms.map(m => m.id), G: { x: Sx / A, y: Sy / A } };
 }
 
-export function distanciaAlCentro(p: Proyecto, muroId: string, dir: 'A' | 'B', iNivel: number): DistanciaCentro | null {
-  const b = baricentroPieza(p, muroId, dir);
+/** el muro solo: su baricentro (el de su sección) */
+export function baricentroMuro(p: Proyecto, muroId: string): { pieza: string; sinPieza: boolean; muros: string[]; G: Punto } | null {
+  const m = p.muros.find(x => x.id === muroId);
+  if (!m) return null;
+  const pr = propiedades(perfilDeMuro(m));
+  return { pieza: m.id, sinPieza: true, muros: [m.id], G: { x: pr.xg, y: pr.yg } };
+}
+
+export interface OpcionesDistancia {
+  /** hasta dónde se mide: los ejes de simetría de la planta (el origen, como la planilla y la guía) o el baricentro de la losa del nivel */
+  centro?: 'simetria' | 'losa';
+  /** qué se mide: el baricentro de toda la pieza del muro (en el viento elegido) o el del muro solo */
+  alcance?: 'pieza' | 'muro';
+}
+
+export function distanciaAlCentro(p: Proyecto, muroId: string, dir: 'A' | 'B', iNivel: number, op: OpcionesDistancia = {}): DistanciaCentro | null {
+  const b = op.alcance === 'muro' ? baricentroMuro(p, muroId) : baricentroPieza(p, muroId, dir);
   if (!b) return null;
-  const O = centroLosa(p, iNivel), dx = b.G.x - O.x, dy = b.G.y - O.y, r = Math.hypot(dx, dy);
+  // (los ejes de simetría de la planta son los ejes del dibujo: el origen, desde donde la planilla mide cada pieza)
+  const O = op.centro === 'simetria' ? { x: 0, y: 0 } : centroLosa(p, iNivel), dx = b.G.x - O.x, dy = b.G.y - O.y, r = Math.hypot(dx, dy);
   const th = (Math.atan2(dy, dx) * 180) / Math.PI;
   return { ...b, O, dx, dy, r, theta: r < 1e-9 ? 0 : (th + 360) % 360 };
 }
