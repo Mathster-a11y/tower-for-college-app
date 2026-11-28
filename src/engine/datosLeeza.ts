@@ -25,3 +25,9 @@ export const NUCLEO_HUECOS: [number, number][][] = [
 /** centro del núcleo de arriba y dirección de su eje u, en los ejes de la lámina (el otro es el mismo girado 180°) */
 export const NUCLEO_CENTRO: [number, number] = [9.65, 17.09];
 export const NUCLEO_EJE: [number, number] = [-0.9561, 0.29304];
+/**
+ * pasillo de 3,0 m alrededor de cada núcleo (medido en el 10º sobre la línea que marcó el usuario: mediana 2,96 m, de
+ * 2,6 a 3,3 m): la losa llega siempre hasta acá, aunque el atrio pase al lado. Contorno del núcleo agrandado 3 m, en
+ * sus ejes (u, t)
+ */
+export const NUCLEO_PASILLO: [number, number][] = [[17.68, 3.26], [17.12, 3.88], [12.98, 7.48], [9.1, 9.66], [4.5, 10.9], [-0.08, 11.28], [-3.88, 11.06], [-8.58, 10.2], [-9.14, 10.04], [-12.7, 8.6], [-13.52, 8.12], [-16.32, 5.88], [-16.8, 5.42], [-17.08, 5.04], [-17.44, 4.32], [-17.62, 3.64], [-17.64, 2.94], [-17.54, 2.38], [-17.34, 1.84], [-16.92, 1.16], [-16.24, -0.4], [-16.02, -1.16], [-14.78, -3.58], [-13.18, -5.44], [-12.3, -6.34], [-9.14, -8.48], [-8.5, -8.78], [-5.16, -9.96], [-2.52, -10.52], [-1.36, -10.56], [0.98, -10.5], [2.7, -10.3], [6.24, -9.28], [10.0, -7.56], [12.4, -5.92], [15.3, -3.42], [15.82, -2.68], [17.82, -0.48], [18.08, 0.04], [18.26, 0.64], [18.32, 1.56], [18.12, 2.42]];

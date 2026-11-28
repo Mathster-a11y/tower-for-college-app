@@ -4,8 +4,8 @@
  *
  *  - Piel: cilindro elíptico con panza (cortes B-B y A-A, de 75 × 58 m a 17 m de altura a 84,8 × 68,5 m entre los 92 y
  *    los 106 m). Debajo de los 17 m la base se mete hasta el anillo de columnas de PB más 3 m (supuesto).
- *  - Atrio: una franja recta por el centro que parte cada losa en dos mitades separadas (en el 10º, la parte central
- *    del vacío es recta, de 18 a 19 m, pegada a los núcleos). Ancho de 10 m en el 2º y 19 m en el 10º (columnas del
+ *  - Atrio: una franja recta por el centro que parte cada losa en dos mitades separadas, pero la losa llega siempre a un
+ *    pasillo de 3 m alrededor de cada núcleo (medido en el 10º). Ancho de 10 m en el 2º y 19 m en el 10º (columnas del
  *    atrio), 19 m hasta los 150 m y 13 m arriba (supuesto); dirección medida en el 2º y el 10º, y de ahí gira hasta 45°
  *    en el techo (supuesto).
  *  - Núcleos: dos «ojos» cerrados (sin caladuras, corrección del usuario), cada uno una pieza especial (perfil con sus
@@ -19,7 +19,8 @@
  */
 import type { Muro, Nivel, Proyecto, VerticeContorno } from './modelo';
 import { ponerPerfil, type VerticePerfil } from './perfil';
-import { FI_COLUMNAS, NUCLEO_CENTRO, NUCLEO_CONTORNO, NUCLEO_EJE, NUCLEO_HUECOS, PERFIL_LEEZA } from './datosLeeza';
+import { FI_COLUMNAS, NUCLEO_CENTRO, NUCLEO_CONTORNO, NUCLEO_EJE, NUCLEO_HUECOS, NUCLEO_PASILLO, PERFIL_LEEZA } from './datosLeeza';
+import { diferencia, interseccion, union } from './poligonos';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -62,39 +63,47 @@ export const atrioLeeza = (z: number) => ({ ancho: interp(ANCHO_ATRIO, z, 1), di
 function elipse(largo: number, corto: number, giro: number, n = 96): P[] {
   return Array.from({ length: n }, (_, k) => { const t = (2 * Math.PI * k) / n; return rot({ x: (largo / 2) * Math.cos(t), y: (corto / 2) * Math.sin(t) }, giro); });
 }
+/** un núcleo (o su pasillo) en los ejes de la lámina: el de arriba (sg = 1) o el de abajo, girado 180° (sg = −1) */
+function enLamina(pts: [number, number][], sg: number): P[] {
+  const e1 = { x: NUCLEO_EJE[0], y: NUCLEO_EJE[1] }, e2 = { x: -e1.y, y: e1.x };
+  return pts.map(([u, t]) => ({ x: sg * (NUCLEO_CENTRO[0] + u * e1.x + t * e2.x), y: sg * (NUCLEO_CENTRO[1] + u * e1.y + t * e2.y) }));
+}
+const anillo = (v: P[]): [number, number][] => v.map(p => [p.x, p.y]);
+const areaP = (v: P[]) => v.reduce((s, a, i) => { const b = v[(i + 1) % v.length]; return s + a.x * b.y - b.x * a.y; }, 0) / 2;
+
 /**
- * losa: la elipse menos la franja del atrio (|s| < h, con s la distancia a la línea del atrio): quedan dos mitades
- * separadas. Para que la losa sea un solo contorno, las dos mitades se unen con una costura de ancho cero en una punta
- * (el contorno va y vuelve por la misma línea, como hace la triangulación con los huecos): no agrega área ni se ve.
+ * losa de un piso, en los ejes de la lámina: la elipse menos la franja del atrio (|s| < h, s = distancia a la línea del
+ * atrio), más el pasillo de 3 m alrededor de cada núcleo (la losa llega siempre hasta ahí), recortado a la elipse. Quedan
+ * dos mitades separadas; para que la losa sea un solo contorno se unen con una costura de ancho cero entre sus dos
+ * vértices de la piel más cercanos (una punta del atrio, tapada por la fachada) (el contorno va y vuelve por la misma línea, como hace la triangulación con los huecos).
  */
 export function losaConAtrio(largo: number, corto: number, giro: number, dirAtrio: number, ancho: number): P[] {
-  const h = ancho / 2, el = elipse(largo, corto, giro, 144);
-  const aF = (p: P) => { const q = rot(p, -dirAtrio); return { d: q.x, s: q.y }; };
-  const deF = (d: number, s: number) => rot({ x: d, y: s }, dirAtrio);
-  const F = el.map(aF), n = F.length;
-  /** la mitad de un lado (sg = +1: s ≥ h; −1: s ≤ −h), como recorte de la elipse por la recta s = sg·h (antihorario) */
-  const mitad = (sg: number) => {
-    const out: { d: number; s: number }[] = [];
-    const dentro = (q: { s: number }) => sg * q.s >= h;
-    for (let i = 0; i < n; i++) {
-      const a = F[i], b = F[(i + 1) % n];
-      if (dentro(a)) out.push(a);
-      if (dentro(a) !== dentro(b)) { const t = (sg * h - a.s) / (b.s - a.s); out.push({ d: a.d + t * (b.d - a.d), s: sg * h }); }
+  const el = elipse(largo, corto, giro, 144);
+  const L = 400, h = ancho / 2, franja = [{ x: -L, y: -h }, { x: L, y: -h }, { x: L, y: h }, { x: -L, y: h }].map(p => rot(p, dirAtrio));
+  const mitades = diferencia([anillo(el)], [anillo(franja)]);
+  const conPasillo = mitades && union(mitades, [anillo(enLamina(NUCLEO_PASILLO, 1))], [anillo(enLamina(NUCLEO_PASILLO, -1))]);
+  const losa = conPasillo && interseccion(conPasillo, [anillo(el)]);
+  if (!losa || !losa.length) return el;
+  // los anillos exteriores (sin huecos), antihorarios, de mayor a menor
+  const partes = losa.map(pol => { const v = pol[0].slice(0, -1).map(([x, y]) => ({ x, y })); return areaP(v) < 0 ? v.reverse() : v; })
+    .filter(v => v.length >= 3).sort((a, b) => areaP(b) - areaP(a));
+  // la costura va por la piel (queda tapada por la fachada): entre los vértices que están sobre la elipse
+  const enPiel = (q: P) => { const r = rot(q, -giro); return (r.x / (largo / 2)) ** 2 + (r.y / (corto / 2)) ** 2 > 0.97; };
+  let out = partes[0];
+  for (const v of partes.slice(1)) {
+    // la costura: los dos vértices de la piel más cercanos entre lo armado y la parte nueva (si no hay, los más cercanos)
+    let ia = 0, ib = 0, dm = Infinity;
+    for (const soloPiel of [true, false]) {
+      out.forEach((a, i) => v.forEach((b, j) => {
+        if (soloPiel && !(enPiel(a) && enPiel(b))) return;
+        const d = (a.x - b.x) ** 2 + (a.y - b.y) ** 2; if (d < dm) { dm = d; ia = i; ib = j; }
+      }));
+      if (dm < Infinity) break;
     }
-    return out;
-  };
-  const M1 = mitad(1), M2 = mitad(-1);
-  if (M1.length < 3 || M2.length < 3) return el;           // el atrio no corta la planta: la elipse entera
-  // cada mitad, empezando en su punto sobre la recta del atrio del lado d > 0 (la punta de la costura)
-  const desde = (M: { d: number; s: number }[], sg: number) => {
-    let k = 0;
-    M.forEach((q, i) => { if (Math.abs(q.s - sg * h) < 1e-9 && (Math.abs(M[k].s - sg * h) > 1e-9 || q.d > M[k].d)) k = i; });
-    return [...M.slice(k), ...M.slice(0, k)];
-  };
-  const A = desde(M1, 1), B = desde(M2, -1);
-  // A arranca en su punta (d máx sobre s = +h) y da la vuelta; vuelve a la punta, cruza a la punta de B por la costura,
-  // da la vuelta a B y vuelve a cruzar
-  return [...A, A[0], B[0], ...B.slice(1), B[0]].map(q => deF(q.d, q.s));
+    const A = [...out.slice(ia), ...out.slice(0, ia)], B = [...v.slice(ib), ...v.slice(0, ib)];
+    out = [...A, A[0], ...B, B[0]];
+  }
+  return out;
 }
 
 const COTAS = [0, 4.1, 9.0, 13.1, 17.2, 21.3, 25.4, 29.5, 33.6, 37.7, 41.8, 45.9, 50.0, 55.1, 59.2, 63.3, 67.4, 71.5, 75.6, 79.7, 83.8, 87.9, 92.0, 96.1,

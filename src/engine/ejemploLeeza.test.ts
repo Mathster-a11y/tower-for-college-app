@@ -7,13 +7,23 @@ import { calcularProyecto } from './calculoProyecto';
 const area = (v: { x: number; y: number }[]) => v.reduce((s, a, i) => { const b = v[(i + 1) % v.length]; return s + a.x * b.y - b.x * a.y; }, 0) / 2;
 
 describe('Leeza SOHO', () => {
-  it('la losa pierde la franja del atrio y queda en un solo contorno antihorario', () => {
+  it('la losa: dos mitades sin el atrio, pero con el pasillo de 3 m alrededor de cada núcleo', () => {
     const v = losaConAtrio(79, 62, 51.5, 136.6, 19);
-    const elipse = (Math.PI / 4) * 79 * 62;
+    const dentro = (p: { x: number; y: number }) => {
+      let c = false;
+      for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
+        const a = v[i], b = v[j];
+        if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+      }
+      return c;
+    };
     expect(area(v)).toBeGreaterThan(0);
-    // la franja de 19 m por unos 62 m de largo, menos la tira de 0,3 m y lo que la elipse redondea
-    expect(elipse - area(v)).toBeGreaterThan(19 * 55);
-    expect(elipse - area(v)).toBeLessThan(19 * 66);
+    expect(area(v)).toBeLessThan((Math.PI / 4) * 79 * 62 - 19 * 30);
+    expect(dentro({ x: 0, y: 0 })).toBe(false);                 // el centro del atrio
+    expect(dentro({ x: 9.65 + 15, y: 17.09 + 12 })).toBe(true);   // oficinas, del lado de la fachada del núcleo de arriba
+    // el pasillo: 1,5 m afuera del núcleo de arriba, del lado del atrio (hacia el centro de la torre)
+    const c = { x: 9.65, y: 17.09 }, r = Math.hypot(c.x, c.y), borde = 7.0;   // el núcleo mide ~15,75 m de ancho
+    expect(dentro({ x: c.x - (c.x / r) * (borde + 1.5), y: c.y - (c.y / r) * (borde + 1.5) })).toBe(true);
   });
   it('la piel tiene panza: más ancha en el medio que abajo y arriba', () => {
     expect(pielLeeza(100).largo).toBeGreaterThan(pielLeeza(17.2).largo);

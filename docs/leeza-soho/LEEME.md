@@ -175,8 +175,11 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
   del otro, a ±9,5 m de la línea del centro). Las «alas» curvas rayadas de la planta son el vidrio del atrio que gira
   (de otros pisos, visto desde arriba): no son losa de este piso. Ancho: 10 m en el 2º y 19 m en el 10º (medidos), 19 m
   hasta los 150 m y 13 m arriba (supuesto). Dirección: 131,7° en el 2º y 136,6° en el 10º (medidas) y de ahí gira hasta
-  45° en el techo (supuesto). Para que la losa sea un solo contorno, las dos mitades se unen con una costura de ancho
-  cero en una punta (no agrega área ni se ve).
+  45° en el techo (supuesto). **En todos los pisos la losa conserva un pasillo de 3,0 m alrededor de cada núcleo**
+  (observación del usuario; medido en el 10º sobre la línea que marcó: mediana 2,96 m, de 2,6 a 3,3 m): la losa es la
+  elipse menos la franja, más el pasillo de cada núcleo, recortada a la piel. Así, donde el atrio gira y pasaría junto
+  al núcleo, el borde del vacío se dobla alrededor del pasillo. Para que la losa sea un solo contorno, las dos mitades
+  se unen con una costura de ancho cero en una punta, sobre la piel (no agrega área ni se ve: la tapa la fachada).
 - Los dos núcleos cerrados, del fondo al techo, una pieza por viento cada uno.
 - Las 26 columnas del pórtico como tubos rellenos (Ø 900 a 600 mm), un tramo vertical por piso sobre la elipse del anillo
   (siguen la panza en escalones de un piso); las que caen en el atrio de un piso no van en ese piso. Solo peso.
@@ -191,6 +194,11 @@ Segunda versión, con las dos mitades separadas (transparente, desde arriba, cor
 dos lados donde abre la grieta y render):
 
 ![3D atrio v2](progreso_6_3d_atrio_v2.png)
+
+Cortes en planta vistos desde arriba en el 10º, el 25º y el 42º: el atrio gira, y en el 25º y el 42º su borde se dobla
+alrededor del pasillo de cada núcleo.
+
+![cortes en altura](progreso_7_cortes_en_altura.png)
 
 ## Para revisar con el usuario
 
