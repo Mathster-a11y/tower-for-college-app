@@ -20,7 +20,7 @@
  */
 import type { Muro, Nivel, Proyecto, VerticeContorno } from './modelo';
 import { ponerPerfil, type VerticePerfil } from './perfil';
-import { FI_COLUMNAS, NUCLEO_CENTRO, NUCLEO_CONTORNO, NUCLEO_EJE, NUCLEO_HUECOS, NUCLEO_PASILLO, PERFIL_LEEZA } from './datosLeeza';
+import { ATRIO_BAJO, FI_COLUMNAS, NUCLEO_CENTRO, NUCLEO_CONTORNO, NUCLEO_EJE, NUCLEO_HUECOS, NUCLEO_PASILLO, PERFIL_LEEZA } from './datosLeeza';
 import { diferencia, interseccion, union } from './poligonos';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -54,8 +54,9 @@ function anilloLeeza(z: number): { largo: number; corto: number } {
   const t = (z - z0) / (z1 - z0), a = de(z1);
   return { largo: ANILLO_2.largo + t * (a.largo - ANILLO_2.largo), corto: ANILLO_2.corto + t * (a.corto - ANILLO_2.corto) };
 }
-/** atrio: ancho (m) y dirección (grados, en la lámina) a la altura z */
-const ANCHO_ATRIO = [[0, 9], [4.1, 10], [37.7, 19], [150, 19], [190.5, 13]];
+/** atrio: ancho (m) y dirección (grados, en la lámina) a la altura z. Abajo, el ancho medido sobre las líneas del usuario
+ * (2º: 8,5 m; 7º: 15,1 m; sigue la recta hasta los 19 m del 10º); el 1º como el 2º */
+const ANCHO_ATRIO = [[0, 8.5], [4.1, 8.5], [37.7, 19], [150, 19], [190.5, 13]];
 /** dirección del atrio: medida en el 2º (131,7°) y el 10º (136,6°); de ahí lineal hasta girar 45° en el techo (supuesto) */
 const DIR_ATRIO = [[0, 131.1], [4.1, 131.7], [37.7, 136.6], [190.5, 176.1]];
 export const atrioLeeza = (z: number) => ({ ancho: interp(ANCHO_ATRIO, z, 1), dir: interp(DIR_ATRIO, z, 1) });
@@ -88,14 +89,12 @@ function finDeFranja(largo: number, corto: number, giro: number, dirAtrio: numbe
   return D > 0 ? (-B + Math.sqrt(D)) / (2 * A) : 0;
 }
 /**
- * cuánto se mete el lóbulo más allá del borde de la franja, a la altura z (m). Medido en el 10º (4,3 m, curvas del
- * usuario) y en los pisos de abajo que se ven desde el 10º (las cinco líneas de colores del usuario, 28/11): la franja se
- * angosta unos 0,66 m por piso hacia abajo, pero la punta del lóbulo casi no se mueve (de 12,8 a 11,3 m del centro), así
- * que el lóbulo se pronuncia unos 0,3 m por piso (0,073 m por metro de altura) a medida que baja. Arriba del 10º, en
- * proporción al ancho de la franja (supuesto: no hay plantas)
+ * cuánto se mete el lóbulo más allá del borde de la franja, a la altura z (m), del 10º para arriba: 4,3 m en el 10º
+ * (curvas del usuario) y en proporción al ancho de la franja (supuesto: no hay plantas). Del 9º para abajo el borde
+ * viene medido piso por piso (ATRIO_BAJO)
  */
-export function flechaLobulo(z: number, h: number): number {
-  return z < 37.7 ? LOBULO_10.flecha + 0.073 * (37.7 - Math.max(0, z)) : LOBULO_10.flecha * (h / LOBULO_10.h);
+export function flechaLobulo(h: number): number {
+  return LOBULO_10.flecha * (h / LOBULO_10.h);
 }
 /**
  * los dos «lóbulos» del atrio (medidos en el 10º sobre las curvas que marcó el usuario): en cada mitad, entre las dos
@@ -104,24 +103,43 @@ export function flechaLobulo(z: number, h: number): number {
  * en proporción: a lo largo, respecto de dónde llega la franja a la piel; hacia adentro, respecto del ancho de la franja
  */
 const LOBULO_10 = { d0: 8.6, d1: 24.6, flecha: 4.3, h: 9.5, fin: 0 };
-function lobulos(largo: number, corto: number, giro: number, dirAtrio: number, h: number, flecha?: number, abajo = false): P[][] {
+function lobulos(largo: number, corto: number, giro: number, dirAtrio: number, h: number, flecha?: number): P[][] {
   if (!LOBULO_10.fin) { const p = pielLeeza(37.7); LOBULO_10.fin = finDeFranja(p.largo - 0.6, p.corto - 0.6, GIRO_LAMINA, 136.6, LOBULO_10.h); }
   const k = finDeFranja(largo, corto, giro, dirAtrio, h) / LOBULO_10.fin;
   if (!(k > 0)) return [];
-  // debajo del 10º los extremos del lóbulo se corren sobre las líneas que marcó el usuario (28/11): el del centro hacia
-  // el centro (1,46 m a lo largo por cada metro que se angosta la franja) y el de la punta, menos (0,65 m por metro)
-  const dh = abajo ? Math.max(0, LOBULO_10.h - h) : 0;
-  const d0 = abajo ? Math.max(0.3, LOBULO_10.d0 - 1.46 * dh) : LOBULO_10.d0 * k, d1 = abajo ? LOBULO_10.d1 - 0.65 * dh : LOBULO_10.d1 * k, f = flecha ?? LOBULO_10.flecha * (h / LOBULO_10.h), dm = (d0 + d1) / 2, mw = (d1 - d0) / 2;
+  const d0 = LOBULO_10.d0 * k, d1 = LOBULO_10.d1 * k, f = flecha ?? LOBULO_10.flecha * (h / LOBULO_10.h), dm = (d0 + d1) / 2, mw = (d1 - d0) / 2;
   const curva: P[] = [];
   for (let i = 0; i <= 24; i++) { const d = d0 + ((d1 - d0) * i) / 24; curva.push({ x: d, y: h + f * (1 - ((d - dm) / mw) ** 2) }); }
   const uno = [...curva, { x: d1, y: h - 0.5 }, { x: d0, y: h - 0.5 }];
   return [uno, uno.map(q => ({ x: -q.x, y: -q.y }))].map(v => v.map(q => rot(q, dirAtrio)));
 }
 
-export function losaConAtrio(largo: number, corto: number, giro: number, dirAtrio: number, ancho: number, flecha?: number, abajo = false): P[] {
+export function losaConAtrio(largo: number, corto: number, giro: number, dirAtrio: number, ancho: number, flecha?: number): P[] {
   const el = elipse(largo, corto, giro, 144);
   const L = 400, h = ancho / 2, franja = [{ x: -L, y: -h }, { x: L, y: -h }, { x: L, y: h }, { x: -L, y: h }].map(p => rot(p, dirAtrio));
-  const mitades = diferencia([anillo(el)], [anillo(franja)], ...lobulos(largo, corto, giro, dirAtrio, h, flecha, abajo).map(v => [anillo(v)]));
+  return losaSinVacio(largo, corto, giro, el, [franja, ...lobulos(largo, corto, giro, dirAtrio, h, flecha)]);
+}
+/**
+ * losa de los pisos 1º a 9º: la elipse menos el vacío del atrio medido piso por piso (ATRIO_BAJO: distancia del centro
+ * al borde cada 1°; 0 = la punta, donde el vacío llega a la piel), más el pasillo de los núcleos
+ */
+export function losaDesdePerfil(largo: number, corto: number, giro: number, r: number[]): P[] {
+  const el = elipse(largo, corto, giro, 144);
+  // en la punta (r = 0) el borde sigue derecho hasta salir de la piel: se prolonga la dirección de los últimos grados
+  const q = (k: number): P | null => { const rr = r[((k % 180) + 180) % 180], t = rad(k); return rr > 0 ? { x: rr * Math.cos(t), y: rr * Math.sin(t) } : null; };
+  const lejos = (a: P, b: P): P => { const dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1; return { x: b.x + (dx / n) * 80, y: b.y + (dy / n) * 80 }; };
+  const vacio: P[] = [];
+  for (let k = 0; k < 360; k++) {
+    const p = q(k);
+    if (p) { vacio.push(p); continue; }
+    if (q(k - 1)) vacio.push(lejos(q(k - 4)!, q(k - 1)!));
+    if (q(k + 1)) vacio.push(lejos(q(k + 4)!, q(k + 1)!));
+  }
+  return losaSinVacio(largo, corto, giro, el, [vacio]);
+}
+/** la elipse menos los vacíos, más el pasillo de los núcleos, recortada a la elipse y cosida en un solo contorno */
+function losaSinVacio(largo: number, corto: number, giro: number, el: P[], vacios: P[][]): P[] {
+  const mitades = diferencia([anillo(el)], ...vacios.map(v => [anillo(v)]));
   const conPasillo = mitades && union(mitades, [anillo(enLamina(NUCLEO_PASILLO, 1))], [anillo(enLamina(NUCLEO_PASILLO, -1))]);
   const losa = conPasillo && interseccion(conPasillo, [anillo(el)]);
   if (!losa || !losa.length) return el;
@@ -172,7 +190,11 @@ export function ejemploLeeza(orientacion: OrientacionLeeza = 'alineada'): Proyec
     const at = atrioLeeza(z), piso = k + 1;
     // la losa, 0,3 m adentro de la piel; también el techo del 46º deja el atrio abierto (lo cierra la cubierta de vidrio,
     // que es carpintería)
-    const losa = losaConAtrio(pZ.largo - 0.6, pZ.corto - 0.6, GIRO_LAMINA, at.dir, at.ancho, flechaLobulo(z, at.ancho / 2), z < 37.7);
+    // del 1º al 9º, el borde medido piso por piso sobre las líneas del usuario (el 1º como el 2º); del 10º para arriba,
+    // la franja con sus lóbulos
+    const losa = piso <= 9
+      ? losaDesdePerfil(pZ.largo - 0.6, pZ.corto - 0.6, GIRO_LAMINA, ATRIO_BAJO[Math.max(2, piso)])
+      : losaConAtrio(pZ.largo - 0.6, pZ.corto - 0.6, GIRO_LAMINA, at.dir, at.ancho, flechaLobulo(at.ancho / 2));
     const nombre = piso === 46 ? 'F46 techo y máquinas (+190,50)' : `F${piso}${piso === 1 ? ' PB, vestíbulo' : CINTURONES.has(piso) ? ' refugio e instalaciones' : ''} (+${z.toFixed(2).replace('.', ',')})`;
     niveles.push({ nombre, cota: z, ...ancho(pM.largo, pM.corto), silueta: losa.map(pt), carpinteria: elipse(pZ.largo, pZ.corto, GIRO_LAMINA, 72).map(pt) });
   }

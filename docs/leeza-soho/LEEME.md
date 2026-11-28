@@ -206,11 +206,18 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
 - **Qué tapa el 10º.** Desde el 10º, de cada piso de abajo se ve solo lo que asoma por el vacío: los lóbulos y los bordes
   rectos de la franja (unos 130 a 150 m de borde por piso); el anillo junto a la piel y el pasillo de los núcleos quedan
   debajo de la losa del 10º (170 a 220 m). Las líneas de colores solo informan sobre la parte que asoma.
-- **Extremos del lóbulo (marcas del usuario, 28/11).** Los extremos del lóbulo de los pisos de abajo no quedan apilados
-  en el mismo lugar del borde: se corren sobre dos líneas que arrancan en las esquinas del lóbulo del 10º. El extremo del
-  lado del centro va hacia el centro (1,46 m a lo largo de la franja por cada metro que se angosta: en el 3º queda a
-  unos 1,7 m del centro). El de la punta, hacia el centro también pero menos (0,65 m por metro). Así el lóbulo se alarga
-  hacia el centro al bajar.
+- **Borde de los pisos 2º a 9º, medido piso por piso (28/11).** Cada color es un piso entero: naranja 2º, amarilla 3º,
+  violeta 4º, azul 5º, celeste 6º, cian 7º (la roja es el contorno del conjunto). La asignación sale del medio ancho de la
+  franja: 4,27 · 4,77 · 5,40 · 6,07 · 6,83 · 7,53 m, que sigue en escalones de unos 0,66 m por piso hasta los 9,5 m del
+  10º (quedan el 8º y el 9º, que no están marcados y van interpolados entre el 7º y el 10º). Con una ley (franja recta más
+  lóbulo parabólico) no coincidían: los bordes rectos de los pisos de abajo no son paralelos al del 10º y los lóbulos
+  cambian de forma. Así que el borde va tal cual se midió: la distancia del centro de la torre a cada línea, cada 1°,
+  promediando las dos mitades (son simétricas respecto del centro). Lo que el 10º tapa (junto a las columnas del centro y
+  al pasillo de los núcleos) va interpolado, y en las puntas el borde sigue derecho hasta la piel. Datos: `ATRIO_BAJO` en
+  `src/engine/datosLeeza.ts`. El 1º se toma como el 2º. Del 10º para arriba sigue la franja con lóbulos.
+
+  ![pisos de abajo en el 3D](progreso_10_pisos_bajos_3d.png)
+
 - Los dos núcleos cerrados, del fondo al techo, una pieza por viento cada uno.
 - Las 26 columnas del pórtico como tubos rellenos (Ø 900 a 600 mm), un tramo vertical por piso sobre la elipse del anillo
   (siguen la panza en escalones de un piso); las que caen en el atrio de un piso no van en ese piso. Solo peso.
