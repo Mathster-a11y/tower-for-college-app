@@ -4,8 +4,9 @@
  *
  *  - Piel: cilindro elíptico con panza (cortes B-B y A-A, de 75 × 58 m a 17 m de altura a 84,8 × 68,5 m entre los 92 y
  *    los 106 m). Debajo de los 17 m la base se mete hasta el anillo de columnas de PB más 3 m (supuesto).
- *  - Atrio: una franja recta por el centro que parte cada losa en dos mitades separadas, pero la losa llega siempre a un
- *    pasillo de 3 m alrededor de cada núcleo (medido en el 10º). Ancho de 10 m en el 2º y 19 m en el 10º (columnas del
+ *  - Atrio: una franja recta por el centro que parte cada losa en dos mitades separadas, más un «lóbulo» curvo en cada
+ *    mitad entre sus columnas del atrio (medido en el 10º); la losa llega siempre a un pasillo de 3 m alrededor de cada
+ *    núcleo (medido en el 10º). Ancho de 10 m en el 2º y 19 m en el 10º (columnas del
  *    atrio), 19 m hasta los 150 m y 13 m arriba (supuesto); dirección medida en el 2º y el 10º, y de ahí gira hasta 45°
  *    en el techo (supuesto).
  *  - Núcleos: dos «ojos» cerrados (sin caladuras, corrección del usuario), cada uno una pieza especial (perfil con sus
@@ -77,10 +78,37 @@ const areaP = (v: P[]) => v.reduce((s, a, i) => { const b = v[(i + 1) % v.length
  * dos mitades separadas; para que la losa sea un solo contorno se unen con una costura de ancho cero entre sus dos
  * vértices de la piel más cercanos (una punta del atrio, tapada por la fachada) (el contorno va y vuelve por la misma línea, como hace la triangulación con los huecos).
  */
+/** hasta dónde llega el borde de la franja (s = h) dentro de la elipse, del lado d > 0 (m) */
+function finDeFranja(largo: number, corto: number, giro: number, dirAtrio: number, h: number): number {
+  // la elipse en el marco de la franja: x = d·cos(φ) − s·sin(φ), y = d·sin(φ) + s·cos(φ) en los ejes de la elipse
+  const f = rad(dirAtrio - giro), a = largo / 2, b = corto / 2, c = Math.cos(f), sn = Math.sin(f);
+  // (d·c − h·sn)²/a² + (d·sn + h·c)²/b² = 1 → A·d² + B·d + C = 0
+  const A = c * c / (a * a) + sn * sn / (b * b), B = 2 * h * (-c * sn / (a * a) + sn * c / (b * b)), C = (h * sn) ** 2 / (a * a) + (h * c) ** 2 / (b * b) - 1;
+  const D = B * B - 4 * A * C;
+  return D > 0 ? (-B + Math.sqrt(D)) / (2 * A) : 0;
+}
+/**
+ * los dos «lóbulos» del atrio (medidos en el 10º sobre las curvas que marcó el usuario): en cada mitad, entre las dos
+ * columnas del atrio de ese lado, el borde de la losa se mete en curva unos 4,3 m más allá del borde de la franja. En
+ * el 10º, del lado s > 0 van de d = 8,6 a 24,6 m (el otro, simétrico respecto del centro). En los otros pisos se toman
+ * en proporción: a lo largo, respecto de dónde llega la franja a la piel; hacia adentro, respecto del ancho de la franja
+ */
+const LOBULO_10 = { d0: 8.6, d1: 24.6, flecha: 4.3, h: 9.5, fin: 0 };
+function lobulos(largo: number, corto: number, giro: number, dirAtrio: number, h: number): P[][] {
+  if (!LOBULO_10.fin) { const p = pielLeeza(37.7); LOBULO_10.fin = finDeFranja(p.largo - 0.6, p.corto - 0.6, GIRO_LAMINA, 136.6, LOBULO_10.h); }
+  const k = finDeFranja(largo, corto, giro, dirAtrio, h) / LOBULO_10.fin;
+  if (!(k > 0)) return [];
+  const d0 = LOBULO_10.d0 * k, d1 = LOBULO_10.d1 * k, f = LOBULO_10.flecha * (h / LOBULO_10.h), dm = (d0 + d1) / 2, mw = (d1 - d0) / 2;
+  const curva: P[] = [];
+  for (let i = 0; i <= 24; i++) { const d = d0 + ((d1 - d0) * i) / 24; curva.push({ x: d, y: h + f * (1 - ((d - dm) / mw) ** 2) }); }
+  const uno = [...curva, { x: d1, y: h - 0.5 }, { x: d0, y: h - 0.5 }];
+  return [uno, uno.map(q => ({ x: -q.x, y: -q.y }))].map(v => v.map(q => rot(q, dirAtrio)));
+}
+
 export function losaConAtrio(largo: number, corto: number, giro: number, dirAtrio: number, ancho: number): P[] {
   const el = elipse(largo, corto, giro, 144);
   const L = 400, h = ancho / 2, franja = [{ x: -L, y: -h }, { x: L, y: -h }, { x: L, y: h }, { x: -L, y: h }].map(p => rot(p, dirAtrio));
-  const mitades = diferencia([anillo(el)], [anillo(franja)]);
+  const mitades = diferencia([anillo(el)], [anillo(franja)], ...lobulos(largo, corto, giro, dirAtrio, h).map(v => [anillo(v)]));
   const conPasillo = mitades && union(mitades, [anillo(enLamina(NUCLEO_PASILLO, 1))], [anillo(enLamina(NUCLEO_PASILLO, -1))]);
   const losa = conPasillo && interseccion(conPasillo, [anillo(el)]);
   if (!losa || !losa.length) return el;

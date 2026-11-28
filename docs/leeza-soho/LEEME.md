@@ -180,6 +180,11 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
   elipse menos la franja, más el pasillo de cada núcleo, recortada a la piel. Así, donde el atrio gira y pasaría junto
   al núcleo, el borde del vacío se dobla alrededor del pasillo. Para que la losa sea un solo contorno, las dos mitades
   se unen con una costura de ancho cero en una punta, sobre la piel (no agrega área ni se ve: la tapa la fachada).
+- **Lóbulos del atrio** (curvas que marcó el usuario en el 10º): en cada mitad, entre sus dos columnas del atrio (2 → 6
+  de un lado y 3 → 7 del otro, simétricas respecto del centro), el borde de la losa se mete en curva más allá de la
+  franja: de 8,6 a 24,6 m a lo largo del atrio y hasta 4,3 m hacia adentro (medido sobre las curvas). En los otros pisos
+  se toman en proporción (a lo largo, respecto de dónde llega la franja a la piel; hacia adentro, respecto del ancho de
+  la franja) y giran con el atrio: en la planta del 10º, el abanico rayado son esos bordes de los pisos de abajo.
 - Los dos núcleos cerrados, del fondo al techo, una pieza por viento cada uno.
 - Las 26 columnas del pórtico como tubos rellenos (Ø 900 a 600 mm), un tramo vertical por piso sobre la elipse del anillo
   (siguen la panza en escalones de un piso); las que caen en el atrio de un piso no van en ese piso. Solo peso.
@@ -199,6 +204,10 @@ Cortes en planta vistos desde arriba en el 10º, el 25º y el 42º: el atrio gir
 alrededor del pasillo de cada núcleo.
 
 ![cortes en altura](progreso_7_cortes_en_altura.png)
+
+Con los lóbulos (transparente, cortes en el 10º, 25º y 42º, de costado y render):
+
+![3D con lóbulos](progreso_8_3d_lobulos.png)
 
 ## Para revisar con el usuario
 
