@@ -206,15 +206,35 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
 - **Qué tapa el 10º.** Desde el 10º, de cada piso de abajo se ve solo lo que asoma por el vacío: los lóbulos y los bordes
   rectos de la franja (unos 130 a 150 m de borde por piso); el anillo junto a la piel y el pasillo de los núcleos quedan
   debajo de la losa del 10º (170 a 220 m). Las líneas de colores solo informan sobre la parte que asoma.
-- **Borde de los pisos 2º a 9º, medido piso por piso (28/11).** Cada color es un piso entero: naranja 2º, amarilla 3º,
-  violeta 4º, azul 5º, celeste 6º, cian 7º (la roja es el contorno del conjunto). La asignación sale del medio ancho de la
-  franja: 4,27 · 4,77 · 5,40 · 6,07 · 6,83 · 7,53 m, que sigue en escalones de unos 0,66 m por piso hasta los 9,5 m del
-  10º (quedan el 8º y el 9º, que no están marcados y van interpolados entre el 7º y el 10º). Con una ley (franja recta más
-  lóbulo parabólico) no coincidían: los bordes rectos de los pisos de abajo no son paralelos al del 10º y los lóbulos
-  cambian de forma. Así que el borde va tal cual se midió: la distancia del centro de la torre a cada línea, cada 1°,
-  promediando las dos mitades (son simétricas respecto del centro). Lo que el 10º tapa (junto a las columnas del centro y
-  al pasillo de los núcleos) va interpolado, y en las puntas el borde sigue derecho hasta la piel. Datos: `ATRIO_BAJO` en
-  `src/engine/datosLeeza.ts`. El 1º se toma como el 2º. Del 10º para arriba sigue la franja con lóbulos.
+- **Borde de los pisos 2º a 10º, trazado píxel por píxel (28/11).** Cada color es un piso entero: naranja 2º, amarilla
+  3º, violeta 4º, azul 5º, celeste 6º, cian 7º; la roja de afuera es el borde del 10º (la de adentro, que acompaña a la
+  naranja, cierra el contorno y no es un piso). La asignación sale del medio ancho de la franja (4,27 · 4,77 · 5,40 ·
+  6,07 · 6,83 · 7,53 m, escalones de unos 0,66 m hasta los 9,5 m del 10º); el 8º y el 9º no están marcados y van
+  interpolados entre el 7º y el 10º. Cómo se midió:
+  - El dibujo calza sobre la planta del 10º con un error de 0,1 px (registro afinado por correlación).
+  - Cada trazo se adelgazó a su eje (1 px) y se siguió como polilínea ordenada (en las puntas hay quiebres en V que
+    vuelven sobre el mismo ángulo, así que una medida en polar no alcanza).
+  - Las dos mitades del dibujo son simétricas respecto de un punto corrido unos 0,3 m del centro de la torre, parejo en
+    todos los colores: es el pulso (el trazo cae siempre un poco hacia el mismo lado de la línea impresa). Se corrige
+    y se promedian las dos mitades giradas 180°; la diferencia que queda entre ellas es de unos 0,45 m (rms).
+  - Se le saca el temblor con una media de 0,6 m (no borra los quiebres) y se simplifica a 3 cm.
+  - Lo que no se ve: el cian, junto al pasillo del núcleo, queda tapado por los trazos vecinos (las seis líneas se
+    juntan en menos de 1 m) en 14,8 m; va con la forma del celeste, corrida para empalmar. En la roja se sacan los
+    lazos con que se marcaron las columnas de la punta.
+  - Cada piso de abajo sobresale del de arriba: su vacío se recorta al del piso de arriba; así el empalme entre el fin
+    del lóbulo y el borde recto (junto a las columnas del centro) queda debajo del borde del 10º, como en la planta.
+  - Datos: `ATRIO_BORDES` en `src/engine/datosLeeza.ts`. El 1º se toma como el 2º.
+- **Las puntas.** En la planta, entre las dos columnas de cada punta hay un abanico de líneas paralelas a la piel,
+  separadas unos 0,6 m: es lo que crece la piel de un piso al otro (la panza), o sea, el borde de cada piso de abajo
+  contra su propia fachada. El vacío llega a la piel en todos los pisos. En la punta del borde recto las líneas
+  convergen hacia la punta del 10º: los bordes rectos de abajo se prolongan hacia ella; en la punta del lóbulo, después
+  del quiebre en V, siguen derechos hasta su piel.
+- **Del 11º para arriba** (no hay plantas): el borde del 10º girado con el atrio y estirado con el ancho de la franja y la
+  piel, así no hay salto entre el 10º y el 11º.
+- **Columnas del anillo.** El anillo real no es una elipse justa: comparado con la planta, el modelo tenía columnas hasta
+  0,64 m corridas en el 10º (más afuera cerca del eje corto). Se cargó la corrección radial de cada columna medida en el
+  2º y en el 10º (`AJUSTE_COLUMNAS`), interpolada en altura: ahora quedan a menos de 0,1 m de la planta. Los núcleos ya
+  coincidían con la planta.
 
   ![pisos de abajo en el 3D](progreso_10_pisos_bajos_3d.png)
 

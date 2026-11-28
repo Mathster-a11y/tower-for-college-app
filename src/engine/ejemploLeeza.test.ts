@@ -1,6 +1,7 @@
 /** Leeza SOHO (modelo aproximado, todavía fuera del menú de ejemplos): se abre, se calcula y el atrio corta las losas. */
 import { describe, expect, it } from 'vitest';
-import { ejemploLeeza, losaConAtrio, pielLeeza } from './ejemploLeeza';
+import { ATRIO_BORDES } from './datosLeeza';
+import { ejemploLeeza, losaDesdeBordes, pielLeeza } from './ejemploLeeza';
 import { leerProyecto } from './lector';
 import { calcularProyecto } from './calculoProyecto';
 
@@ -8,7 +9,7 @@ const area = (v: { x: number; y: number }[]) => v.reduce((s, a, i) => { const b 
 
 describe('Leeza SOHO', () => {
   it('la losa: dos mitades sin el atrio, pero con el pasillo de 3 m alrededor de cada núcleo', () => {
-    const v = losaConAtrio(79, 62, 51.5, 136.6, 19);
+    const v = losaDesdeBordes(79, 62, 51.5, ATRIO_BORDES[10]);
     const dentro = (p: { x: number; y: number }) => {
       let c = false;
       for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
