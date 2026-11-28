@@ -1,7 +1,7 @@
 /** Leeza SOHO (modelo aproximado, todavía fuera del menú de ejemplos): se abre, se calcula y el atrio corta las losas. */
 import { describe, expect, it } from 'vitest';
 import { ATRIO_BORDES } from './datosLeeza';
-import { ejemploLeeza, losaDesdeBordes, pielLeeza } from './ejemploLeeza';
+import { columnaAtrio, ejemploLeeza, losaDesdeBordes, pielLeeza } from './ejemploLeeza';
 import { leerProyecto } from './lector';
 import { calcularProyecto } from './calculoProyecto';
 
@@ -30,6 +30,28 @@ describe('Leeza SOHO', () => {
     expect(pielLeeza(100).largo).toBeGreaterThan(pielLeeza(17.2).largo);
     expect(pielLeeza(100).largo).toBeGreaterThan(pielLeeza(184.8).largo);
     expect(pielLeeza(100).largo / pielLeeza(100).corto).toBeCloseTo(84.78 / 68.45, 2);
+  });
+  it('las 8 columnas fuera del anillo caen sobre la losa en todos los pisos y ninguna columna se encima con otra', () => {
+    const p = ejemploLeeza('lamina');
+    const dentro = (v: { x: number; y: number }[], q: { x: number; y: number }) => {
+      let c = false;
+      for (let i = 0, j = v.length - 1; i < v.length; j = i++) {
+        const a = v[i], b = v[j];
+        if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+      }
+      return c;
+    };
+    for (const n of p.niveles.filter(n => n.cota >= 0))
+      for (let i = 0; i < 8; i++) {
+        const [x, y] = columnaAtrio(i, n.cota);
+        expect(dentro(n.silueta!, { x, y }), `A${i + 1} en ${n.nombre}`).toBe(true);
+      }
+    const porTramo = new Map<string, typeof p.muros>();
+    for (const m of p.muros.filter(m => m.tipo === 'tubo-circ')) { const k = m.id.split('·')[1]; porTramo.set(k, [...(porTramo.get(k) ?? []), m]); }
+    for (const L of porTramo.values())
+      for (let i = 0; i < L.length; i++)
+        for (let j = i + 1; j < L.length; j++)
+          expect(Math.hypot(L[i].x - L[j].x, L[i].y - L[j].y), `${L[i].id} y ${L[j].id}`).toBeGreaterThan((L[i].largo + L[j].largo) / 2 + 0.3);
   });
   for (const o of ['lamina', 'alineada'] as const) {
     it(`se abre y se calcula sin errores (${o})`, () => {

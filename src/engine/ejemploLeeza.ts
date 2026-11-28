@@ -20,7 +20,7 @@
  */
 import type { Muro, Nivel, Proyecto, VerticeContorno } from './modelo';
 import { ponerPerfil, type VerticePerfil } from './perfil';
-import { AJUSTE_COLUMNAS, ATRIO_BORDES, FI_COLUMNAS, NUCLEO_CENTRO, NUCLEO_CONTORNO, NUCLEO_EJE, NUCLEO_HUECOS, NUCLEO_PASILLO, PERFIL_LEEZA } from './datosLeeza';
+import { AJUSTE_COLUMNAS, ATRIO_BORDES, COLUMNAS_ATRIO, FI_COLUMNAS, NUCLEO_CENTRO, NUCLEO_CONTORNO, NUCLEO_EJE, NUCLEO_HUECOS, NUCLEO_PASILLO, PERFIL_LEEZA } from './datosLeeza';
 import { diferencia, interseccion, union } from './poligonos';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -83,19 +83,35 @@ function finDeFranja(largo: number, corto: number, giro: number, dirAtrio: numbe
   return D > 0 ? (-B + Math.sqrt(D)) / (2 * A) : 0;
 }
 /**
- * borde del atrio del 11º para arriba (no hay plantas): el del 10º, que está trazado, girado con el atrio y estirado en
- * el marco de la franja: a lo ancho, en proporción al ancho del atrio; a lo largo, a lo que llega la franja a la piel.
- * Así el 11º sigue al 10º sin salto
+ * del 11º para arriba no hay plantas: lo del 10º (el borde del atrio y las columnas del atrio) se gira con el atrio y se
+ * estira en el marco de la franja: a lo ancho, en proporción al ancho del atrio; a lo largo, a lo que llega la franja a
+ * la piel. Así el 11º sigue al 10º sin salto
  */
-export function bordesArriba(z: number, largo: number, corto: number): { recto: [number, number][]; lobulo: [number, number][] } {
+export function haciaArriba(z: number, largo: number, corto: number): (p: [number, number]) => [number, number] {
   const at = atrioLeeza(z), a10 = atrioLeeza(37.7), p10 = pielLeeza(37.7);
   const kd = finDeFranja(largo, corto, GIRO_LAMINA, at.dir, at.ancho / 2) / finDeFranja(p10.largo - 0.6, p10.corto - 0.6, GIRO_LAMINA, a10.dir, a10.ancho / 2);
   const ks = at.ancho / a10.ancho;
-  const t = (L: [number, number][]) => L.map(([x, y]): [number, number] => {
+  return ([x, y]) => {
     const q = rot({ x, y }, -a10.dir), r = rot({ x: q.x * (kd > 0 ? kd : 1), y: q.y * ks }, at.dir);
     return [r.x, r.y];
-  });
-  return { recto: t(ATRIO_BORDES[10].recto), lobulo: t(ATRIO_BORDES[10].lobulo) };
+  };
+}
+export function bordesArriba(z: number, largo: number, corto: number): { recto: [number, number][]; lobulo: [number, number][] } {
+  const t = haciaArriba(z, largo, corto);
+  return { recto: ATRIO_BORDES[10].recto.map(t), lobulo: ATRIO_BORDES[10].lobulo.map(t) };
+}
+/**
+ * dónde está la columna i fuera del anillo (COLUMNAS_ATRIO) a la altura z: hasta el 2º, donde se midió en el 2º; del 2º
+ * al 10º, en línea recta entre las dos medidas (son inclinadas: las del atrio siguen la grieta que se abre hacia
+ * arriba); del 10º para arriba giran y se estiran con el atrio, como su borde (las secundarias también: si siguieran
+ * solo la panza, el atrio que gira les pasaría por encima desde el 19º)
+ */
+export function columnaAtrio(i: number, z: number): [number, number] {
+  const c = COLUMNAS_ATRIO[i];
+  if (z <= 4.1) return c.f2;
+  if (z <= 37.7) { const t = (z - 4.1) / (37.7 - 4.1); return [c.f2[0] + t * (c.f10[0] - c.f2[0]), c.f2[1] + t * (c.f10[1] - c.f2[1])]; }
+  const p = pielLeeza(z);
+  return haciaArriba(z, p.largo - 0.6, p.corto - 0.6)(c.f10);
 }
 type Bordes = { recto: [number, number][]; lobulo: [number, number][] };
 /**
@@ -250,8 +266,20 @@ export function ejemploLeeza(orientacion: OrientacionLeeza = 'alineada'): Proyec
       const p = { x: p0.x * (1 + dr / r0), y: p0.y * (1 + dr / r0) };
       // en el atrio de ese piso no hay columna del pórtico
       if (z0 >= 0 && Math.abs(rot(p, -at.dir).y) < at.ancho / 2 + 0.6) continue;
+      // ni donde la alcanza una columna del atrio (arriba de todo, el atrio gira hasta el anillo): esa carga la toma ella
+      if (COLUMNAS_ATRIO.some((_, i) => { const [x, y] = columnaAtrio(i, zm); return Math.hypot(x - p.x, y - p.y) < diametro(Math.max(z0, 0)) + 1; })) continue;
       const D = diametro(Math.max(z0, 0)), q = pt(p);
       muros.push(base(`C${j + 1}·${k}`, { tipo: 'tubo-circ', x: q.x, y: q.y, largo: D, espesor: D / 2, areaInf: 60, soloGravedad: true,
+        ...(z0 < 0 ? { zHasta: z1 } : { llega: false, zDesde: z0, zHasta: z1 }) }));
+    }
+  });
+  // las 8 columnas fuera del anillo (6 del atrio y 2 secundarias): un tramo vertical por piso, donde está la columna a la
+  // altura del medio del tramo (así siguen su inclinación en escalones de un piso, como las del anillo siguen la panza)
+  COLUMNAS_ATRIO.forEach((c, i) => {
+    for (let k = 0; k + 1 < cotasCol.length; k++) {
+      const z0 = cotasCol[k], z1 = cotasCol[k + 1], zm = (z0 + z1) / 2;
+      const [x, y] = columnaAtrio(i, zm), D = diametro(Math.max(z0, 0)), q = pt({ x, y });
+      muros.push(base(`${c.nombre}·${k}`, { tipo: 'tubo-circ', x: q.x, y: q.y, largo: D, espesor: D / 2, areaInf: c.atrio ? 60 : 40, soloGravedad: true,
         ...(z0 < 0 ? { zHasta: z1 } : { llega: false, zDesde: z0, zHasta: z1 }) }));
     }
   });

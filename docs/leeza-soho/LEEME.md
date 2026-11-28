@@ -217,7 +217,23 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
   - Las dos mitades del dibujo son simétricas respecto de un punto corrido unos 0,3 m del centro de la torre, parejo en
     todos los colores: es el pulso (el trazo cae siempre un poco hacia el mismo lado de la línea impresa). Se corrige
     y se promedian las dos mitades giradas 180°; la diferencia que queda entre ellas es de unos 0,45 m (rms).
-  - Se le saca el temblor con una media de 0,6 m (no borra los quiebres) y se simplifica a 3 cm.
+  - **Suavizado (29/11).** Entre pisos, cada punto del borde (a igual fracción de su largo; el lóbulo, a cada lado del
+    quiebre en V, que en todos los pisos cae a unos 5,6 m de la punta) sigue un polinomio de 2º grado en el número de
+    piso, con más peso en el 10º. Los escalones quedan parejos y el 8º y el 9º salen del mismo ajuste. Desvío respecto
+    de los trazos: 0,11 a 0,38 m rms por piso (el de 1er grado daba hasta 0,68; el de 3er grado ya copia el temblor).
+    A lo largo de cada borde se compararon tres aproximaciones con 10 cm de tolerancia:
+
+    | curva | desvío máx | tramos por borde | mayor salto de curvatura |
+    |---|---|---|---|
+    | arcos de círculo | 0,09 m | 4,6 | 1,27 1/m |
+    | Bézier cúbicas encadenadas | 0,09 m | 5,1 | 0,17 1/m |
+    | spline cúbica suavizada | 0,25 m | 2,5 | 0,035 1/m |
+
+    Los arcos dejan saltos de curvatura en cada empalme (se ven como quiebres); las Bézier, menos; la spline es la más
+    pareja. Quedó la spline con 6 cm (desvío medio 0,12 m, máximo 0,20 m; salto de curvatura máximo 0,09 1/m), con el
+    quiebre en V como esquina, simplificada a 1 cm.
+
+    ![arcos, Bézier y spline sobre el lóbulo del 5º, con el peine de curvatura](progreso_11_curvas.png)
   - Lo que no se ve: el cian, junto al pasillo del núcleo, queda tapado por los trazos vecinos (las seis líneas se
     juntan en menos de 1 m) en 14,8 m; va con la forma del celeste, corrida para empalmar. En la roja se sacan los
     lazos con que se marcaron las columnas de la punta.
@@ -235,13 +251,22 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
   0,64 m corridas en el 10º (más afuera cerca del eje corto). Se cargó la corrección radial de cada columna medida en el
   2º y en el 10º (`AJUSTE_COLUMNAS`), interpolada en altura: ahora quedan a menos de 0,1 m de la planta. Los núcleos ya
   coincidían con la planta.
+- **Columnas del atrio (29/11).** Las 8 de fuera del anillo, medidas en el 2º y en el 10º (simétricas respecto del
+  centro con 1 cm de diferencia): A1, A2, A7 y A8 en las puntas, A3 y A6 junto al centro (donde terminan los lóbulos),
+  A4 y A5 secundarias. Hasta el 2º, verticales; del 2º al 10º, inclinadas en línea recta entre las dos medidas (las del
+  centro se alejan del eje de 4,6 a 12,6 m: la grieta se abre); del 10º para arriba giran y se estiran con el atrio,
+  igual que su borde (supuesto: no hay plantas). Un tramo vertical por piso, como las del anillo; Ø como las del anillo,
+  solo peso. En todos los pisos caen sobre la losa, a 0,1–1,5 m del borde del atrio (prueba en `ejemploLeeza.test.ts`).
+  Las secundarias, si siguieran solo la panza, quedaban en el vacío desde el 19º porque el atrio gira: por eso también
+  giran con él. En los dos tramos de más arriba (172,5–180,7 m) el atrio gira hasta el anillo y A1/A8 alcanzan a las
+  columnas 7 y 20 del anillo: ahí esas dos del anillo no van y la carga la toma la del atrio.
 
   ![pisos de abajo en el 3D](progreso_10_pisos_bajos_3d.png)
 
 - Los dos núcleos cerrados, del fondo al techo, una pieza por viento cada uno.
 - Las 26 columnas del pórtico como tubos rellenos (Ø 900 a 600 mm), un tramo vertical por piso sobre la elipse del anillo
   (siguen la panza en escalones de un piso); las que caen en el atrio de un piso no van en ese piso. Solo peso.
-- **Faltan:** las columnas del atrio, los cuatro anillos-cinturón y los puentes, y el viento de Pekín (supuesto V = 38 m/s).
+- **Faltan:** los cuatro anillos-cinturón y los puentes, y el viento de Pekín (supuesto V = 38 m/s).
 - Con el método CIRSOC se calcula sin errores y nada queda en «no verifica» (pruebas en `ejemploLeeza.test.ts`).
 
 **Orientación elegida: la de la lámina (opción A).** Primera versión (con la tira de 0,3 m, descartada):
