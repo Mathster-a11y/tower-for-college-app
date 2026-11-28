@@ -203,6 +203,14 @@ espesores de cada grupo: 82 m² de muro por núcleo. Ejes y contorno en `nucleo_
   franja (supuesto). Comparado sobre la planta, los lóbulos del modelo para el 3º al 9º quedan anidados como las líneas
   del usuario (con el quiebre de arriba y el encuentro en la columna 6); las dos líneas más adentro (amarilla y roja)
   van un poco más allá que el 3º del modelo.
+- **Qué tapa el 10º.** Desde el 10º, de cada piso de abajo se ve solo lo que asoma por el vacío: los lóbulos y los bordes
+  rectos de la franja (unos 130 a 150 m de borde por piso); el anillo junto a la piel y el pasillo de los núcleos quedan
+  debajo de la losa del 10º (170 a 220 m). Las líneas de colores solo informan sobre la parte que asoma.
+- **Extremos del lóbulo (marcas del usuario, 28/11).** Los extremos del lóbulo de los pisos de abajo no quedan apilados
+  en el mismo lugar del borde: se corren sobre dos líneas que arrancan en las esquinas del lóbulo del 10º. El extremo del
+  lado del centro va hacia el centro (1,46 m a lo largo de la franja por cada metro que se angosta: en el 3º queda a
+  unos 1,7 m del centro). El de la punta, hacia el centro también pero menos (0,65 m por metro). Así el lóbulo se alarga
+  hacia el centro al bajar.
 - Los dos núcleos cerrados, del fondo al techo, una pieza por viento cada uno.
 - Las 26 columnas del pórtico como tubos rellenos (Ø 900 a 600 mm), un tramo vertical por piso sobre la elipse del anillo
   (siguen la panza en escalones de un piso); las que caen en el atrio de un piso no van en ese piso. Solo peso.
