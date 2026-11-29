@@ -146,6 +146,12 @@ class Prisma {
 
 /** marca un objeto del 3D con su capa y su nombre (para exportar el modelo a Rhino o SketchUp por capas) */
 function capa(o: THREE.Object3D, nombreCapa: string, nombre: string) { o.traverse(x => { x.userData.capa = nombreCapa; if (!x.name) x.name = nombre; }); }
+/** cada barra del exo con su nombre y su clase (al exportar a SketchUp, cada barra es un grupo dentro de «Columnas», «Diagonales»…) */
+const CLASES_EXO: Record<string, [string, string]> = { columna: ['Columna', 'Columnas'], diagonal: ['Diagonal', 'Diagonales'], viga: ['Viga', 'Vigas'], anillo: ['Anillo', 'Anillos'] };
+function nombrarBarra(m: THREE.Object3D, clase: string, cuenta: Map<string, number>, extra = '') {
+  const [uno, varios] = CLASES_EXO[clase] ?? ['Barra', 'Barras'], n = (cuenta.get(clase) ?? 0) + 1;
+  cuenta.set(clase, n); m.name = `${uno} ${n}${extra}`; m.userData.ruta = [varios];
+}
 /** el grupo del último 3D armado (lo que se ve en la axonometría), para exportarlo */
 let grupoVisible: THREE.Group | null = null;
 export const modelo3DVisible = () => grupoVisible;
@@ -458,6 +464,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     });
     const matAnillo = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
     const rd = Math.max(0.15, Math.min(0.35, (def.diagonal?.b ?? 0.4) * 0.6)), ra = Math.max(0.12, Math.min(0.3, (def.viga?.b ?? 0.3) * 0.5));
+    const cuenta = new Map<string, number>();
     dc.barras.forEach((b, i) => {
       const A = new THREE.Vector3(b.a.x, b.a.z, -b.a.y), Bv = new THREE.Vector3(b.b.x, b.b.z, -b.b.y), L = A.distanceTo(Bv);
       if (L < 1e-6) return;
@@ -465,6 +472,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(b.clase === 'anillo' ? ra : rd, b.clase === 'anillo' ? ra : rd, L, 6), mat);
       m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
       m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
+      nombrarBarra(m, b.clase, cuenta);
       grupo.add(m);
     });
   }
@@ -483,6 +491,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const def = estado.proyecto.exo!;
     const rd = Math.max(0.12, Math.min(0.35, (def.diagonal?.b ?? 0.4) * 0.6)), rc = Math.max(0.15, Math.min(0.4, (def.columna?.b ?? 0.5) * 0.6)), ra = Math.max(0.1, Math.min(0.3, (def.viga?.b ?? 0.3) * 0.5));
     const matGris = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
+    const cuenta = new Map<string, number>();
     g.barras.forEach(b => {
       const a3 = g.nudos[b.a], b3 = g.nudos[b.b];
       const A = new THREE.Vector3(a3.x, a3.z, -a3.y), Bv = new THREE.Vector3(b3.x, b3.z, -b3.y), L = A.distanceTo(Bv);
@@ -493,6 +502,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 6), mat);
       m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
       m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
+      nombrarBarra(m, b.clase, cuenta);
       grupo.add(m);
     });
     return true;
@@ -513,6 +523,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const bajadas = new Set<string>();
     const matBajada = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
     const cilindros = new Map<number, THREE.CylinderGeometry>(), materiales = new Map<string, THREE.MeshStandardMaterial>();
+    const cuenta = new Map<string, number>();
     const cilindro = (r: number) => { let g = cilindros.get(r); if (!g) cilindros.set(r, (g = new THREE.CylinderGeometry(r, r, 1, 8))); return g; };
     const materialBarra = (activa: boolean, signo: number, tono: number) => {
       const k = `${activa ? 1 : 0}|${signo}|${tono}`;
@@ -550,6 +561,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         m.scale.y = L;
         m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
         m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
+        nombrarBarra(m, e.clase, cuenta, ` (cara ${dir === 'A' ? 'x' : 'y'}${c.t < 0 ? '−' : '+'})`);
         grupo.add(m);
         const zPBexo = d.r.zs[0];
         if (e.clase === 'columna' && zFundExo < zPBexo - 0.05) {
@@ -560,7 +572,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
             const h = zPBexo - zFundExo;
             const b = new THREE.Mesh(new THREE.CylinderGeometry(radio.columna, radio.columna, h, 8), matBajada);
             b.position.set(pie.x, zPBexo - h / 2, pie.z);
-            b.name = 'Columna del exo bajo PB (hasta la platea)';
+            b.name = `Columna ${bajadas.size} bajo PB (hasta la platea)`; b.userData.ruta = ['Columnas'];
             grupo.add(b);
           }
         }
@@ -571,7 +583,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     if (dA && dB && dA.def.tipo === 'F' && dA.def.cinturon !== false) {
       const hy = dA.ancho / 2, hx = dB.ancho / 2;
       const mat = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
-      const tubo = (a: THREE.Vector3, b: THREE.Vector3) => { const L = a.distanceTo(b); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, L, 8), mat); m.position.copy(a.clone().add(b).multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(eje, b.clone().sub(a).normalize()); grupo.add(m); };
+      let nc = 0;
+      const tubo = (a: THREE.Vector3, b: THREE.Vector3) => { const L = a.distanceTo(b); const m = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, L, 8), mat); m.position.copy(a.clone().add(b).multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(eje, b.clone().sub(a).normalize()); m.name = `Cinturón ${++nc}`; m.userData.ruta = ['Cinturón']; grupo.add(m); };
       nivelesOutrigger(dA.def, dA.r.zs).forEach(k => [dA.r.zs[k], dA.r.zs[k - 1]].forEach(z => {
         const p = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]].map(([x, y]) => new THREE.Vector3(x, z, -y));
         p.forEach((q, i) => tubo(q, p[(i + 1) % 4]));
@@ -588,39 +601,46 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const corr = corrimientoLineal(p);
     if (!bandas.length) return;
     const vidrio = new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--dim', '#8a949e')), transparent: true, opacity: 0.28, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
-    const malla = (pos: number[], mat: THREE.Material) => { if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); grupo.add(new THREE.Mesh(g, mat)); };
+    // «partes»: qué triángulos son de cada piso o paño (la vista dibuja una malla sola; al exportar a SketchUp, cada parte es un grupo)
+    type Parte = { ruta: string[]; ini: number; fin: number };
+    const malla = (pos: number[], mat: THREE.Material, partes?: Parte[]) => { if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const ms = new THREE.Mesh(g, mat); if (partes) ms.userData.partes = partes; grupo.add(ms); };
+    const piso = (z: number) => { const n = p.niveles.find(q => Math.abs(q.cota - z) < 0.02); return n ? `piso ${n.nombre}` : `z = ${z.toFixed(2)} m`; };
+    const parte = (l: Parte[], pos: number[], ruta: string[], f: () => void) => { const ini = pos.length / 3; f(); if (pos.length / 3 > ini) l.push({ ruta, ini, fin: pos.length / 3 }); };
     const lineas = (lin: number[], color: string, opacidad: number) => { if (!lin.length) return; const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(lin, 3)); grupo.add(new THREE.LineSegments(gl, new THREE.LineBasicMaterial({ color: new THREE.Color(color), transparent: opacidad < 1, opacity: opacidad }))); };
     const v3 = (q: { x: number; y: number; z?: number }, z = q.z ?? 0) => { const c = corr(z); return [q.x + c.x, z, -(q.y + c.y)]; };
     if (liviano) {
-      const pos: number[] = [];
-      bandas.forEach(bd => { const m = bd.a.length; for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); } });
-      malla(pos, new THREE.MeshStandardMaterial({ color: 0x8fb3cc, transparent: true, opacity: 0.16, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+      const pos: number[] = [], partes: Parte[] = [];
+      bandas.forEach(bd => parte(partes, pos, [`Carpintería ${piso(bd.z0)}`], () => { const m = bd.a.length; for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); } }));
+      malla(pos, new THREE.MeshStandardMaterial({ color: 0x8fb3cc, transparent: true, opacity: 0.16, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }), partes);
       return;
     }
     if (p.paneleria && p.paneleria.modulo > 0) {
       // panelería: vidrio, antepechos opacos (gris más oscuro: no es tracción ni compresión) y montantes y travesaños
-      const r = calcularPaneleria(bandas, p.paneleria), vid: number[] = [], opa: number[] = [], lin: number[] = [];
+      const r = calcularPaneleria(bandas, p.paneleria), vid: number[] = [], opa: number[] = [], lin: number[] = [], pVid: Parte[] = [], pOpa: Parte[] = [];
+      const nPaño = new Map<string, number>();
       r.paneles.forEach(pa => {
         const q = pa.p, dst = pa.opaco ? opa : vid;
-        for (let i = 1; i + 1 < q.length; i++) dst.push(...v3(q[0]), ...v3(q[i]), ...v3(q[i + 1]));
+        const zMin = Math.min(...q.map(x => x.z ?? 0)), bd = bandas.find(b => zMin >= b.z0 - 1e-3 && zMin < b.z1 - 1e-3), ps = `Carpintería ${piso(bd ? bd.z0 : zMin)}`, k = (nPaño.get(ps) ?? 0) + 1;
+        nPaño.set(ps, k);
+        parte(pa.opaco ? pOpa : pVid, dst, [ps, `Paño ${k}${pa.opaco ? ' (opaco)' : ''}`], () => { for (let i = 1; i + 1 < q.length; i++) dst.push(...v3(q[0]), ...v3(q[i]), ...v3(q[i + 1])); });
 
       });
       r.montantes.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
       // travesaños: en cada losa donde toca la piel, el antepecho, los intermedios y el remate (donde la losa no llega, la piel sigue de largo)
       r.travesanos.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
-      malla(vid, vidrio);
-      malla(opa, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), transparent: true, opacity: 0.6, roughness: 0.8, side: THREE.DoubleSide }));
+      malla(vid, vidrio, pVid);
+      malla(opa, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), transparent: true, opacity: 0.6, roughness: 0.8, side: THREE.DoubleSide }), pOpa);
       lineas(lin, css('--ink', '#1f2328'), 0.55);
       return;
     }
-    const pos: number[] = [], lin: number[] = [];
+    const pos: number[] = [], lin: number[] = [], partes: Parte[] = [];
     bandas.forEach(bd => {
       const m = bd.a.length;
-      for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); }
+      parte(partes, pos, [`Fachada ${piso(bd.z0)}`], () => { for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); } });
       const paso = Math.max(1, Math.round(m / 24));
       for (let j = 0; j < m; j += paso) lin.push(...v3(bd.a[j], bd.z0), ...v3(bd.b[j], bd.z1));
     });
-    malla(pos, vidrio);
+    malla(pos, vidrio, partes);
     lineas(lin, css('--ink2', '#556'), 0.35);
   }
 

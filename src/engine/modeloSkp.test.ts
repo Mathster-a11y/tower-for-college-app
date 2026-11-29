@@ -29,23 +29,31 @@ describe('modelo 3D para SketchUp (.skp)', () => {
     expect(cs[0].huecos.length).toBe(1);
     expect(cs[0].huecos[0].length).toBe(4);
   });
-  it('el archivo: grupos con nombre en su etiqueta, materiales compartidos, metros; OpenSKP lo vuelve a leer igual', () => {
+  it('el archivo: cada elemento un grupo dentro de su pieza o clase y de su capa, con etiqueta; OpenSKP lo vuelve a leer', () => {
     const objs: ObjetoModelo[] = [
       { capa: 'Losas', nombre: 'Losa 1°', color: [0.8, 0.8, 0.8], opacidad: 0.5, tri: cubo(0, 2) },
-      { capa: 'Losas', nombre: 'Losa 1°', color: [0.8, 0.8, 0.8], opacidad: 0.5, tri: cubo(3, 2) },
-      { capa: 'Muros', nombre: 'Muro M1', color: [0.2, 0.3, 0.4], opacidad: 1, tri: cubo(6, 2) },
+      { capa: 'Losas', nombre: 'Losa 2°', color: [0.8, 0.8, 0.8], opacidad: 0.5, tri: cubo(3, 2) },
+      { capa: 'Muros', ruta: ['Pieza T1'], nombre: 'Muro M1', color: [0.2, 0.3, 0.4], opacidad: 1, tri: cubo(6, 2) },
+      // un muro con aberturas llega en tramos: un solo grupo
+      { capa: 'Muros', ruta: ['Pieza T1'], nombre: 'Muro M2', color: [0.2, 0.3, 0.4], opacidad: 1, tri: cubo(9, 1) },
+      { capa: 'Muros', ruta: ['Pieza T1'], nombre: 'Muro M2', color: [0.2, 0.3, 0.4], opacidad: 1, tri: cubo(11, 1) },
+      { capa: 'Muros', nombre: 'Columna C1', color: [0.2, 0.3, 0.4], opacidad: 1, tri: cubo(13, 1) },
+      { capa: 'Exoesqueleto', ruta: ['Columnas'], nombre: 'Columna 1', color: [0.5, 0.5, 0.5], opacidad: 1, tri: cubo(15, 1) },
     ];
     const r = aSKP(objs);
-    expect(r.grupos).toBe(3); expect(r.caras).toBe(18); expect(r.rotas).toBe(0);
+    // Losas, Muros, Exoesqueleto · Losa 1°, Losa 2° · Pieza T1, Muro M1, Muro M2, Columna C1 · Columnas, Columna 1
+    expect(r.grupos).toBe(11); expect(r.caras).toBe(42); expect(r.rotas).toBe(0);
     const m = parseSkp(r.bytes);
-    const capas = m.layers.map(l => l.name);
-    expect(capas).toEqual(expect.arrayContaining(['Losas', 'Muros']));
-    expect(m.materials.length).toBeGreaterThanOrEqual(2);
+    expect(m.layers.map(l => l.name)).toEqual(expect.arrayContaining(['Losas', 'Muros', 'Exoesqueleto']));
     const defs = [...m.definitions.values()];
-    const caras = defs.reduce((s, d) => s + d.faces.length, 0);
-    expect(caras).toBe(18);
-    // el cubo de 2 m: sus vértices en pulgadas (lo interno de SketchUp) son 2 / 0,0254
-    const xs = defs.flatMap(d => d.vertices.map(v => (v as unknown as { x?: number; position?: number[] })));
-    expect(xs.length).toBeGreaterThan(0);
+    expect(defs.reduce((s, d) => s + d.faces.length, 0)).toBe(42);
+    const porNombre = new Map(defs.map(d => [d.name, d]));
+    // la pieza tiene adentro los dos muros, cada uno su grupo; el muro de dos tramos, 12 caras en un grupo
+    const pieza = porNombre.get('Pieza T1')!;
+    expect(pieza.instances.length).toBe(2);
+    expect(porNombre.get('Muro M2')!.faces.length).toBe(12);
+    expect(porNombre.get('Columnas')!.instances.length).toBe(1);
+    // en el modelo, un grupo por capa con su etiqueta
+    expect(m.root.instances.length).toBe(3);
   });
 });

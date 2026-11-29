@@ -114,7 +114,14 @@ const PULGADA = 0.0254;
 const aPulg = (p: P3): P3 => [p[0] / PULGADA, p[1] / PULGADA, p[2] / PULGADA];
 const a255 = (c: number) => Math.max(0, Math.min(255, Math.round(c * 255)));
 
-/** el .skp con todos los objetos (metros, z hacia arriba, como los da objetosDelModelo) */
+interface Nodo { nombre: string; hijos: Map<string, Nodo>; objs: ObjetoModelo[] }
+
+/**
+ * El .skp con todos los objetos (metros, z hacia arriba, como los da objetosDelModelo). Cada elemento es un grupo, dentro
+ * de los grupos de su ruta y de su capa: «Muros» → «Pieza T1» → «Muro M3»; «Exoesqueleto» → «Columnas» → «Columna 12»;
+ * «Fachada» → «Carpintería piso 3º» (→ «Paño 4»); «Losas» → «Losa 3º». Los objetos con la misma ruta y el mismo nombre
+ * (los tramos de un muro con aberturas, por ejemplo) van en un mismo grupo. Todos los grupos llevan la etiqueta de su capa.
+ */
 export function aSKP(objs: ObjetoModelo[]): { bytes: Uint8Array; caras: number; grupos: number; rotas: number } {
   const skp = create();
   skp.setDocumentOptions({ lengthUnit: 4, lengthPrecision: 3 });
@@ -127,30 +134,61 @@ export function aSKP(objs: ObjetoModelo[]): { bytes: Uint8Array; caras: number; 
     if (m === undefined) { m = skp.addMaterial(nombre(`${o.capa} ${mats.size + 1}`), o.color.map(a255), Math.max(0, Math.min(1, o.opacidad))); mats.set(k, m); }
     return m;
   };
-  const capas = new Map<string, number>();
   objs.forEach(o => matDe(o));
+  const capas = new Map<string, number>();
   objs.forEach(o => { if (!capas.has(o.capa)) capas.set(o.capa, skp.addLayer(o.capa, { color: o.color.map(a255) })); });
+
+  // el árbol de grupos: capa → ruta → elemento
+  const raices = new Map<string, Nodo>();
+  const nodo = (en: Map<string, Nodo>, n: string) => { let x = en.get(n); if (!x) en.set(n, x = { nombre: n, hijos: new Map(), objs: [] }); return x; };
+  objs.forEach(o => {
+    if (o.tri.length < 9) return;
+    let x = nodo(raices, o.capa);
+    for (const r of o.ruta ?? []) x = nodo(x.hijos, r);
+    nodo(x.hijos, o.nombre).objs.push(o);
+  });
+
   let caras = 0, grupos = 0, rotas = 0;
-  const nombres = new Map<string, number>();
-  for (const o of objs) {
-    const cs = carasPlanas(o.tri);
-    if (!cs.length) continue;
-    const material = matDe(o), n = (nombres.get(o.nombre) ?? 0) + 1;
-    nombres.set(o.nombre, n);
-    skp.addGroup(g => {
-      for (const c of cs) {
-        try {
-          g.addFace(c.contorno.map(aPulg), { material, backMaterial: material, holes: c.huecos.map(h => h.map(aPulg)) });
-          caras++;
-        } catch {
-          // un contorno que el formato no acepta (se toca a sí mismo): la cara va en triángulos
-          rotas++;
-          const t = c.contorno;
-          for (let i = 1; i + 1 < t.length; i++) { try { g.addFace([t[0], t[i], t[i + 1]].map(aPulg), { material, backMaterial: material }); caras++; } catch { /* degenerado */ } }
-        }
+  type Def = Parameters<Parameters<typeof skp.addGroup>[0]>[0];
+  const ponerCaras = (g: Def, o: ObjetoModelo) => {
+    const material = matDe(o);
+    for (const c of carasPlanas(o.tri)) {
+      try {
+        g.addFace(c.contorno.map(aPulg), { material, backMaterial: material, holes: c.huecos.map(h => h.map(aPulg)) });
+        caras++;
+      } catch {
+        // un contorno que el formato no acepta (se toca a sí mismo): la cara va en triángulos
+        rotas++;
+        const t = c.contorno;
+        for (let i = 1; i + 1 < t.length; i++) { try { g.addFace([t[0], t[i], t[i + 1]].map(aPulg), { material, backMaterial: material }); caras++; } catch { /* degenerado */ } }
       }
-    }, { name: n > 1 ? `${o.nombre} (${n})` : o.nombre, layer: capas.get(o.capa) });
+    }
+  };
+  // los grupos de adentro primero (cada uno, una definición cerrada que el de arriba coloca como grupo)
+  const defs = new Set<string>();
+  const nombreDef = (b: string) => { let s = b, k = 2; while (defs.has(s)) s = `${b} #${k++}`; defs.add(s); return s; };
+  const armar = (x: Nodo, layer: number): { def: ReturnType<typeof skp.addComponentDefinition>; nombre: string } | null => {
+    const hijos = [...x.hijos.values()].map(h => armar(h, layer)).filter(h => h !== null);
+    if (!hijos.length && !x.objs.length) return null;
+    const def = skp.addComponentDefinition(nombreDef(x.nombre), d => {
+      x.objs.forEach(o => ponerCaras(d, o));
+      hijos.forEach(h => d.addGroupInstance(h.def, { name: h.nombre, layer }));
+    });
     grupos++;
-  }
+    return { def, nombre: x.nombre };
+  };
+  const arriba = [...raices.values()].map(r => {
+    const layer = capas.get(r.nombre)!;
+    return { r, layer, hijos: [...r.hijos.values()].map(h => armar(h, layer)).filter(h => h !== null) };
+  });
+  // y al final un grupo por capa en el modelo
+  arriba.forEach(({ r, layer, hijos }) => {
+    if (!hijos.length && !r.objs.length) return;
+    skp.addGroup(g => {
+      r.objs.forEach(o => ponerCaras(g, o));
+      hijos.forEach(h => g.addGroupInstance(h.def, { name: h.nombre, layer }));
+    }, { name: r.nombre, layer });
+    grupos++;
+  });
   return { bytes: skp.toBytes(), caras, grupos, rotas };
 }
