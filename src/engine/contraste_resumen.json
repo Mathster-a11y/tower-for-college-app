@@ -136,21 +136,21 @@
   "piezas": 20,
   "alturaCompleta": true,
   "planillaOpenSees": 0.0,
-  "pyniteOpenSees": 0.005,
+  "pyniteOpenSees": 0.006,
   "flechaPynite": 0.0036,
-  "flechaEuler": 0.159635,
-  "flechaTimoshenko": 0.162829,
-  "corteTimoshenko": 0.06
+  "flechaEuler": 0.159637,
+  "flechaTimoshenko": 0.162832,
+  "corteTimoshenko": 0.04
  },
  {
   "caso": "planta34_B",
-  "piezas": 19,
+  "piezas": 20,
   "alturaCompleta": true,
   "planillaOpenSees": 0.0,
   "pyniteOpenSees": 0.193,
   "flechaPynite": 0.0011,
-  "flechaEuler": 0.1593,
-  "flechaTimoshenko": 0.16421,
-  "corteTimoshenko": 0.2
+  "flechaEuler": 0.159298,
+  "flechaTimoshenko": 0.164208,
+  "corteTimoshenko": 0.21
  }
 ]
