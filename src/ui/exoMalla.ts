@@ -32,6 +32,8 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
     { tipo: 'number', ayuda: 'densidad variable: de los nudos de abajo a estos en el último anillo; vacío: los mismos en toda la altura' });
   campo(fo, 'Giro por módulo', 'exo-malla-giro', m.giro ?? 0, v => { const x = num(v); if (isFinite(x)) conMalla(y => { y.giro = x || undefined; }); },
     { tipo: 'number', unidad: '°', ayuda: 'torres que se retuercen; 0: sin giro' });
+  campo(fo, 'Arranque de los nudos', 'exo-malla-inicio', m.inicio ?? 0, v => { const x = num(v); if (isFinite(x)) conMalla(y => { y.inicio = ((x % 360) + 360) % 360 || undefined; }); },
+    { tipo: 'number', unidad: '°', ayuda: 'corre toda la malla a lo largo de la fachada (desde el eje x, antihorario): para que un nudo caiga en el medio de una cara o en una entrada; con nudos en las esquinas, arranca en la esquina más cerca' });
   campo(fo, 'Malla hasta la cota', 'exo-malla-hasta', m.hasta ?? '', v => { const x = num(v); conMalla(y => { y.hasta = isFinite(x) && x > 0 ? x : undefined; }); },
     { tipo: 'number', unidad: 'm', ayuda: 'vacío: hasta la azotea' });
   // secciones por altura: n tramos parejos, cortados en anillos (después «Dimensionar» ajusta cada uno)
@@ -62,6 +64,13 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
   cb.addEventListener('change', () => conMalla(x => { x.esquinas = cb.checked ? undefined : false; }));
   lab.append(cb, ' Nudos en las esquinas de la planta');
   fo.append(lab);
+  if (m.patron !== 'columnas' && m.patron !== 'warren') {
+    const lm = h('label', { class: 'campo-linea malla-linea', title: 'Un anillo también a media altura de cada módulo: rombos de medio módulo de alto (diagonales más paradas). Sin él, cada rombo ocupa dos módulos y hay la mitad de anillos' });
+    const cm = h('input', { type: 'checkbox' }) as HTMLInputElement; cm.checked = m.anillosMedio !== false;
+    cm.addEventListener('change', () => conMalla(x => { x.anillosMedio = cm.checked ? undefined : false; }));
+    lm.append(cm, ' Anillo a media altura de cada módulo');
+    fo.append(lm);
+  }
   const la = h('label', { class: 'campo-linea malla-linea', title: 'Cada barra que cruza una losa tiene ahí un nudo atado a ella: recibe la losa y el viento de ese piso y pandea de piso a piso, como en el Gherkin y el Hearst. Sin esto, los pisos entre anillos los sostienen solo los tabiques' });
   const ca = h('input', { type: 'checkbox' }) as HTMLInputElement; ca.checked = m.arriostrada !== false;
   ca.addEventListener('change', () => conMalla(x => { x.arriostrada = ca.checked ? undefined : false; }));

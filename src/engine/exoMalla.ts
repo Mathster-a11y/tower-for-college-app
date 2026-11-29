@@ -29,7 +29,9 @@ import { contornoAlViento, plantaDeNivel, puntosSilueta, type Punto } from './si
 import type { Barra, Cara, ClaseBarra, ExoDef, Nudo, Seccion } from './exo';
 import { separacionEje } from './exo';
 
-export type PatronMalla = 'diagrid' | 'columnas' | 'hexagrid';
+export type PatronMalla = 'diagrid' | 'columnas' | 'hexagrid' | 'warren' | 'diagridColumnas';
+/** los patrones con columnas (para sus tramos de sección) */
+export const conColumnas = (p: PatronMalla) => p === 'columnas' || p === 'warren' || p === 'diagridColumnas';
 export interface MallaDef {
   patron: PatronMalla;
   /** nudos por anillo (en toda la vuelta) */
@@ -38,6 +40,10 @@ export interface MallaDef {
   esquinas?: boolean;
   /** la malla gira esta cantidad de grados por módulo (torres que se retuercen); por defecto 0 */
   giro?: number;
+  /** ángulo de arranque de los nudos (°, antihorario desde el eje x): corre toda la malla a lo largo de la fachada; por defecto 0 */
+  inicio?: number;
+  /** diagrid, hexagrid y diagrid con columnas: un anillo también a media altura de cada módulo (por defecto sí) */
+  anillosMedio?: boolean;
   /** la malla llega hasta esta cota; arriba, sin exo (una cúpula de vidrio, una corona) */
   hasta?: number | null;
   /**
@@ -67,6 +73,8 @@ export const MALLA_POR_DEFECTO: MallaDef = { patron: 'diagrid', nudos: 16, esqui
 export const PATRONES_MALLA: Record<PatronMalla, { nombre: string; texto: string }> = {
   diagrid: { nombre: 'Diagrid', texto: 'Rombos de diagonales sobre la fachada, sin columnas: cada anillo corrido medio paso respecto del de abajo (30 St Mary Axe).' },
   columnas: { nombre: 'Columnas y cruces', texto: 'Columnas que siguen la fachada de anillo en anillo y una cruz de San Andrés en cada paño.' },
+  warren: { nombre: 'Columnas y una diagonal', texto: 'Columnas que siguen la fachada y una sola diagonal por paño, que cambia de sentido en cada módulo (zigzag, como una viga Warren). La mitad de diagonales que con cruces: más liviana y abierta, algo menos rígida.' },
+  diagridColumnas: { nombre: 'Diagrid con columnas', texto: 'El diagrid de siempre más columnas que unen cada nudo con el de dos anillos más arriba (en la misma vertical): las columnas bajan el peso y el diagrid toma el viento.' },
   hexagrid: { nombre: 'Hexagrid', texto: 'Panal de hexágonos sobre la fachada: una capa de diagonales y una de montantes, alternadas. Más abierto y liviano a la vista que el diagrid, pero menos rígido: trabaja en parte por flexión de los nudos.' },
 };
 
@@ -188,7 +196,7 @@ export function anillosMalla(def: ExoDef, zs: number[]): number[] {
   } else { bordes = []; for (let k = 0; k <= kTop; k += mod) bordes.push(k); }
   if (bordes[bordes.length - 1] !== kTop) bordes.push(kTop);
   bordes = [...new Set(bordes)].sort((a, b) => a - b);
-  if (m.patron === 'columnas') return bordes;
+  if (m.patron === 'columnas' || m.patron === 'warren' || m.anillosMedio === false) return bordes;
   const out: number[] = [];
   bordes.forEach((k, i) => { out.push(k); const s = bordes[i + 1]; if (s !== undefined && s - k >= 2) out.push(Math.round((k + s) / 2)); });
   return [...new Set(out)].sort((a, b) => a - b);
@@ -235,10 +243,10 @@ export function mallaDe(p: Proyecto, def: ExoDef, zs: number[]): MallaGeo {
     const ccx = q.reduce((s, a) => s + a.x, 0) / q.length, ccy = q.reduce((s, a) => s + a.y, 0) / q.length;
     // el alto de un módulo: hasta el primer corte (si la torre los tiene) o «módulo» pisos
     const z1 = def.cortes?.find(z => z > zs[0] + 1e-6) ?? zs[Math.min(mod, zs.length - 1)];
-    const ang = (((m.giro ?? 0) * Math.PI) / 180) * ((zs[k] - zs[0]) / Math.max(1e-6, z1 - zs[0]));
+    const ang = (((m.inicio ?? 0) * Math.PI) / 180) + (((m.giro ?? 0) * Math.PI) / 180) * ((zs[k] - zs[0]) / Math.max(1e-6, z1 - zs[0]));
     const origen = arranque(q, ccx, ccy, ang);
     // diagrid: cada anillo corrido medio paso; hexagrid: corrido después de cada capa de diagonales (0, ½, ½, 0, 0, ½…)
-    const medio = m.patron === 'diagrid' ? r % 2 === 1 : m.patron === 'hexagrid' ? Math.floor((r + 1) / 2) % 2 === 1 : false;
+    const medio = m.patron === 'diagrid' || m.patron === 'diagridColumnas' ? r % 2 === 1 : m.patron === 'hexagrid' ? Math.floor((r + 1) / 2) % 2 === 1 : false;
     // densidad variable: de N en la base a «nudos arriba» en el último anillo
     const fz = anillos.length > 1 ? (zs[k] - zs[anillos[0]]) / Math.max(1e-6, zs[anillos[anillos.length - 1]] - zs[anillos[0]]) : 0;
     const Nd = m.nudosArriba ? Math.min(NUDOS_MAX, Math.max(3, Math.round(N + (m.nudosArriba - N) * fz))) : N;
@@ -272,16 +280,21 @@ export function mallaDe(p: Proyecto, def: ExoDef, zs: number[]): MallaGeo {
     if (r > 0) { const orden = [...ids].sort((a, b) => nudos[a].t - nudos[b].t); orden.forEach((id, i) => barra('anillo', id, orden[(i + 1) % orden.length])); }
     const arriba = porAnillo[r + 1];
     if (!arriba) return;
-    if (m.patron === 'diagrid' || (m.patron === 'hexagrid' && r % 2 === 0)) ids.forEach(id => { barra('diagonal', id, despues(arriba, nudos[id].t)); barra('diagonal', id, antes(arriba, nudos[id].t)); });
+    if (m.patron === 'diagrid' || m.patron === 'diagridColumnas' || (m.patron === 'hexagrid' && r % 2 === 0)) ids.forEach(id => { barra('diagonal', id, despues(arriba, nudos[id].t)); barra('diagonal', id, antes(arriba, nudos[id].t)); });
     else if (m.patron === 'hexagrid') ids.forEach(id => barra('columna', id, cercano(arriba, nudos[id].t)));
     else {
       const orden = [...ids].sort((a, b) => nudos[a].t - nudos[b].t);
       orden.forEach((id, i) => {
         const sig = orden[(i + 1) % orden.length], c0 = cercano(arriba, nudos[id].t), c1 = cercano(arriba, nudos[sig].t);
         barra('columna', id, c0);
-        barra('diagonal', id, c1); barra('diagonal', sig, c0);
+        // con cruces, las dos diagonales del paño; en zigzag, una sola que cambia de sentido en cada módulo
+        if (m.patron !== 'warren' || r % 2 === 0) barra('diagonal', id, c1);
+        if (m.patron !== 'warren' || r % 2 === 1) barra('diagonal', sig, c0);
       });
     }
+    // diagrid con columnas: cada nudo sube derecho al de dos anillos más arriba (los anillos alternan medio paso)
+    const dosArriba = porAnillo[r + 2];
+    if (m.patron === 'diagridColumnas' && dosArriba) ids.forEach(id => barra('columna', id, cercano(dosArriba, nudos[id].t)));
   });
   // los niveles sin losa (la cúpula de vidrio del Gherkin): no hay losa que atar ni franja de losa que cargar
   const conLosa = zs.map(z => !p.niveles.find(nv => Math.abs(nv.cota - z) < 1e-6)?.sinLosa);
@@ -578,7 +591,7 @@ export function tramosParejos(g: MallaGeo, zs: number[], n: number, patron: Patr
     const meta = z0 + ((i + 1) * (z1 - z0)) / Math.round(n);
     return zr.reduce((b, z) => (Math.abs(z - meta) < Math.abs(b - meta) ? z : b), zr[0]);
   }))].filter(z => z > z0 + 1e-6 && z < z1 - 1e-6).sort((a, b) => a - b);
-  const clases: ClaseBarra[] = patron === 'columnas' ? ['columna', 'diagonal', 'viga'] : ['diagonal', 'viga'];
+  const clases: ClaseBarra[] = conColumnas(patron) ? ['columna', 'diagonal', 'viga'] : ['diagonal', 'viga'];
   return clases.flatMap(clase => cortes.map(desde => ({ clase, desde, sec: { ...secDe(clase, desde) } })));
 }
 
