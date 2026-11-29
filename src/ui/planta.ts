@@ -444,6 +444,22 @@ export function montarPlanta(cont: HTMLElement) {
   const panelAv = document.createElement('div'); panelAv.className = 'calco-panel avisos-panel'; panelAv.hidden = true;
   let avAbierto = false;
   bAvisos.addEventListener('click', () => { avAbierto = !avAbierto; armarAvisos(); });
+  // los avisos se calculan un momento después de dibujar (tardan, y antes demoraban cada cambio: copiar, mover…); al
+  // llegar se actualizan el chip y la marca de los muros, sin volver a dibujar la planta
+  let relojAvisos = 0;
+  const marcaAvisos = (lista: AvisoDiseno[]) => {
+    const z = estado.proyecto.niveles[iNivel]?.cota ?? 0;
+    return new Set(lista.filter(a => a.muros && (a.tipo === 'sin-pieza' || a.cotas.some(c => Math.abs(c - z) < 1e-6))).flatMap(a => a.muros!));
+  };
+  function recalcularAvisosLuego() {
+    if ((estado.revision ?? 0) === revAvisos) return;
+    clearTimeout(relojAvisos);
+    relojAvisos = window.setTimeout(() => {
+      recalcularAvisos();
+      const con = marcaAvisos(avisos);
+      svg.querySelectorAll<SVGGElement>('g[data-muro]').forEach(g => g.classList.toggle('con-aviso', con.has(g.dataset.muro ?? '')));
+    }, 180);
+  }
   function recalcularAvisos() {
     const rev = estado.revision ?? 0;
     if (rev === revAvisos) return;
@@ -2696,8 +2712,8 @@ export function montarPlanta(cont: HTMLElement) {
     if (rotulo) rotulo.textContent = '';
     iNivel = iN;
     const pl = plantaDeNivel(p, iN);
-    recalcularAvisos();
-    const conAviso = new Set(avisos.filter(a => a.muros && (a.tipo === 'sin-pieza' || a.cotas.some(z => Math.abs(z - (p.niveles[iN]?.cota ?? 0)) < 1e-6))).flatMap(a => a.muros!));
+    recalcularAvisosLuego();
+    const conAviso = marcaAvisos(avisos);
     const B = pl.B, L = pl.L;
     if (modo === 'silueta') armarPanelSil();
     const zFund = p.niveles[p.niveles.length - 1]?.cota ?? 0, zTop = p.niveles[0]?.cota ?? 0;
