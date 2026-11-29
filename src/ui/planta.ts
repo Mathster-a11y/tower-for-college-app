@@ -2428,7 +2428,7 @@ export function montarPlanta(cont: HTMLElement) {
             if (!(x > 0)) { i.value = f2(v); mensaje('La medida tiene que ser mayor que cero.'); return; }
             let err: string | null = null;
             estado.cambiar(pp => { const w = pp.muros.find(o => o.id === m.id); if (w) err = poner(w, +x.toFixed(3)); });
-            mensaje(err ?? `${m.id}: ${etq} = ${f2(x)} m.`);
+            mensaje(err ?? `${m.id}: ${etq} = ${f2(x)} m.${estado.avisoGrupos ? ` ${estado.avisoGrupos}` : ''}`);   // (si cambió también sus copias vinculadas, que se sepa)
           });
           l.append(i, 'm'); return l;
         };
@@ -2443,7 +2443,7 @@ export function montarPlanta(cont: HTMLElement) {
             campoM('lado y', m.ladoY ?? m.largo, 'Lado en y (exterior)', (w, x) => { if (2 * w.espesor >= x) return 'La pared ocupa todo el lado.'; w.ladoY = x; return null; }),
             campoM('pared', m.espesor, 'Espesor de la pared', (w, x) => { w.espesor = Math.min(x, Math.min(w.largo, w.ladoY ?? w.largo) / 2); return null; }));
         } else if (t === 'tubo-circ') {
-          med.append(campoM('D', m.largo, 'Diámetro exterior', (w, x) => { w.largo = x; w.espesor = Math.min(w.espesor, x / 2); return null; }),
+          med.append(campoM('D', m.largo, 'Diámetro exterior (si es maciza, sigue maciza)', (w, x) => { const maciza = w.espesor >= w.largo / 2 - 1e-9; w.largo = x; w.espesor = maciza ? x / 2 : Math.min(w.espesor, x / 2); return null; }),
             campoM('pared', m.espesor, 'Espesor de pared (la mitad de D: maciza)', (w, x) => { w.espesor = Math.min(x, w.largo / 2); return null; }));
         }
         if (t !== 'tubo-circ') { const be = mk('button', 'Contorno…'); be.type = 'button'; be.title = 'Editar la polilínea del contorno (también: doble clic)'; be.addEventListener('click', () => edc.abrir(m)); med.append(be); }
