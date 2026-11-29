@@ -220,6 +220,8 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 .tabla td { padding: 3px 6px; border-bottom: 1px solid var(--hair); vertical-align: top; }
 .tabla tbody tr:nth-child(even) td { background: var(--zebra); }
 .tabla td.n { text-align: right; white-space: nowrap; }
+.tabla td.txt { min-width: 11em; }
+.tabla td.corto { white-space: nowrap; }
 .tabla td small { display: block; color: var(--ink2); font-size: 11px; }
 .tabla tr.sel td { background: var(--tint) !important; }
 .tabla tr.grupo td { font-weight: 700; color: var(--accent); padding-top: 9px; background: transparent !important; }
@@ -2218,6 +2220,8 @@ button.hilo-etapa:hover { background: none; text-decoration: underline; }
 .hilo-que { color: var(--ink2); }
 .hilo-aviso { margin: 6px 0 0; padding: 5px 8px; border-radius: 6px; background: var(--revisar-fill, #fff7e0); color: var(--ink); }
 @media (pointer: coarse) { button.hilo-etapa { min-height: 28px; } }
+/* panel angosto: «USA» arriba y cada paso en texto corrido (si no, la explicación queda en una columnita) */
+@container lateral (max-width: 340px) { .hilo-fila { grid-template-columns: minmax(0, 1fr); } .hilo-paso { display: inline; } .hilo-paso .hilo-que { margin-left: 4px; } }
 /* indicadores: el número que llega de otra etapa lo dice */
 .kpi .cap .kpi-origen { float: right; font-size: 10.5px; font-weight: 600; color: var(--ink2); background: var(--tint); border-radius: 999px; padding: 0 6px; margin-left: 6px; }
 /* Resumen: qué revisar */

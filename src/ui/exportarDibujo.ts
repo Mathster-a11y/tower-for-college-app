@@ -67,6 +67,9 @@ export function botonesExportar(cont: HTMLElement, base: string) {
       b('⤓ PNG', 'Guardar este dibujo como imagen PNG (al doble de resolución)', () => guardarPNG(s, nombre)));
     s.before(barra);
     // los funiculares, la rototraslación y el alzado del exo se pueden acercar (muchos vectores o nudos chicos juntos)
-    if (s.matches('svg.funicular, svg.rototrasl, svg.exo-dibujo:not(.exo-barra-detalle)')) hacerZoomable(s, barra, nombre);
+    // (el zoom se recuerda por la clase del dibujo y su lugar entre los de esa clase, no por el nombre del archivo: el
+    //  nombre cambia cuando aparece otro dibujo, como el detalle de la barra elegida, y el zoom se perdía)
+    const clase = s.getAttribute('class') ?? '', iClase = dibujos.filter(x => (x.getAttribute('class') ?? '') === clase).indexOf(s);
+    if (s.matches('svg.funicular, svg.rototrasl, svg.exo-dibujo:not(.exo-barra-detalle)')) hacerZoomable(s, barra, `${base}|${clase}|${iClase}`);
   });
 }

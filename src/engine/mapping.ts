@@ -608,7 +608,13 @@ function asignarFilas(piezas: PiezaEquivalente[], paralelos: boolean, avisos: st
   //    · planilla 2025: Flex lee la misma pieza que Rototrasl. solo en las ranuras 1 a 6.
   const seguras = !paralelos ? [] : actual ? Array.from({ length: FILAS_CR_ACTUAL }, (_, k) => k) : [0, 1, 2, 3, 4, 5];
   const porJ = piezas.filter(p => Object.keys(p.fila).length).sort((a, b) => (b.Jhoja ?? 0) - (a.Jhoja ?? 0));
+  // 0) si no entran todas, las que quedan afuera son las de menos J (columnas que casi no toman viento), nunca una pieza
+  //    que sí lo toma: antes el orden por tipo ponía primero las columnas circulares y un núcleo se quedaba sin fila
+  const sobran = new Set(porJ.slice(filas.length));
+  //    (solo las que toman viento de verdad: una columna con un J ínfimo no ocupa una fila segura, va a las de su tipo)
+  const Jmax = porJ.length ? (porJ[0].Jhoja ?? 0) : 0, toma = (p: PiezaEquivalente) => (p.Jhoja ?? 0) >= 1e-3 * Jmax;
   for (const p of porJ) {
+    if (sobran.has(p) || !toma(p)) continue;
     if (!seguras.some(k => filas[k] === null)) break;
     const tipo = tipoDe(p);
     // dentro de las seguras, las filas de su tipo primero; una asimétrica no va donde a la hoja le faltan fórmulas
@@ -617,15 +623,31 @@ function asignarFilas(piezas: PiezaEquivalente[], paralelos: boolean, avisos: st
   }
   // 2) el resto, como siempre: primero los tipos con menos filas propias
   const prioridad = { asimétrica: 0, circular: 1, simétrica: 2 };
-  const orden = [...piezas].sort((a, b) => prioridad[tipoDe(a)] - prioridad[tipoDe(b)]);
+  //    («J Tabiques ortogonales» no tiene filas por tipo: ahí van de más J a menos, así los núcleos quedan arriba)
+  //    (con J parecidos, por nombre: T1B antes que T2B)
+  const banda = (p: PiezaEquivalente) => Math.round(Math.log10(Math.max(1e-12, p.Jhoja ?? 0)) * 5);
+  const porNombre = (a: PiezaEquivalente, b: PiezaEquivalente) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true });
+  //    En «paralelos», cada tipo toma las mismas filas que antes, pero en orden: la pieza de menor número en la fila de
+  //    más arriba (C1, C2, C3… en filas crecientes, aunque las filas de su tipo no sean seguidas)
+  if (paralelos) for (const tipo of (['asimétrica', 'circular', 'simétrica'] as const)) {
+    const grupo = piezas.filter(p => tipoDe(p) === tipo && Object.keys(p.fila).length && p.filaHoja === null && !sobran.has(p)).sort(porNombre);
+    const libres = [...ordenFilas(tipo, true), ...masFilas].filter(k => filas[k] === null).slice(0, grupo.length).sort((a, b) => a - b);
+    grupo.forEach((p, j) => { if (libres[j] !== undefined) poner(p, libres[j]); });
+  }
+  const orden = paralelos ? [...piezas].sort((a, b) => prioridad[tipoDe(a)] - prioridad[tipoDe(b)]) : [...porJ].sort((a, b) => banda(b) - banda(a) || porNombre(a, b));
   for (const p of orden) {
-    if (!Object.keys(p.fila).length || p.filaHoja !== null) continue;
-    const i = [...ordenFilas(tipoDe(p), paralelos), ...masFilas].find(k => filas[k] === null);
-    if (i === undefined) {
-      avisos.push(`No queda fila libre en «J Tabiques ${paralelos ? 'paralelos' : 'ortogonales'}» para la pieza ${p.nombre} (máximo 20 piezas).`);
-      continue;
-    }
-    poner(p, i);
+    if (!Object.keys(p.fila).length || p.filaHoja !== null || sobran.has(p)) continue;
+    // en ortogonales la última fila (N23) suma dos veces el J del tubo: ahí solo una columna de J despreciable
+    const ultima = !paralelos && tipoDe(p) === 'circular' && !toma(p) ? [19] : [];
+    const i = [...ordenFilas(tipoDe(p), paralelos), ...ultima, ...masFilas].find(k => filas[k] === null);
+    if (i !== undefined) poner(p, i);
+  }
+  // las que no entraron: siempre las de menos J (columnas que casi no toman viento), en un solo aviso
+  const afuera = porJ.filter(p => p.filaHoja === null);
+  if (afuera.length) {
+    const Jt = porJ.reduce((q, p) => q + (p.Jhoja ?? 0), 0), Jf = afuera.reduce((q, p) => q + (p.Jhoja ?? 0), 0), nombres = afuera.map(p => p.nombre);
+    const num = (x: number) => (x < 0.01 ? x.toPrecision(2) : String(Math.round(x * 1000) / 1000)).replace('.', ',');
+    avisos.push(`Viento ${paralelos ? 'A' : 'B'}: ${porJ.length} piezas y ${filas.length} filas en «J Tabiques ${paralelos ? 'paralelos' : 'ortogonales'}». ${afuera.length === 1 ? 'Queda afuera la de menos J' : `Quedan afuera las ${afuera.length} de menos J`} (${nombres.length > 8 ? `${nombres.slice(0, 8).join(', ')}…` : nombres.join(', ')}): ${afuera.length === 1 ? 'su J es' : 'suman'} ${num(Jf)} m⁴, el ${num(Jt > 0 ? (Jf / Jt) * 100 : 0)} % del ΣJ, y siguen cargando su área de influencia.${config.motor === 'nuevo' ? '' : ' Con la planilla de la cátedra 2025 entran todas (se agregan filas).'}`);
   }
   // rellenos de 0,01 como en la planilla (evitan #DIV/0!)
   return filas.map((f, i) => {

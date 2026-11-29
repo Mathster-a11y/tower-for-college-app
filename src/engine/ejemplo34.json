@@ -4109,7 +4109,7 @@
  "hormigon": "H30",
  "muros": [
   {
-   "id": "M53",
+   "id": "M1",
    "dir": "X",
    "x": -5.4,
    "y": 9,
@@ -4118,13 +4118,13 @@
    "llega": true,
    "areaInf": 10,
    "piezaA": "T1",
-   "pegadoA": "M54",
+   "pegadoA": "M2",
    "piezaB": "T1B",
    "pegadoB": "",
    "gd": "G1"
   },
   {
-   "id": "M54",
+   "id": "M2",
    "dir": "Y",
    "x": -1.8,
    "y": 3.605,
@@ -4139,7 +4139,7 @@
    "gd": "G1"
   },
   {
-   "id": "M55",
+   "id": "M3",
    "dir": "X",
    "x": -5.4,
    "y": -1.79,
@@ -4148,13 +4148,13 @@
    "llega": true,
    "areaInf": 10,
    "piezaA": "T1",
-   "pegadoA": "M54",
+   "pegadoA": "M2",
    "piezaB": "T1B",
    "pegadoB": "",
    "gd": "G1"
   },
   {
-   "id": "M56",
+   "id": "M4",
    "dir": "Y",
    "x": -9,
    "y": 3.605,
@@ -4169,7 +4169,7 @@
    "gd": "G1"
   },
   {
-   "id": "M2",
+   "id": "M5",
    "dir": "X",
    "x": 9,
    "y": 8.98,
@@ -4178,43 +4178,13 @@
    "llega": true,
    "areaInf": 10,
    "piezaA": "T2",
-   "pegadoA": "M3",
+   "pegadoA": "M8",
    "piezaB": "T2B",
    "pegadoB": "",
    "gd": "G2"
   },
   {
-   "id": "M3",
-   "dir": "Y",
-   "x": 5.4,
-   "y": 3.585,
-   "largo": 10.43,
-   "espesor": 0.35,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T2",
-   "pegadoA": "",
-   "piezaB": "T2B",
-   "pegadoB": "M2",
-   "gd": "G2"
-  },
-  {
-   "id": "M4",
-   "dir": "X",
-   "x": 9,
-   "y": -1.81,
-   "largo": 7.56,
-   "espesor": 0.35,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T2",
-   "pegadoA": "M3",
-   "piezaB": "T2B",
-   "pegadoB": "",
-   "gd": "G2"
-  },
-  {
-   "id": "M5",
+   "id": "M6",
    "dir": "Y",
    "x": 12.6,
    "y": 3.59,
@@ -4225,21 +4195,51 @@
    "piezaA": "T2",
    "pegadoA": "",
    "piezaB": "T2B",
-   "pegadoB": "M2",
+   "pegadoB": "M5",
    "gd": "G2"
   },
   {
-   "id": "M1",
+   "id": "M7",
+   "dir": "X",
+   "x": 9,
+   "y": -1.81,
+   "largo": 7.56,
+   "espesor": 0.35,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "T2",
+   "pegadoA": "M8",
+   "piezaB": "T2B",
+   "pegadoB": "",
+   "gd": "G2"
+  },
+  {
+   "id": "M8",
    "dir": "Y",
-   "x": -19.8,
-   "y": 5.4,
+   "x": 5.4,
+   "y": 3.585,
+   "largo": 10.43,
+   "espesor": 0.35,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "T2",
+   "pegadoA": "",
+   "piezaB": "T2B",
+   "pegadoB": "M5",
+   "gd": "G2"
+  },
+  {
+   "id": "C1",
+   "dir": "Y",
+   "x": -16.2,
+   "y": 9,
    "largo": 0.4,
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T6",
+   "piezaA": "C1",
    "pegadoA": "",
-   "piezaB": "T6B",
+   "piezaB": "C1B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4251,22 +4251,76 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T6",
-   "gd": "G3",
+   "grupo": "C1",
+   "gd": "G17",
    "cref": "M1"
   },
   {
-   "id": "M6",
+   "id": "C2",
    "dir": "Y",
-   "x": -19.8,
+   "x": 16.2,
+   "y": 9,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C2",
+   "pegadoA": "",
+   "piezaB": "C2B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.4,
+     "b": 2,
+     "e": 0.2,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C2",
+   "gd": "G18",
+   "cref": "M1"
+  },
+  {
+   "id": "C3",
+   "dir": "Y",
+   "x": 19.8,
+   "y": 5.4,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C3",
+   "pegadoA": "",
+   "piezaB": "C3B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.4,
+     "b": 2,
+     "e": 0.2,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C3",
+   "gd": "G39",
+   "cref": "M1"
+  },
+  {
+   "id": "C4",
+   "dir": "Y",
+   "x": 19.8,
    "y": 1.8,
    "largo": 0.4,
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T7",
+   "piezaA": "C4",
    "pegadoA": "",
-   "piezaB": "T7B",
+   "piezaB": "C4B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4278,22 +4332,22 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T7",
-   "gd": "G4",
+   "grupo": "C4",
+   "gd": "G40",
    "cref": "M6"
   },
   {
-   "id": "M7",
+   "id": "C5",
    "dir": "Y",
-   "x": -19.8,
+   "x": 19.8,
    "y": -1.8,
    "largo": 0.4,
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T8",
+   "piezaA": "C5",
    "pegadoA": "",
-   "piezaB": "T8B",
+   "piezaB": "C5B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4305,22 +4359,22 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T8",
-   "gd": "G5",
+   "grupo": "C5",
+   "gd": "G41",
    "cref": "M6"
   },
   {
-   "id": "M8",
+   "id": "C6",
    "dir": "Y",
-   "x": -19.8,
+   "x": 19.8,
    "y": -5.4,
    "largo": 0.4,
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T9",
+   "piezaA": "C6",
    "pegadoA": "",
-   "piezaB": "T9B",
+   "piezaB": "C6B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4332,22 +4386,22 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T9",
-   "gd": "G6",
+   "grupo": "C6",
+   "gd": "G42",
    "cref": "M6"
   },
   {
-   "id": "M9",
+   "id": "C7",
    "dir": "Y",
-   "x": -16.2,
+   "x": 16.2,
    "y": -9,
    "largo": 0.4,
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T10",
+   "piezaA": "C7",
    "pegadoA": "",
-   "piezaB": "T10B",
+   "piezaB": "C7B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4359,201 +4413,12 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T10",
-   "gd": "G7",
+   "grupo": "C7",
+   "gd": "G16",
    "cref": "M6"
   },
   {
-   "id": "M10",
-   "dir": "Y",
-   "x": -12.6,
-   "y": -9,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T11",
-   "pegadoA": "",
-   "piezaB": "T11B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.6,
-     "b": 2,
-     "e": 0.3,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T11",
-   "gd": "G8",
-   "cref": "M6"
-  },
-  {
-   "id": "M11",
-   "dir": "Y",
-   "x": -9,
-   "y": -9,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T12",
-   "pegadoA": "",
-   "piezaB": "T12B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.6,
-     "b": 2,
-     "e": 0.3,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T12",
-   "gd": "G9",
-   "cref": "M6"
-  },
-  {
-   "id": "M12",
-   "dir": "Y",
-   "x": -5.4,
-   "y": -9,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T13",
-   "pegadoA": "",
-   "piezaB": "T13B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.6,
-     "b": 2,
-     "e": 0.3,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T13",
-   "gd": "G10",
-   "cref": "M6"
-  },
-  {
-   "id": "M13",
-   "dir": "Y",
-   "x": -1.8,
-   "y": -9,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T14",
-   "pegadoA": "",
-   "piezaB": "T14B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.6,
-     "b": 2,
-     "e": 0.3,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T14",
-   "gd": "G11",
-   "cref": "M6"
-  },
-  {
-   "id": "M14",
-   "dir": "Y",
-   "x": 1.8,
-   "y": -9,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T15",
-   "pegadoA": "",
-   "piezaB": "T15B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.6,
-     "b": 2,
-     "e": 0.3,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T15",
-   "gd": "G12",
-   "cref": "M6"
-  },
-  {
-   "id": "M15",
-   "dir": "Y",
-   "x": 5.4,
-   "y": -9,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T16",
-   "pegadoA": "",
-   "piezaB": "T16B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.6,
-     "b": 2,
-     "e": 0.3,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T16",
-   "gd": "G13",
-   "cref": "M6"
-  },
-  {
-   "id": "M16",
-   "dir": "Y",
-   "x": 9,
-   "y": -9,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T17",
-   "pegadoA": "",
-   "piezaB": "T17B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.6,
-     "b": 2,
-     "e": 0.3,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T17",
-   "gd": "G14",
-   "cref": "M6"
-  },
-  {
-   "id": "M17",
+   "id": "C8",
    "dir": "Y",
    "x": 12.6,
    "y": -9,
@@ -4561,9 +4426,9 @@
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T18",
+   "piezaA": "C8",
    "pegadoA": "",
-   "piezaB": "T18B",
+   "piezaB": "C8B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4575,22 +4440,22 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T18",
+   "grupo": "C8",
    "gd": "G15",
    "cref": "M6"
   },
   {
-   "id": "M18",
+   "id": "C9",
    "dir": "Y",
-   "x": 16.2,
+   "x": 9,
    "y": -9,
    "largo": 0.4,
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T19",
+   "piezaA": "C9",
    "pegadoA": "",
-   "piezaB": "T19B",
+   "piezaB": "C9B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4602,76 +4467,184 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T19",
-   "gd": "G16",
+   "grupo": "C9",
+   "gd": "G14",
    "cref": "M6"
   },
   {
-   "id": "M19",
+   "id": "C10",
+   "dir": "Y",
+   "x": 5.4,
+   "y": -9,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C10",
+   "pegadoA": "",
+   "piezaB": "C10B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.6,
+     "b": 2,
+     "e": 0.3,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C10",
+   "gd": "G13",
+   "cref": "M6"
+  },
+  {
+   "id": "C11",
+   "dir": "Y",
+   "x": 1.8,
+   "y": -9,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C11",
+   "pegadoA": "",
+   "piezaB": "C11B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.6,
+     "b": 2,
+     "e": 0.3,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C11",
+   "gd": "G12",
+   "cref": "M6"
+  },
+  {
+   "id": "C12",
+   "dir": "Y",
+   "x": -1.8,
+   "y": -9,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C12",
+   "pegadoA": "",
+   "piezaB": "C12B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.6,
+     "b": 2,
+     "e": 0.3,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C12",
+   "gd": "G11",
+   "cref": "M6"
+  },
+  {
+   "id": "C13",
+   "dir": "Y",
+   "x": -5.4,
+   "y": -9,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C13",
+   "pegadoA": "",
+   "piezaB": "C13B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.6,
+     "b": 2,
+     "e": 0.3,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C13",
+   "gd": "G10",
+   "cref": "M6"
+  },
+  {
+   "id": "C14",
+   "dir": "Y",
+   "x": -9,
+   "y": -9,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C14",
+   "pegadoA": "",
+   "piezaB": "C14B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.6,
+     "b": 2,
+     "e": 0.3,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C14",
+   "gd": "G9",
+   "cref": "M6"
+  },
+  {
+   "id": "C15",
+   "dir": "Y",
+   "x": -12.6,
+   "y": -9,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C15",
+   "pegadoA": "",
+   "piezaB": "C15B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.6,
+     "b": 2,
+     "e": 0.3,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C15",
+   "gd": "G8",
+   "cref": "M6"
+  },
+  {
+   "id": "C16",
    "dir": "Y",
    "x": -16.2,
-   "y": 9,
+   "y": -9,
    "largo": 0.4,
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T20",
+   "piezaA": "C16",
    "pegadoA": "",
-   "piezaB": "T20B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.4,
-     "b": 2,
-     "e": 0.2,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T20",
-   "gd": "G17",
-   "cref": "M1"
-  },
-  {
-   "id": "M39",
-   "dir": "Y",
-   "x": 19.8,
-   "y": 5.4,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T40",
-   "pegadoA": "",
-   "piezaB": "T40B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.4,
-     "b": 2,
-     "e": 0.2,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T40",
-   "gd": "G39",
-   "cref": "M1"
-  },
-  {
-   "id": "M40",
-   "dir": "Y",
-   "x": 19.8,
-   "y": 1.8,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T41",
-   "pegadoA": "",
-   "piezaB": "T41B",
+   "piezaB": "C16B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4683,49 +4656,22 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T41",
-   "gd": "G40",
+   "grupo": "C16",
+   "gd": "G7",
    "cref": "M6"
   },
   {
-   "id": "M41",
+   "id": "C17",
    "dir": "Y",
-   "x": 19.8,
-   "y": -1.8,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T42",
-   "pegadoA": "",
-   "piezaB": "T42B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.6,
-     "b": 2,
-     "e": 0.3,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T42",
-   "gd": "G41",
-   "cref": "M6"
-  },
-  {
-   "id": "M42",
-   "dir": "Y",
-   "x": 19.8,
+   "x": -19.8,
    "y": -5.4,
    "largo": 0.4,
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T43",
+   "piezaA": "C17",
    "pegadoA": "",
-   "piezaB": "T43B",
+   "piezaB": "C17B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4737,12 +4683,93 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T43",
-   "gd": "G42",
+   "grupo": "C17",
+   "gd": "G6",
    "cref": "M6"
   },
   {
-   "id": "M43",
+   "id": "C18",
+   "dir": "Y",
+   "x": -19.8,
+   "y": -1.8,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C18",
+   "pegadoA": "",
+   "piezaB": "C18B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.6,
+     "b": 2,
+     "e": 0.3,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C18",
+   "gd": "G5",
+   "cref": "M6"
+  },
+  {
+   "id": "C19",
+   "dir": "Y",
+   "x": -19.8,
+   "y": 1.8,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C19",
+   "pegadoA": "",
+   "piezaB": "C19B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.6,
+     "b": 2,
+     "e": 0.3,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C19",
+   "gd": "G4",
+   "cref": "M6"
+  },
+  {
+   "id": "C20",
+   "dir": "Y",
+   "x": -19.8,
+   "y": 5.4,
+   "largo": 0.4,
+   "espesor": 0.2,
+   "llega": true,
+   "areaInf": 10,
+   "piezaA": "C20",
+   "pegadoA": "",
+   "piezaB": "C20B",
+   "pegadoB": "",
+   "pieza": {
+    "tipo": "columna",
+    "med": {
+     "h": 0.4,
+     "b": 2,
+     "e": 0.2,
+     "giro": 0
+    }
+   },
+   "tipo": "tubo-circ",
+   "grupo": "C20",
+   "gd": "G3",
+   "cref": "M1"
+  },
+  {
+   "id": "C21",
    "dir": "Y",
    "x": -16.2,
    "y": 5.368,
@@ -4750,9 +4777,9 @@
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T44",
+   "piezaA": "C21",
    "pegadoA": "",
-   "piezaB": "T44B",
+   "piezaB": "C21B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4764,12 +4791,12 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T44",
+   "grupo": "C21",
    "gd": "G44",
    "cref": "M1"
   },
   {
-   "id": "M44",
+   "id": "C22",
    "dir": "Y",
    "x": -16.2,
    "y": 1.768,
@@ -4777,9 +4804,9 @@
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T45",
+   "piezaA": "C22",
    "pegadoA": "",
-   "piezaB": "T45B",
+   "piezaB": "C22B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4791,12 +4818,12 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T45",
+   "grupo": "C22",
    "gd": "G45",
    "cref": "M6"
   },
   {
-   "id": "M45",
+   "id": "C23",
    "dir": "Y",
    "x": -16.2,
    "y": -1.832,
@@ -4804,9 +4831,9 @@
    "espesor": 0.2,
    "llega": true,
    "areaInf": 10,
-   "piezaA": "T46",
+   "piezaA": "C23",
    "pegadoA": "",
-   "piezaB": "T46B",
+   "piezaB": "C23B",
    "pegadoB": "",
    "pieza": {
     "tipo": "columna",
@@ -4818,36 +4845,9 @@
     }
    },
    "tipo": "tubo-circ",
-   "grupo": "T46",
+   "grupo": "C23",
    "gd": "G46",
    "cref": "M6"
-  },
-  {
-   "id": "M20",
-   "dir": "Y",
-   "x": 16.2,
-   "y": 9,
-   "largo": 0.4,
-   "espesor": 0.2,
-   "llega": true,
-   "areaInf": 10,
-   "piezaA": "T21",
-   "pegadoA": "",
-   "piezaB": "T21B",
-   "pegadoB": "",
-   "pieza": {
-    "tipo": "columna",
-    "med": {
-     "h": 0.4,
-     "b": 2,
-     "e": 0.2,
-     "giro": 0
-    }
-   },
-   "tipo": "tubo-circ",
-   "grupo": "T21",
-   "gd": "G18",
-   "cref": "M1"
   }
  ],
  "grupos": [
@@ -4861,7 +4861,7 @@
   },
   {
    "id": "G3",
-   "nombre": "Columna T6",
+   "nombre": "Columna C20",
    "comp": "C2",
    "T": {
     "x": -19.8,
@@ -4873,7 +4873,7 @@
   },
   {
    "id": "G4",
-   "nombre": "Columna T7",
+   "nombre": "Columna C19",
    "comp": "C1",
    "T": {
     "x": -19.8,
@@ -4885,7 +4885,7 @@
   },
   {
    "id": "G5",
-   "nombre": "Columna T7 (2)",
+   "nombre": "Columna C18",
    "comp": "C1",
    "T": {
     "x": -19.8,
@@ -4897,7 +4897,7 @@
   },
   {
    "id": "G6",
-   "nombre": "Columna T7 (3)",
+   "nombre": "Columna C17",
    "comp": "C1",
    "T": {
     "x": -19.8,
@@ -4908,7 +4908,7 @@
   },
   {
    "id": "G7",
-   "nombre": "Columna T7 (4)",
+   "nombre": "Columna C16",
    "comp": "C1",
    "T": {
     "x": -16.2,
@@ -4919,7 +4919,7 @@
   },
   {
    "id": "G8",
-   "nombre": "Columna T7 (5)",
+   "nombre": "Columna C15",
    "comp": "C1",
    "T": {
     "x": -12.6,
@@ -4930,7 +4930,7 @@
   },
   {
    "id": "G9",
-   "nombre": "Columna T7 (6)",
+   "nombre": "Columna C14",
    "comp": "C1",
    "T": {
     "x": -9,
@@ -4941,7 +4941,7 @@
   },
   {
    "id": "G10",
-   "nombre": "Columna T7 (7)",
+   "nombre": "Columna C13",
    "comp": "C1",
    "T": {
     "x": -5.4,
@@ -4952,7 +4952,7 @@
   },
   {
    "id": "G11",
-   "nombre": "Columna T7 (8)",
+   "nombre": "Columna C12",
    "comp": "C1",
    "T": {
     "x": -1.8,
@@ -4963,7 +4963,7 @@
   },
   {
    "id": "G12",
-   "nombre": "Columna T7 (9)",
+   "nombre": "Columna C11",
    "comp": "C1",
    "T": {
     "x": 1.8,
@@ -4974,7 +4974,7 @@
   },
   {
    "id": "G13",
-   "nombre": "Columna T7 (10)",
+   "nombre": "Columna C10",
    "comp": "C1",
    "T": {
     "x": 5.4,
@@ -4985,7 +4985,7 @@
   },
   {
    "id": "G14",
-   "nombre": "Columna T7 (11)",
+   "nombre": "Columna C9",
    "comp": "C1",
    "T": {
     "x": 9,
@@ -4996,7 +4996,7 @@
   },
   {
    "id": "G15",
-   "nombre": "Columna T7 (12)",
+   "nombre": "Columna C8",
    "comp": "C1",
    "T": {
     "x": 12.6,
@@ -5007,7 +5007,7 @@
   },
   {
    "id": "G16",
-   "nombre": "Columna T7 (13)",
+   "nombre": "Columna C7",
    "comp": "C1",
    "T": {
     "x": 16.2,
@@ -5018,7 +5018,7 @@
   },
   {
    "id": "G17",
-   "nombre": "Columna T6 (2)",
+   "nombre": "Columna C1",
    "comp": "C2",
    "T": {
     "x": -16.2,
@@ -5029,7 +5029,7 @@
   },
   {
    "id": "G39",
-   "nombre": "Columna T6",
+   "nombre": "Columna C3",
    "comp": "C2",
    "T": {
     "x": 19.8,
@@ -5040,7 +5040,7 @@
   },
   {
    "id": "G40",
-   "nombre": "Columna T7",
+   "nombre": "Columna C4",
    "comp": "C1",
    "T": {
     "x": 19.8,
@@ -5051,7 +5051,7 @@
   },
   {
    "id": "G41",
-   "nombre": "Columna T7 (2)",
+   "nombre": "Columna C5",
    "comp": "C1",
    "T": {
     "x": 19.8,
@@ -5062,7 +5062,7 @@
   },
   {
    "id": "G42",
-   "nombre": "Columna T7 (3)",
+   "nombre": "Columna C6",
    "comp": "C1",
    "T": {
     "x": 19.8,
@@ -5077,7 +5077,7 @@
   },
   {
    "id": "G44",
-   "nombre": "Columna T6",
+   "nombre": "Columna C21",
    "comp": "C2",
    "T": {
     "x": -16.2,
@@ -5088,7 +5088,7 @@
   },
   {
    "id": "G45",
-   "nombre": "Columna T7",
+   "nombre": "Columna C22",
    "comp": "C1",
    "T": {
     "x": -16.2,
@@ -5099,7 +5099,7 @@
   },
   {
    "id": "G46",
-   "nombre": "Columna T7 (2)",
+   "nombre": "Columna C23",
    "comp": "C1",
    "T": {
     "x": -16.2,
@@ -5110,7 +5110,7 @@
   },
   {
    "id": "G18",
-   "nombre": "Columna T6 (5)",
+   "nombre": "Columna C2",
    "comp": "C2",
    "T": {
     "x": 16.2,

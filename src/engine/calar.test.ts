@@ -58,8 +58,15 @@ describe('torre de 34 pisos (la de Justo y Augusto, ejemplo de la planilla)', ()
     const asig = aPlanilla(p);
     // la hoja J tiene 20 filas por viento: se llenan y las piezas que sobran se avisan
     expect(asig.piezas.filter(z => z.dir === 'A' && z.filaHoja !== null)).toHaveLength(20);
-    expect(asig.piezas.filter(z => z.dir === 'B' && z.filaHoja !== null).length).toBeGreaterThan(15);
-    expect(asig.avisos.some(a => a.includes('No queda fila libre'))).toBe(true);
+    expect(asig.piezas.filter(z => z.dir === 'B' && z.filaHoja !== null)).toHaveLength(20);
+    // los dos núcleos entran en los dos vientos, arriba (antes, con el viento B, las columnas circulares llenaban las
+    // filas primero y el núcleo T2B quedaba afuera); afuera quedan las columnas de menos J, en orden
+    const fila = (n: string) => asig.piezas.find(z => z.nombre === n)!.filaHoja;
+    expect([fila('T1'), fila('T2'), fila('T1B'), fila('T2B')]).toEqual([0, 1, 0, 1]);
+    expect(['C1', 'C2', 'C18', 'C1B', 'C18B'].map(fila)).toEqual([2, 3, 19, 2, 19]);
+    const afuera = asig.avisos.filter(a => a.includes('Quedan afuera las 5 de menos J'));
+    expect(afuera).toHaveLength(2);
+    expect(afuera[1]).toContain('C19B, C20B, C21B, C22B, C23B');
     const r = calcularPlanilla(asig.datos);
     [r.mnyq.H61, r.mnyq.L99, r.jpar.AY24, r.jort.AY24].forEach(v => expect(Number.isFinite(v)).toBe(true));
     // cada llamada da una copia nueva (editar el ejemplo abierto no lo cambia)

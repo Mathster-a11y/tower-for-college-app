@@ -225,8 +225,10 @@ export function tablaValores(cols: string[], filas: (string | number)[][], dec: 
   cols.forEach(c => { const th = document.createElement('th'); th.textContent = c; trc.append(th); });
   cab.append(trc); t.append(cab);
   const tb = document.createElement('tbody');
-  filas.forEach(f => { const tr = document.createElement('tr'); f.forEach((v, j) => { const td = document.createElement('td'); if (typeof v === 'number') { td.className = 'n'; td.textContent = fmt(v, dec[j] ?? 2); } else td.textContent = v; tr.append(td); }); tb.append(tr); });
+  filas.forEach(f => { const tr = document.createElement('tr'); f.forEach((v, j) => { const td = document.createElement('td'); if (typeof v === 'number') { td.className = 'n'; td.textContent = fmt(v, dec[j] ?? 2); } else { td.textContent = v; if (v.length > 22) td.className = 'txt'; else if (v.length <= 16) td.className = 'corto'; } tr.append(td); }); tb.append(tr); });
   t.append(tb);
+  // (en un panel angosto la tabla no aprieta los textos largos en una columna de dos palabras por renglón: los textos
+  //  largos tienen un ancho mínimo, los cortos no se parten, y la tabla se desliza de costado si no entra)
   const s = document.createElement('div'); s.className = 'scroll'; s.append(t);
   det.append(s);
   return det;
