@@ -27,6 +27,7 @@
 import type { Proyecto } from './modelo';
 import { contornoAlViento, plantaDeNivel, puntosSilueta, type Punto } from './silueta';
 import type { Barra, Cara, ClaseBarra, ExoDef, Nudo, Seccion } from './exo';
+import { separacionEje } from './exo';
 
 export type PatronMalla = 'diagrid' | 'columnas' | 'hexagrid';
 export interface MallaDef {
@@ -227,7 +228,7 @@ export function mallaDe(p: Proyecto, def: ExoDef, zs: number[]): MallaGeo {
   const mod = Math.max(1, Math.round(def.modulo));
   const nudos: NudoMalla[] = [], porAnillo: number[][] = [];
   anillos.forEach((k, r) => {
-    const q = corrido(contornos[k].fachada, def.separacion ?? 0);
+    const q = corrido(contornos[k].fachada, separacionEje(def));
     const acum = [0]; for (let i = 0; i < q.length; i++) acum.push(acum[i] + Math.hypot(q[(i + 1) % q.length].x - q[i].x, q[(i + 1) % q.length].y - q[i].y));
     const P = acum[q.length];
     // el centro del nivel (la torre puede correrse) y el arranque: el ángulo 0, girado lo que pida la torsión de la malla
@@ -303,7 +304,7 @@ export function mallaDe(p: Proyecto, def: ExoDef, zs: number[]): MallaGeo {
   // el ancho de influencia de los nudos de los pisos entre anillos: la fachada de ese piso repartida entre ellos
   const porPiso = new Map<number, number[]>();
   nudos.forEach((q, i) => { if (q.anillo < 0) porPiso.set(q.k, [...(porPiso.get(q.k) ?? []), i]); });
-  porPiso.forEach((ids, k) => { const P = perimetroPol(corrido(contornos[k].fachada, def.separacion ?? 0)); ids.forEach(i => { nudos[i].trib = P / ids.length; }); });
+  porPiso.forEach((ids, k) => { const P = perimetroPol(corrido(contornos[k].fachada, separacionEje(def))); ids.forEach(i => { nudos[i].trib = P / ids.length; }); });
   const perimetro = contornos.map((c, k) => (conLosa[k] ? perimetroPol(c.losa) : 0));
   return { nudos, barras: partidas, anillos, perimetro, cx, cy, ...(quitadas.length ? { quitadas } : {}) };
 }

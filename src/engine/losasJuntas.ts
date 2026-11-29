@@ -9,7 +9,7 @@
  * carpintería «Envolvente», la recortan los planos de la envolvente: la losa queda dentro de la piel (la corona a 45°).
  */
 import type { Proyecto } from './modelo';
-import type { ExoDef } from './exo';
+import { separacionEje, type ExoDef } from './exo';
 import { tramoEn } from './carpinteria';
 import { recortarConPlanosEnvolvente } from './envolvente';
 import { cajaSilueta, plantaDeNivel, type Vertice } from './silueta';
@@ -45,7 +45,7 @@ export function exoConLosasJuntas(p: Proyecto, def: ExoDef, dir: 'A' | 'B'): Exo
   if (!def.losas) return def;
   const js = losasJuntas(p);
   if (!js.length) return def;
-  const A = dir === 'A', s2 = 2 * def.separacion;
+  const A = dir === 'A', s2 = 2 * separacionEje(def);
   const extra = js.map(j => { const c = cajaSilueta(j.v); return { z: j.z, a: (A ? c.L : c.B) + s2, ap: (A ? c.B : c.L) + s2 }; });
   return { ...def, losas: { ...def.losas, extra } };
 }

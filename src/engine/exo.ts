@@ -176,6 +176,12 @@ export interface ExoDef {
    * carpintería). Vacío: la malla sigue lo que diga su «sigue» (por defecto, la carpintería) y el diagrid circular, las losas.
    */
   sigue?: 'carpinteria' | 'losas' | null;
+  /**
+   * dónde va el exo respecto de ese contorno (como la justificación de los muros): «fuera» (la cara interior de las
+   * barras toca el contorno), «eje» (el eje de las barras sobre el contorno; vacío) o «dentro» (la cara exterior lo toca),
+   * más la separación. Vale donde vale «sigue»: la malla y el diagrid circular.
+   */
+  lado?: 'fuera' | 'eje' | 'dentro' | null;
   /** ficha M: la malla sobre la fachada (patrón, nudos por anillo, esquinas, giro y tope) */
   malla?: MallaDef;
   /** (lo arma el cálculo, no se guarda) ficha M: la malla en el espacio y el viento con que se proyecta */
@@ -1224,6 +1230,16 @@ export const CATALOGO_HORMIGON: Seccion[] = Array.from({ length: 18 }, (_, i) =>
 const catalogo = (def: ExoDef) => (def.material === 'hormigon' ? CATALOGO_HORMIGON : CATALOGO_TUBOS);
 
 /** lo que necesita calcularExo para un viento */
+/**
+ * la separación del contorno al eje de las barras: la «separación» más medio lado de la barra más gruesa (columna o
+ * diagonal) hacia afuera («fuera») o hacia adentro («dentro»). En el eje, o en las fichas de caras planas, la separación.
+ */
+export function separacionEje(def: ExoDef): number {
+  const s = def.separacion ?? 0;
+  if (!def.lado || def.lado === 'eje' || !(def.tipo === 'M' || (def.tipo === 'A' && def.circular))) return s;
+  const b = Math.max(def.columna?.b ?? 0, def.diagonal?.b ?? 0) / 2;
+  return def.lado === 'fuera' ? s + b : s - b;
+}
 export interface EntradaExo { /** viento de estas caras (para las barras de un solo viento) */ dir?: 'A' | 'B'; zs: number[]; W: number[]; EJ: (z: number) => number; ancho: number; tCaras: number[]; Eh: number; h: number; /** ancho de la cara en cada cota de zs (caras que siguen la planta) */ anchos?: number[]; /** corrimiento del centro de la cara en cada cota (torre inclinada) */ corr?: number[]; /** ancho de la cara perpendicular en cada cota (ficha F: la del cinturón) */ anchosPerp?: number[]; /** ficha M: la malla en el espacio */ malla?: MallaGeo }
 
 /** peso del acero de las cuatro caras (t): Σ A·L·7,85 t/m³, con las caras de los dos vientos */

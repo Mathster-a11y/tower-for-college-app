@@ -406,3 +406,22 @@ describe('malla sobre la fachada: en el cálculo de la app', () => {
     u.forEach((x, i) => { if (zs[i + 1] > 160) expect((x - u[i - 1]) / (zs[i + 1] - zs[i])).toBeLessThan(1.5 * media); });
   });
 });
+
+describe('dónde va el exo respecto del contorno (por fuera, en el eje, por dentro)', () => {
+  it('el eje de las barras se corre medio lado de la barra más gruesa; solo en la malla y el diagrid circular', async () => {
+    const { separacionEje } = await import('./exo');
+    const { ejemploGherkin } = await import('./ejemplosExo');
+    const { radiosFachada, diagridCircular } = await import('./diagridCircular');
+    const p = ejemploGherkin(), d = p.exo!, b = Math.max(d.columna.b, d.diagonal.b) / 2;
+    expect(separacionEje({ ...d, lado: 'eje' })).toBeCloseTo(d.separacion, 12);
+    expect(separacionEje({ ...d, lado: 'fuera' })).toBeCloseTo(d.separacion + b, 12);
+    expect(separacionEje({ ...d, lado: 'dentro' })).toBeCloseTo(d.separacion - b, 12);
+    // las fichas de caras planas no lo usan
+    expect(separacionEje({ ...d, tipo: 'B', lado: 'fuera' })).toBe(d.separacion);
+    // el diagrid circular: el radio de sus anillos se corre lo mismo
+    const R = (lado: 'fuera' | 'dentro' | undefined) => { const q = ejemploGherkin(); q.exo!.lado = lado; return diagridCircular(q)!.anillos[0].R; };
+    expect(R('fuera') - R(undefined)).toBeCloseTo(b, 9);
+    expect(R(undefined) - R('dentro')).toBeCloseTo(b, 9);
+    expect(radiosFachada(p)(10)).toBeGreaterThan(0);
+  });
+});

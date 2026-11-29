@@ -161,6 +161,8 @@ describe('exoesqueleto y torre inclinada en las tablas', () => {
     const sig = ejemploGuia(); sig.exo = { ...outr.exo!, tipo: 'M', sigue: 'losas', malla: { patron: 'diagrid', nudos: 18, sigue: 'carpinteria' } };
     const rs = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(sig))), ejemploGuia())!;
     expect(rs.proyecto.exo!.sigue).toBe('losas');
+    const lad = ejemploGuia(); lad.exo = { ...sig.exo, lado: 'dentro' };
+    expect(proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(lad))), ejemploGuia())!.proyecto.exo!.lado).toBe('dentro');
     expect(rs.proyecto.exo!.malla!.sigue).toBe('carpinteria');
     // ficha T: tubo en tubo, con su paso y la eficiencia de las alas
     const tt = ejemploGuia(); tt.exo = { ...outr.exo!, tipo: 'T', pasoCol: 2.5, alaTubo: 0.7 };

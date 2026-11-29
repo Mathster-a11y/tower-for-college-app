@@ -7,6 +7,7 @@
  */
 import type { Proyecto } from './modelo';
 import { contornoAlViento, plantaDeNivel, puntosSilueta } from './silueta';
+import { separacionEje } from './exo';
 
 export interface P3 { x: number; y: number; z: number }
 export interface BarraCircular { a: P3; b: P3; clase: 'diagonal' | 'anillo'; anillo: number; th: number }
@@ -42,7 +43,7 @@ export function diagridCircular(p: Proyecto): DiagridCircular | null {
   cortes.forEach((z, k) => { zs.push(z); if (k + 1 < cortes.length) zs.push((z + cortes[k + 1]) / 2); });
   const paso = (2 * Math.PI) / n;
   const radio = radiosFachada(p);
-  const anillos = zs.map((z, r) => ({ z, R: radio(z) + (def.separacion ?? 0), th: Array.from({ length: n }, (_, i) => (i + (r % 2) * 0.5) * paso) }));
+  const anillos = zs.map((z, r) => ({ z, R: radio(z) + separacionEje(def), th: Array.from({ length: n }, (_, i) => (i + (r % 2) * 0.5) * paso) }));
   const punto = (r: number, th: number): P3 => ({ x: anillos[r].R * Math.cos(th), y: anillos[r].R * Math.sin(th), z: anillos[r].z });
   const barras: BarraCircular[] = [];
   anillos.forEach((an, r) => an.th.forEach((th, i) => {
