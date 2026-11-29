@@ -32,7 +32,7 @@ import { TENSION_ADM, type Control } from '../engine/verificaciones';
 import { alturaDesde, fibrasDireccion } from '../engine/fibras';
 import { muroEn } from '../engine/modelo';
 import type { PlanillaRes } from '../engine/planilla';
-import { panelExo, centroExo, estadoExo, momentoTabiques, exoEnElCalculo } from './exo';
+import { panelExo, centroExo, estadoExo, momentoTabiques, exoEnElCalculo, datosExo } from './exo';
 import { centroCirsoc102, panelCirsoc102 } from './cirsoc102';
 import { centroFlexCirsoc, panelFlexCirsoc } from './cirsoc201';
 import { centroRigidezFem, panelRigidezFem, seccionRepartoFem } from './fem';
@@ -96,26 +96,44 @@ export function respuestasPredecir(): { dir: 'A' | 'B'; W: number; hw: number; M
  * contra el J mínimo de la flecha h/500, y cuánto cambió con la última modificación de la planta.
  */
 let jAnterior: { A: number; B: number } | null = null, jCambio: { A: number; B: number } = { A: 0, B: 0 }, claveJ = '';
+/** «con el exo»: suma al ΣJ de las piezas el J equivalente del exoesqueleto (apagado por defecto; se recuerda) */
+let jConExo = (() => { try { return localStorage.getItem('torre3d.jConExo') === '1'; } catch { return false; } })();
 function recuadroJ(c: HTMLElement) {
   const { asig, corr } = estado.calculo;
   if (!asig?.piezas.length || !corr) return;
   const rg = rigidez(corr.guia, estado.proyecto.hormigon || 'H30');
+  // J equivalente del exo en cada viento: el de sus caras (como en el diagrama de J y en la rototraslación)
+  const hayExo = !!estado.proyecto.exo, conExo = hayExo && jConExo;
+  const Jexo = (d: 'A' | 'B') => { if (!conExo) return 0; try { return datosExo(d)?.r.caras.reduce((s2, x) => s2 + (x.Jeq || 0), 0) ?? 0; } catch { return 0; } };
   const real = (d: 'A' | 'B') => asig.piezas.filter(z => z.dir === d && z.filaHoja !== null).reduce((s2, z) => s2 + (z.Jreal ?? z.Jhoja ?? 0), 0);
   const ahora = { A: rg.find(x => x.dir === 'A')!.J, B: rg.find(x => x.dir === 'B')!.J };
   const clave = estado.proyecto.muros.map(m => `${m.id}${m.x}${m.y}${m.largo}${m.espesor}${m.dir}${m.piezaA}${m.rolA ?? ''}${m.rolB ?? ''}`).join('|');
   if (clave !== claveJ) { if (jAnterior && claveJ) jCambio = { A: ahora.A - jAnterior.A, B: ahora.B - jAnterior.B }; jAnterior = ahora; claveJ = clave; }
   const fila = (d: 'A' | 'B') => {
-    const g = rg.find(x => x.dir === d)!, min = g.minimos.h500, ok = g.J >= min, Jr = real(d), dif = Jr > 0 ? (g.J - Jr) / Jr : 0;
+    const g = rg.find(x => x.dir === d)!, min = g.minimos.h500, Je = Jexo(d), J = g.J + Je, ok = J >= min, Jr = real(d), dif = Jr > 0 ? (g.J - Jr) / Jr : 0;
     const cambio = Math.abs(jCambio[d]) > 1e-6 ? h('span', { class: `j-cambio ${jCambio[d] > 0 ? 'sube' : 'baja'}` }, `${jCambio[d] > 0 ? '+' : '−'}${fmt(Math.abs(jCambio[d]), 2)} m⁴ con el último cambio`) : null;
-    const barra = h('div', { class: 'j-barra', title: `ΣJ / J mín = ${fmt(g.J / min, 2)}` }, h('i', { style: `width:${Math.min(100, (g.J / (2 * min)) * 100).toFixed(1)}%` }), h('b', { style: 'left:50%' }));
+    const barra = h('div', { class: 'j-barra', title: `ΣJ / J mín = ${fmt(J / min, 2)}` }, h('i', { style: `width:${Math.min(100, (J / (2 * min)) * 100).toFixed(1)}%` }), h('b', { style: 'left:50%' }));
     return h('div', { class: `j-fila ${ok ? 'ok' : 'mal'}` },
       h('div', { class: 'j-tit' }, `Viento ${d} ${d === 'A' ? '(↑)' : '(→)'}`, chip(ok ? 'verifica' : 'no verifica')),
-      h('div', { class: 'j-val' }, h('b', {}, `ΣJ = ${fmt(g.J, 2)} m⁴`), h('span', {}, `J mín = ${fmt(min, 2)} m⁴ (h/500, ${g.hormigon})`)),
+      h('div', { class: 'j-val' }, h('b', {}, `ΣJ = ${fmt(J, 2)} m⁴`), h('span', {}, `J mín = ${fmt(min, 2)} m⁴ (h/500, ${g.hormigon})`)),
+      ...(conExo ? [h('div', { class: 'j-nota' }, `piezas ${fmt(g.J, 2)} m⁴ + exoesqueleto ${fmt(Je, 2)} m⁴`)] : []),
       barra,
       h('div', { class: 'j-nota' }, `sección real ${fmt(Jr, 2)} m⁴${Math.abs(dif) > 0.05 ? ` · la hoja ${dif > 0 ? '+' : '−'}${fmt(Math.abs(dif) * 100, 0)} %` : ''} · ${asig.piezas.filter(z => z.dir === d && z.filaHoja !== null).length} piezas`),
       ...(cambio ? [cambio] : []));
   };
-  const caja = seccion('J de la planta', fila('A'), fila('B'), h('p', { class: 'nota chica' }, 'ΣJ de las piezas que toman cada viento (hoja J de la planilla) contra el mínimo para que la azotea se corra menos de h/500. La barra llega a la marca cuando ΣJ = J mín.'));
+  // arriba: solo las piezas (lo de la planilla) o también el exo
+  const opciones: H[] = [];
+  if (hayExo) {
+    const seg = h('div', { class: 'seg chico j-exo', role: 'group', 'aria-label': 'Qué suma el ΣJ' });
+    ([[false, 'Solo las piezas', 'ΣJ de las piezas de la planilla (hoja J)'], [true, 'Con el exoesqueleto', 'Suma el J equivalente del exoesqueleto en cada viento (el de la rototraslación)']] as const).forEach(([v, t, ti]) => {
+      const b = h('button', { type: 'button', 'aria-pressed': String(jConExo === v), title: ti }, t);
+      b.addEventListener('click', () => { jConExo = v; try { localStorage.setItem('torre3d.jConExo', v ? '1' : '0'); } catch { /* sin almacenamiento */ } estado.avisarPanel(); });
+      seg.append(b);
+    });
+    opciones.push(seg);
+  }
+  const notaExo = conExo ? ` Con el exoesqueleto se suma su J equivalente (el de sus caras, como en la rototraslación)${exoEnElCalculo() ? '' : '; con el método de la cátedra el exo no entra en el cálculo: es para comparar'}.` : '';
+  const caja = seccion('J de la planta', ...opciones, fila('A'), fila('B'), h('p', { class: 'nota chica' }, `ΣJ de las piezas que toman cada viento (hoja J de la planilla) contra el mínimo para que la azotea se corra menos de h/500. La barra llega a la marca cuando ΣJ = J mín.${notaExo}`));
   caja.el.classList.add('recuadro-j');
   c.append(caja.el);
 }
