@@ -170,6 +170,12 @@ export interface ExoDef {
    * equivalentes (las de las fichas): esto no cambia ningún número.
    */
   circular?: { nudos: number; /** el diagrid se dibuja hasta esta cota; arriba, la carpintería (una cúpula de vidrio) */ hasta?: number };
+  /**
+   * qué contorno sigue el exo en cada nivel, en la malla (ficha M) y en el diagrid circular (ficha A): «carpinteria» (el
+   * vidrio de cada nivel o, si no tiene, la losa) o «losas» (el borde de las losas: el loft que las une, aunque haya
+   * carpintería). Vacío: la malla sigue lo que diga su «sigue» (por defecto, la carpintería) y el diagrid circular, las losas.
+   */
+  sigue?: 'carpinteria' | 'losas' | null;
   /** ficha M: la malla sobre la fachada (patrón, nudos por anillo, esquinas, giro y tope) */
   malla?: MallaDef;
   /** (lo arma el cálculo, no se guarda) ficha M: la malla en el espacio y el viento con que se proyecta */

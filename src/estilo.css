@@ -203,6 +203,9 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 /* las casillas («Peso propio…», «Las losas apoyan…») ocupan su fila entera: si no, caen en una columna angosta y se pisan */
 .formulario > .campo-linea { grid-column: 1 / -1; font-weight: normal; margin-top: 0; align-items: flex-start; }
 .formulario > .campo-linea > input[type=checkbox] { margin-top: 2px; flex: none; }
+.formulario > .exo-sigue { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 2px 0; }
+.formulario > .exo-sigue .exo-sigue-rot { font-weight: 600; }
+.formulario > .exo-sigue .nota { flex: 1 1 100%; margin: 0; }
 .formulario .unidad { color: var(--ink2); font-size: 12px; min-width: 2.2em; }
 .formulario .ayuda { grid-column: 2 / 4; margin-top: -4px; font-size: 11.5px; color: var(--ink2); }
 /* un botón dentro del formulario ocupa la fila entera (si no, ensancha la columna de los rótulos) */

@@ -220,7 +220,7 @@ export function claveBarra(A: NudoMalla, B: NudoMalla, clase: BarraMalla['clase'
  */
 export function mallaDe(p: Proyecto, def: ExoDef, zs: number[]): MallaGeo {
   const m = def.malla ?? MALLA_POR_DEFECTO, N = Math.min(NUDOS_MAX, Math.max(3, Math.round(m.nudos)));
-  const contornos = zs.map(z => contornoEn(p, z, m.sigue));
+  const contornos = zs.map(z => contornoEn(p, z, def.sigue ?? m.sigue));
   const base = contornos[0].fachada;
   const cx = base.reduce((s, q) => s + q.x, 0) / base.length, cy = base.reduce((s, q) => s + q.y, 0) / base.length;
   const anillos = anillosMalla(def, zs);

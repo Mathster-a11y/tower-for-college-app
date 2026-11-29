@@ -38,6 +38,7 @@ const DATOS_EXO: [string, string, (x: Exo) => Valor, (x: Exo, v: Valor) => void]
   ['Paso de los nudos (m)', 'diagrid: separación horizontal de los nudos (manda sobre «vanos»)', x => x.pasoH ?? null, (x, v) => { const n = num(v); if (n) x.pasoH = n; }],
   ['Alas', 'tubo (fichas B, C, D): columnas intermedias de cada cara perpendicular al viento', x => x.alas ?? null, (x, v) => { const n = num(v); if (n !== null) x.alas = n; }],
   ['Caras siguen la planta', 'sí: las caras toman el B y el L de cada nivel (columnas de esquina inclinadas)', x => b2s(x.anchoVariable), (x, v) => { if (sino(v)) x.anchoVariable = true; }],
+  ['El exo sigue', 'malla (ficha M) y diagrid circular (ficha A): «carpintería» (el vidrio de cada nivel) o «losas» (el borde de las losas, el loft que las une); vacío: la malla, la carpintería, y el diagrid circular, las losas', x => (x.sigue === 'carpinteria' ? 'carpintería' : x.sigue === 'losas' ? 'losas' : null), (x, v) => { const t = norm(v); if (t.startsWith('carpinter')) x.sigue = 'carpinteria'; else if (t.startsWith('losa')) x.sigue = 'losas'; }],
   ['Material', 'acero u hormigón', x => x.material ?? null, (x, v) => { const t = norm(v); if (t === 'acero' || t === 'hormigon') x.material = t; }],
   ['Peso específico (t/m³)', 'vacío = 7,85 el acero y 2,4 el hormigón', x => x.gamma ?? null, (x, v) => { const n = num(v); if (n) x.gamma = n; }],
   ['Tubos sin costura', 'sí: límites de la pared de la Tabla 2.2.1 del CIRSOC 302 para tubos sin costura', x => b2s(x.sinCostura), (x, v) => { if (sino(v)) x.sinCostura = true; }],
@@ -131,6 +132,7 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
         if (Number.isFinite(x.giro)) m.giro = x.giro;
         if (Number.isFinite(x.hasta) && x.hasta > 0) m.hasta = x.hasta;
         if (Number.isFinite(x.nudosArriba) && x.nudosArriba >= 3) m.nudosArriba = Math.round(x.nudosArriba);
+        if (x.sigue === 'losas' || x.sigue === 'carpinteria') m.sigue = x.sigue;
         if (Array.isArray(x.sacadas)) m.sacadas = x.sacadas.filter((k: unknown): k is string => typeof k === 'string' && /^[a-z]+\|-?\d+:\d+\|-?\d+:\d+$/.test(k));
         p.exo.malla = m;
       } catch { /* texto que no es JSON: se ignora */ }

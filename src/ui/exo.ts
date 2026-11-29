@@ -408,6 +408,18 @@ export function panelExo(c: H) {
   const nu = (f: (x: ExoDef, v: number) => void) => (v: string) => { const x = parseFloat(v.replace(',', '.')); if (isFinite(x) && x > 0) set(e => f(e, x)); };
   campo(fo, 'Separación', 'exo-sep', def.separacion, nu((x, v) => (x.separacion = v)), { tipo: 'number', unidad: 'm', ayuda: 'distancia de la fachada al eje de las columnas del exo' });
   if (def.tipo !== 'F') campo(fo, 'Módulo', 'exo-mod', def.modulo, nu((x, v) => { x.modulo = Math.round(v); delete x.barras; delete x.nuevas; }), { tipo: 'number', unidad: 'pisos', ayuda: 'alto de cada cruz, marco o diamante' });
+  // qué contorno sigue el exo (la malla y el diagrid circular): los dos botones juntos, en este cuadro, junto a la ficha y la separación
+  if (def.tipo === 'M' || (def.tipo === 'A' && def.circular)) {
+    const ahora: 'carpinteria' | 'losas' = def.sigue ?? (def.tipo === 'M' ? def.malla?.sigue ?? 'carpinteria' : 'losas');
+    const seg = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Qué contorno sigue el exo' });
+    ([['carpinteria', 'la carpintería', 'El vidrio de cada nivel (o la losa, si el nivel no tiene carpintería)'], ['losas', 'las losas (y su loft)', 'El borde de las losas de cada nivel: el loft que las une (Diseño → Losa), aunque haya carpintería']] as const).forEach(([v, t, ti]) => {
+      const b = h('button', { type: 'button', 'aria-pressed': String(ahora === v), title: ti }, t);
+      b.addEventListener('click', () => set(x => { x.sigue = v; if (x.malla) delete x.malla.sigue; }));
+      seg.append(b);
+    });
+    fo.append(h('div', { class: 'exo-sigue' }, h('span', { class: 'exo-sigue-rot' }, 'El exo sigue'), seg,
+      h('p', { class: 'nota chica' }, `${def.tipo === 'M' ? 'La malla' : 'El diagrid'} se arma sobre ${ahora === 'carpinteria' ? 'la carpintería de cada nivel' : 'el borde de las losas (el loft que las une)'}, corrido la separación (negativa: por dentro).`)));
+  }
   if (def.tipo === 'M') camposMalla(fo, def, set);
   if (def.zonas?.length) fo.append(h('p', { class: 'nota aviso-loft nota-ancha' }, `Hay ${def.zonas.length} zonas en altura: cada una tiene su ficha y su módulo (se editan en «Diseño 3D», en el centro). La ficha y el módulo de acá valen para lo que no diga cada zona.`));
   // ficha A sobre una planta circular (como el Gherkin): nudos por anillo y anillos alternados (lo dibujan el 3D y la planta)

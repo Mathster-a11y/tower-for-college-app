@@ -30,8 +30,6 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
     { tipo: 'number', ayuda: `en toda la vuelta, de 3 a ${NUDOS_MAX} (Gherkin: 18)` });
   campo(fo, 'Nudos por anillo arriba', 'exo-malla-narriba', m.nudosArriba ?? '', v => { const x = num(v); conMalla(y => { if (isFinite(x) && x >= 3) y.nudosArriba = Math.min(NUDOS_MAX, Math.round(x)); else delete y.nudosArriba; }); },
     { tipo: 'number', ayuda: 'densidad variable: de los nudos de abajo a estos en el último anillo; vacío: los mismos en toda la altura' });
-  campo(fo, 'La malla sigue', 'exo-malla-sigue', m.sigue === 'losas' ? 'el borde de las losas' : 'la carpintería', v => conMalla(y => { if (v.startsWith('el borde')) y.sigue = 'losas'; else delete y.sigue; }),
-    { lista: ['la carpintería', 'el borde de las losas'], ayuda: 'la carpintería: el vidrio de cada nivel (o la losa, si el nivel no tiene); el borde de las losas: el loft que une las losas, aunque haya carpintería' });
   campo(fo, 'Giro por módulo', 'exo-malla-giro', m.giro ?? 0, v => { const x = num(v); if (isFinite(x)) conMalla(y => { y.giro = x || undefined; }); },
     { tipo: 'number', unidad: '°', ayuda: 'torres que se retuercen; 0: sin giro' });
   campo(fo, 'Malla hasta la cota', 'exo-malla-hasta', m.hasta ?? '', v => { const x = num(v); conMalla(y => { y.hasta = isFinite(x) && x > 0 ? x : undefined; }); },
