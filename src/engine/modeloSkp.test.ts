@@ -57,3 +57,16 @@ describe('modelo 3D para SketchUp (.skp)', () => {
     expect(m.root.instances.length).toBe(3);
   });
 });
+
+describe('modelo 3D para SketchUp: casos borde', () => {
+  const q = (x: number, y: number) => [[x, y], [x + 1, y], [x + 1, y + 1], [x, y], [x + 1, y + 1], [x, y + 1]].flatMap(p => [p[0], p[1], 0]);
+  it('dos caras coplanares que se tocan en una punta son dos caras, ninguna con un vértice repetido', () => {
+    const cs = carasPlanas([...q(0, 0), ...q(1, 1)]);
+    expect(cs.length).toBe(2);
+    cs.forEach(c => { expect(c.contorno.length).toBe(4); expect(new Set(c.contorno.map(p => p.join(','))).size).toBe(4); });
+  });
+  it('sin nada que exportar avisa en castellano', () => {
+    expect(() => aSKP([])).toThrow(/ninguna cara/);
+    expect(() => aSKP([{ capa: 'X', nombre: 'x', color: [0, 0, 0], opacidad: 1, tri: [0, 0, 0, 0, 0, 0, 0, 0, 0] }])).toThrow(/ninguna cara/);
+  });
+});

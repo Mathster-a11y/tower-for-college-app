@@ -96,8 +96,16 @@ export function carasPlanas(tri: number[]): CaraPlana[] {
         if (v === u0) break;
         anillo.push(v); u = v;
       }
-      const pol = sinColineales(anillo.map(i => pts[i]));
-      if (pol.length >= 3) anillos.push(pol);
+      // un anillo que pasa dos veces por el mismo vértice (dos caras que se tocan en una punta) se parte en dos:
+      // SketchUp no acepta una cara cuyo borde se toca a sí mismo
+      const pila: number[] = [];
+      const cerrar = (l: number[]) => { const pol = sinColineales(l.map(i => pts[i])); if (pol.length >= 3) anillos.push(pol); };
+      for (const i of anillo) {
+        const k = pila.indexOf(i);
+        if (k >= 0) cerrar(pila.splice(k));
+        pila.push(i);
+      }
+      cerrar(pila);
     }
     // contornos (antihorarios desde la normal) y huecos (horarios), cada hueco en el contorno más chico que lo contiene
     const ext = anillos.filter(p => areaSigno(p, n) > 0).map(p => ({ p, a: areaSigno(p, n), huecos: [] as P3[][] })).sort((x, y) => x.a - y.a);
@@ -114,7 +122,7 @@ const PULGADA = 0.0254;
 const aPulg = (p: P3): P3 => [p[0] / PULGADA, p[1] / PULGADA, p[2] / PULGADA];
 const a255 = (c: number) => Math.max(0, Math.min(255, Math.round(c * 255)));
 
-interface Nodo { nombre: string; hijos: Map<string, Nodo>; objs: ObjetoModelo[] }
+interface Nodo { nombre: string; hijos: Map<string, Nodo>; objs: { o: ObjetoModelo; cs: CaraPlana[] }[] }
 
 /**
  * El .skp con todos los objetos (metros, z hacia arriba, como los da objetosDelModelo). Cada elemento es un grupo, dentro
@@ -141,18 +149,20 @@ export function aSKP(objs: ObjetoModelo[]): { bytes: Uint8Array; caras: number; 
   // el árbol de grupos: capa → ruta → elemento
   const raices = new Map<string, Nodo>();
   const nodo = (en: Map<string, Nodo>, n: string) => { let x = en.get(n); if (!x) en.set(n, x = { nombre: n, hijos: new Map(), objs: [] }); return x; };
+  // un elemento sin caras (triángulos degenerados) no entra: un grupo vacío deja el archivo sin poder escribirse
   objs.forEach(o => {
-    if (o.tri.length < 9) return;
+    const cs = o.tri.length >= 9 ? carasPlanas(o.tri) : [];
+    if (!cs.length) return;
     let x = nodo(raices, o.capa);
     for (const r of o.ruta ?? []) x = nodo(x.hijos, r);
-    nodo(x.hijos, o.nombre).objs.push(o);
+    nodo(x.hijos, o.nombre).objs.push({ o, cs });
   });
 
   let caras = 0, grupos = 0, rotas = 0;
   type Def = Parameters<Parameters<typeof skp.addGroup>[0]>[0];
-  const ponerCaras = (g: Def, o: ObjetoModelo) => {
+  const ponerCaras = (g: Def, { o, cs }: { o: ObjetoModelo; cs: CaraPlana[] }) => {
     const material = matDe(o);
-    for (const c of carasPlanas(o.tri)) {
+    for (const c of cs) {
       try {
         g.addFace(c.contorno.map(aPulg), { material, backMaterial: material, holes: c.huecos.map(h => h.map(aPulg)) });
         caras++;
@@ -182,6 +192,7 @@ export function aSKP(objs: ObjetoModelo[]): { bytes: Uint8Array; caras: number; 
     return { r, layer, hijos: [...r.hijos.values()].map(h => armar(h, layer)).filter(h => h !== null) };
   });
   // y al final un grupo por capa en el modelo
+  if (!raices.size) throw new Error('No quedó ninguna cara para exportar: prendé las losas, los muros, la fachada o el exoesqueleto en la vista 3D.');
   arriba.forEach(({ r, layer, hijos }) => {
     if (!hijos.length && !r.objs.length) return;
     skp.addGroup(g => {
@@ -190,5 +201,6 @@ export function aSKP(objs: ObjetoModelo[]): { bytes: Uint8Array; caras: number; 
     }, { name: r.nombre, layer });
     grupos++;
   });
+  if (!caras) throw new Error('No quedó ninguna cara para exportar: prendé las losas, los muros, la fachada o el exoesqueleto en la vista 3D.');
   return { bytes: skp.toBytes(), caras, grupos, rotas };
 }
