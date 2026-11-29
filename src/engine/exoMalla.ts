@@ -52,6 +52,11 @@ export interface MallaDef {
   nudosArriba?: number;
   /** barras sacadas a mano (su clave: claveBarra), por ejemplo para abrir una entrada en planta baja */
   sacadas?: string[];
+  /**
+   * qué contorno sigue la malla en cada nivel: «carpinteria» (por defecto: el vidrio de cada nivel o, si no tiene, el
+   * borde de la losa) o «losas» (el borde de las losas, el loft que las une, aunque haya carpintería)
+   */
+  sigue?: 'carpinteria' | 'losas';
 }
 /** tope de nudos por anillo: con más, el cálculo se vuelve lento y las barras más cortas que un piso */
 export const NUDOS_MAX = 96;
@@ -188,14 +193,18 @@ export function anillosMalla(def: ExoDef, zs: number[]): number[] {
   return [...new Set(out)].sort((a, b) => a - b);
 }
 
-/** el contorno de la fachada en la cota z (absoluta), con el corrimiento del nivel (torre inclinada) */
-function contornoEn(p: Proyecto, z: number): { fachada: Punto[]; losa: Punto[] } {
+/**
+ * el contorno de la fachada en la cota z (absoluta), con el corrimiento del nivel (torre inclinada): la carpintería (o la
+ * losa si no hay) o, con «losas», siempre el borde de la losa
+ */
+function contornoEn(p: Proyecto, z: number, sigue: MallaDef['sigue'] = 'carpinteria'): { fachada: Punto[]; losa: Punto[] } {
   const iPB = p.niveles.reduce((k, x, i) => (x.cota >= 0 ? i : k), -1);
   let i = p.niveles.findIndex(nv => Math.abs(nv.cota - z) < 1e-6);
   if (i < 0) i = iPB;
   const dx = p.niveles[i]?.dx ?? 0, dy = p.niveles[i]?.dy ?? 0;
   const mover = (q: Punto[]) => limpio(q.map(a => ({ x: a.x + dx, y: a.y + dy })));
-  return { fachada: mover(puntosSilueta(contornoAlViento(p, i).v, 4)), losa: mover(puntosSilueta(plantaDeNivel(p, i).silueta, 4)) };
+  const losa = mover(puntosSilueta(plantaDeNivel(p, i).silueta, 4));
+  return { fachada: sigue === 'losas' ? losa : mover(puntosSilueta(contornoAlViento(p, i).v, 4)), losa };
 }
 
 /** la clave de una barra de anillo a anillo: su clase y la posición de sus dos nudos (anillo y lugar en la vuelta) */
@@ -211,7 +220,7 @@ export function claveBarra(A: NudoMalla, B: NudoMalla, clase: BarraMalla['clase'
  */
 export function mallaDe(p: Proyecto, def: ExoDef, zs: number[]): MallaGeo {
   const m = def.malla ?? MALLA_POR_DEFECTO, N = Math.min(NUDOS_MAX, Math.max(3, Math.round(m.nudos)));
-  const contornos = zs.map(z => contornoEn(p, z));
+  const contornos = zs.map(z => contornoEn(p, z, m.sigue));
   const base = contornos[0].fachada;
   const cx = base.reduce((s, q) => s + q.x, 0) / base.length, cy = base.reduce((s, q) => s + q.y, 0) / base.length;
   const anillos = anillosMalla(def, zs);

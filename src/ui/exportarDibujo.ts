@@ -66,7 +66,7 @@ export function botonesExportar(cont: HTMLElement, base: string) {
     barra.append(b('⤓ SVG', 'Guardar este dibujo como SVG (vectorial: se puede editar o imprimir sin perder calidad)', () => guardarSVG(s, nombre)),
       b('⤓ PNG', 'Guardar este dibujo como imagen PNG (al doble de resolución)', () => guardarPNG(s, nombre)));
     s.before(barra);
-    // los funiculares y la rototraslación se pueden acercar (muchos vectores chicos juntos)
-    if (s.matches('svg.funicular, svg.rototrasl')) hacerZoomable(s, barra, nombre);
+    // los funiculares, la rototraslación y el alzado del exo se pueden acercar (muchos vectores o nudos chicos juntos)
+    if (s.matches('svg.funicular, svg.rototrasl, svg.exo-dibujo:not(.exo-barra-detalle)')) hacerZoomable(s, barra, nombre);
   });
 }

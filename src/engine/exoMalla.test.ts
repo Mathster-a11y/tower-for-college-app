@@ -104,6 +104,17 @@ describe('malla sobre la fachada: geometría', () => {
     expect(anillosMalla(def, zs).slice(0, 4)).toEqual([0, 2, 4, 6]);
   });
 
+  it('«La malla sigue»: por defecto la carpintería; con «losas», el borde de la losa aunque haya carpintería', () => {
+    const { p, def, zs } = gherkinM();
+    // la carpintería de cada nivel, 10 % más grande que la losa (el vidrio por fuera del borde de la losa)
+    p.niveles.forEach(n => { if (n.carpinteria) n.carpinteria = n.carpinteria.map(v => ({ ...v, x: v.x * 1.1, y: v.y * 1.1 })); });
+    const sep = def.separacion ?? 0;
+    const radio = (g: MallaGeo) => { const ns = g.nudos.filter(q => Math.abs(q.z - zs[0]) < 1e-6); return ns.reduce((s2, q) => s2 + Math.hypot(q.x, q.y), 0) / ns.length; };
+    const R = 48.9 / 2;
+    expect(radio(mallaDe(p, def, zs))).toBeCloseTo(R * 1.1 + sep, 0);
+    expect(radio(mallaDe(p, { ...def, malla: { ...def.malla!, sigue: 'losas' } }, zs))).toBeCloseTo(R + sep, 0);
+  });
+
   it('una planta con esquinas: las esquinas son nudos y los lados se reparten por su largo', () => {
     const q = [{ x: -10, y: -5 }, { x: 10, y: -5 }, { x: 10, y: 5 }, { x: -10, y: 5 }];
     const ns = nudosEnContorno(q, 12, true, false, 0);

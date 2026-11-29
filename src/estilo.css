@@ -199,7 +199,10 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 .nota.chica { font-size: 11.5px; }
 .error { color: var(--mal); }
 .total { margin: 0; font-weight: 600; }
-.formulario { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; }
+.formulario { display: grid; grid-template-columns: fit-content(42%) minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; }
+/* las casillas («Peso propio…», «Las losas apoyan…») ocupan su fila entera: si no, caen en una columna angosta y se pisan */
+.formulario > .campo-linea { grid-column: 1 / -1; font-weight: normal; margin-top: 0; align-items: flex-start; }
+.formulario > .campo-linea > input[type=checkbox] { margin-top: 2px; flex: none; }
 .formulario .unidad { color: var(--ink2); font-size: 12px; min-width: 2.2em; }
 .formulario .ayuda { grid-column: 2 / 4; margin-top: -4px; font-size: 11.5px; color: var(--ink2); }
 /* un botón dentro del formulario ocupa la fila entera (si no, ensancha la columna de los rótulos) */
@@ -1044,6 +1047,7 @@ svg.planta.calando g.muro { cursor: crosshair; }
 .recuadro-j .j-fila.mal .j-barra i { background: var(--mal); }
 .recuadro-j .j-barra b { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink); }
 .recuadro-j .j-cambio { font: 600 11.5px var(--mono); }
+.recuadro-j .j-exo { margin: 2px 0 4px; flex-wrap: wrap; }
 .recuadro-j .j-cambio.sube { color: var(--ok); } .recuadro-j .j-cambio.baja { color: var(--mal); }
 
 .grilla-con-pasos { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
@@ -1320,9 +1324,11 @@ button.peligro { color: var(--mal); }
 
 .exo-dibujo .ex-g-barra.ala .ex-barra, .exo-dibujo .ex-g-barra.ala .ex-liston-borde { stroke-dasharray: 6 4; }
 .exo-dibujo .ex-g-barra.ala .ex-liston { opacity: .55; }
-.exo-dibujo .ex-nudo-toque { fill: color-mix(in srgb, var(--accent) 18%, var(--lienzo)); stroke: var(--accent); stroke-width: 1.4; cursor: pointer; }
-.exo-dibujo .ex-nudo-toque.elegido { fill: var(--accent); }
-@media (pointer: coarse) { .exo-dibujo .ex-nudo-toque { r: 10; } }
+.exo-dibujo .ex-nudo-toque { cursor: pointer; }
+.exo-dibujo .ex-nudo-zona { fill: transparent; stroke: none; }
+.exo-dibujo .ex-nudo-punto { fill: color-mix(in srgb, var(--accent) 18%, var(--lienzo)); stroke: var(--accent); stroke-width: 1.2; pointer-events: none; }
+.exo-dibujo .ex-nudo-toque:hover .ex-nudo-punto { fill: color-mix(in srgb, var(--accent) 45%, var(--lienzo)); }
+.exo-dibujo .ex-nudo-toque.elegido .ex-nudo-punto { fill: var(--accent); }
 .prec-panel .prec-espesores { display: flex; flex-direction: column; gap: 4px; }
 .prec-panel .prec-tramo { grid-template-columns: 1fr 64px auto auto !important; }
 .prec-panel .prec-tramo select { min-width: 0; }

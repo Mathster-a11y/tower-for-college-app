@@ -25,6 +25,7 @@ function tomarOriginales(svg: SVGSVGElement): Map<Element, Original> {
       continue;
     }
     if (e.closest('marker')) continue;                                     // la punta de la flecha sigue a su marcador
+    if (e.hasAttribute('data-crece')) continue;                            // crece con el zoom (zonas de toque)
     if (tag === 'text') {
       if (cs.stroke && cs.stroke !== 'none') x.sw = parseFloat(cs.strokeWidth) || undefined;    // halo del rótulo
       x.fs = parseFloat(cs.fontSize) || undefined; x.x = e.getAttribute('x'); x.y = e.getAttribute('y');

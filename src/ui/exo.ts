@@ -121,8 +121,11 @@ function capaFibras(g: SVGGElement, e: EsfuerzoBarra, p: { A: number; W: number 
   g.append(el('polygon', { points: `${ax + nx * w},${ay + ny * w} ${bx + nx * w},${by + ny * w} ${bx - nx * w},${by - ny * w} ${ax - nx * w},${ay - ny * w}`, class: `ex-liston-borde${pasa ? ' pasada' : ''}` }));
 }
 /** articulaciones: un círculo hueco en el extremo liberado */
+/** la menor distancia (en el dibujo) entre dos nudos distintos de la cara: los círculos de los nudos se achican con ella
+ * para no taparse cuando están muy juntos (la malla) */
+let sepNudos = Infinity, escPantalla = 1;
 function pines(svg: SVGSVGElement, e: EsfuerzoBarra, P: Plano, yaEnNudo: (q: { s: number; z: number }) => boolean) {
-  const { ax, ay, bx, by, L } = normal(e, P), ux = (bx - ax) / L, uy = (by - ay) / L, r = 3.2, o = 6;
+  const { ax, ay, bx, by, L } = normal(e, P), ux = (bx - ax) / L, uy = (by - ay) / L, r = Math.min(3.2, sepNudos * 0.2), o = Math.min(6, sepNudos * 0.3);
   if (e.relA && !yaEnNudo(e.a)) svg.append(el('circle', { cx: ax + ux * o, cy: ay + uy * o, r, class: 'ex-pin' }));
   if (e.relB && !yaEnNudo(e.b)) svg.append(el('circle', { cx: bx - ux * o, cy: by - uy * o, r, class: 'ex-pin' }));
 }
@@ -573,6 +576,8 @@ export function panelExo(c: H) {
 // ------------------------------------------------------------------ dibujo
 export function dibujoExo(d: DatosExo, tam: Tam): SVGSVGElement {
   const W = Math.max(860, Math.min(1300, tam.ancho ?? 1000)), H = 680;
+  // cuánto se achica el dibujo en la pantalla (si el centro es más angosto que 860 px): los puntos chicos no bajan de ~2 px
+  escPantalla = Math.min(1, Math.max(0.2, (tam.ancho ?? W) / W));
   const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'grafico exo-dibujo', role: 'img', 'aria-label': `Exoesqueleto, viento ${d.dir}` }) as SVGSVGElement;
   svg.append(el('rect', { x: 0, y: 0, width: W, height: H, class: 'ex-fondo' }));
   const r = d.r, cara = r.caras[0], zs = r.zs, z0 = zs[0], zT = zs[zs.length - 1];
@@ -614,7 +619,13 @@ export function dibujoExo(d: DatosExo, tam: Tam): SVGSVGElement {
   // articulaciones: si en un nudo todas las barras llegan articuladas, un solo círculo en el nudo; si no, uno por barra
   const enNudo = new Map<string, { x: number; y: number; total: number; libres: number }>();
   cara.esfuerzos.forEach(e => (['a', 'b'] as const).forEach(k => { const q = e[k], key = `${q.s.toFixed(3)},${q.z.toFixed(3)}`, x = enNudo.get(key) ?? { x: X(q.s), y: Y(q.z), total: 0, libres: 0 }; x.total++; if (k === 'a' ? e.relA : e.relB) x.libres++; enNudo.set(key, x); }));
-  enNudo.forEach(v => { if (v.libres >= 2 && v.libres === v.total) svg.append(el('circle', { cx: v.x, cy: v.y, r: 3.6, class: 'ex-pin' })); });
+  const lugares = [...enNudo.values()];
+  sepNudos = Infinity;
+  for (let i = 0; i < lugares.length; i++) for (let j = i + 1; j < lugares.length; j++) {
+    const dd = Math.hypot(lugares[i].x - lugares[j].x, lugares[i].y - lugares[j].y);
+    if (dd > 0.5 && dd < sepNudos) sepNudos = dd;
+  }
+  enNudo.forEach(v => { if (v.libres >= 2 && v.libres === v.total) svg.append(el('circle', { cx: v.x, cy: v.y, r: Math.min(3.6, sepNudos * 0.22), class: 'ex-pin' })); });
   cara.esfuerzos.forEach(e => pines(svg, e, P, q => { const v = enNudo.get(`${q.s.toFixed(3)},${q.z.toFixed(3)}`)!; return v.libres >= 2 && v.libres === v.total; }));
   // agregar barras: se tocan dos nudos
   if (agregando) {
@@ -622,8 +633,13 @@ export function dibujoExo(d: DatosExo, tam: Tam): SVGSVGElement {
     cara.esfuerzos.forEach(e => [e.a, e.b].forEach(q => {
       const key = `${q.s.toFixed(3)},${q.z.toFixed(3)}`; if (vistos.has(key)) return; vistos.add(key);
       const elegido = nudoA && Math.abs(nudoA[0] - q.s) < 1e-3 && Math.abs(nudoA[1] - q.z) < 1e-3;
-      const c = el('circle', { cx: X(q.s), cy: Y(q.z), r: 7, class: `ex-nudo-toque${elegido ? ' elegido' : ''}` });
-      c.append(el('title', {}, `nudo (${fmt(q.s, 2)}; ${fmt(q.z, 2)})`));
+      // el punto que se ve, chico si los nudos están juntos; alrededor, una zona de toque invisible lo más grande posible
+      // sin pisar la del nudo vecino (con nudos muy juntos, el zoom del dibujo ayuda a elegir)
+      const c = el('g', { class: `ex-nudo-toque${elegido ? ' elegido' : ''}` });
+      // la zona crece con el zoom del dibujo (data-crece): acercando, cada nudo se toca fácil; el punto queda chico
+      c.append(el('circle', { cx: X(q.s), cy: Y(q.z), r: Math.max(2, Math.min(12, sepNudos * 0.48)), class: 'ex-nudo-zona', 'data-crece': '' }),
+        el('circle', { cx: X(q.s), cy: Y(q.z), r: Math.max(Math.min(6, sepNudos * 0.28), Math.min(2.4 / escPantalla, sepNudos * 0.45)), class: 'ex-nudo-punto' }),
+        el('title', {}, `nudo (${fmt(q.s, 2)}; ${fmt(q.z, 2)})`));
       c.addEventListener('click', ev => {
         ev.stopPropagation();
         const pt: [number, number] = [+q.s.toFixed(4), +q.z.toFixed(4)];
