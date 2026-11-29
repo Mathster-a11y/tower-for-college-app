@@ -1,6 +1,8 @@
 # Análisis: «Diseño de Muro Tipo B» (red de ejes con uniones limpias y extensiones)
 
-*29/11/2026 · rama `claude/ejemplos-cirsoc` · documento previo a programar: no se cambió código para esto.*
+*29/11/2026 · rama `claude/ejemplos-cirsoc` · documento previo a programar: no se cambió código de la app para esto.*
+
+*Las figuras están en `docs/analisis_muros_tipo_b/`. Las de «hoy» (2, 3 izquierda y 9) salen del motor y de la app reales; las del Tipo B (3 derecha, 4 a 7) son un prototipo geométrico del solucionador propuesto, hecho solo para dibujarlas (`tools/figuras_muros_tipo_b.ts`; se regeneran con `npx vite-node tools/figuras_muros_tipo_b.ts`). Al final hay una lista de figuras con su origen.*
 
 ---
 
@@ -50,6 +52,15 @@
 | Herramientas | `src/ui/colocar.ts` | Camino (rectas, arcos, Bézier → muro curvo con justificación), Alargar/recortar, Esquina, Partir, Unir, Desfase |
 | Cálculo | `mapping.ts` (hoja J), `calculoProyecto.ts`, FEM pseudo-3D (`fem*.ts`), rototraslación, CIRSOC 201 | Todos leen `Muro[]` y, para el J, `Jreal()` (sección limpia) o el molde de la hoja J |
 
+
+![Captura de la app: núcleo T1 de la torre de 34 pisos](docs/analisis_muros_tipo_b/fig9_app_nucleo_T1.png)
+
+*Figura 9 · Captura de la app (Diseño → planta, torre de 34 pisos, núcleo T1). Las alas en x (verde y verde azulado: ala superior e inferior) pasan de punta a punta y las almas en y (amarillo) se cortan contra sus caras: es la regla de la hoja J que la app ya aplica en cada unión.*
+
+![Uniones L, T y X resueltas por juntas.ts](docs/analisis_muros_tipo_b/fig2_uniones_hoy.png)
+
+*Figura 2 · Las tres uniones que `juntas.ts` resuelve hoy, dibujadas con el motor real (`detectarJuntas` + `huellasLimpias`). Ejes en línea de trazos.*
+
 **Conclusión:** el Tipo A ya es un sistema de líneas de referencia con prioridades, como ArchiCAD, salvo en tres cosas:
 la topología es implícita (por coincidencia geométrica), las juntas son de a dos y el largo es un solo número (alargar
 mueve la punta).
@@ -63,6 +74,10 @@ contra la cara del alma. **La geometría resultante es la del contrafuerte que p
 - el **nudo como tal**: la junta pasó de L a T y una elección hecha a mano para esa L (`p.juntas`) se pierde;
 - el **ancho de la junta en el dato**: queda `largo` + nuevo centro, no «6 m de eje + 1 m de extensión»;
 - si el ala estaba pegada por su punta y el usuario después mueve el alma, la unión se rompe en silencio.
+
+![Tres maneras de alargar un muro en una esquina](docs/analisis_muros_tipo_b/fig5_extension.png)
+
+*Figura 5 · Izquierda: la L de partida. Centro: lo que propone el Tipo B, `ext_inicio = 1 m` (el nudo no se mueve y el otro muro se corta contra la cara del que sigue; hoy se llega a la misma geometría con «Alargar», pero la L pasa a ser una T y se pierde el nudo). Derecha: lo que hay que evitar, estirar la punta compartida como en Revit, que arrastra al vecino.*
 
 ---
 
@@ -102,6 +117,10 @@ por arista habría que desplazar cada arista por su cuenta y unir, y eso tiene d
 tope» queda una muesca en la esquina de afuera (hay que prolongar e/2 cada punta), y la unión pierde **a qué muro
 pertenece cada pedazo**, que la hoja J necesita (alma o ala). Por eso el offset no puede ser el núcleo del Tipo B.
 
+![Unión de offsets frente al solucionador de nudos](docs/analisis_muros_tipo_b/fig6_offset.png)
+
+*Figura 6 · Izquierda: cada eje desplazado «a tope» con su propio espesor y unido. Queda una muesca en la esquina de afuera y un pedazo común sin dueño. Derecha: el solucionador de nudos cierra la esquina y asigna cada pedazo a un muro.*
+
 ### El algoritmo de nudo (el que recomiendo)
 Es el que usan los editores de planta basados en grafos:
 
@@ -119,6 +138,14 @@ Es el que usan los editores de planta basados en grafos:
    `ext` metros más allá del nudo y las otras aristas se cortan contra sus caras (como una T). El nudo no se mueve.
 8. Al final, una **unión booleana** por pieza (`polygon-clipping`, como hoy) para área, baricentro y J sin dobles, y como
    control: si la suma de las huellas difiere de la unión en más de una tolerancia, el nudo quedó mal resuelto y se avisa.
+
+![Solucionador de nudos con tres muros](docs/analisis_muros_tipo_b/fig4_algoritmo.png)
+
+*Figura 4 · Pasos 1 a 4 con tres muros de 0,50, 0,20 y 0,30 m. Izquierda: caras prolongadas (punteadas) y esquinas c1 a c3. Derecha: el resultado, con el triángulo del nudo (verde) asignado a un solo muro.*
+
+![Límite de inglete en un ángulo agudo](docs/analisis_muros_tipo_b/fig7_agudo.png)
+
+*Figura 7 · Paso 5, ángulo agudo de 15° entre dos muros de 0,40 m. Sin límite, las caras de afuera se cortan a 1,53 m detrás del nudo. Con límite, se corta en bisel a un espesor del nudo y se avisa.*
 
 ---
 
@@ -142,9 +169,19 @@ conjunto también sale de más, poco en muros largos y mucho en piezas cortas). 
 cortas el error se acumula en el **peso propio** y en el **cómputo de hormigón**. La app ya lo evita para el J;
 el Tipo B tiene que garantizarlo también para el peso y el cómputo de materiales (polígono del nudo asignado a uno solo).
 
+Con nudos de más de dos muros, la app de hoy ya cuenta cosas dos veces en la huella de cada muro, aunque la sección de la pieza (unión booleana) salga bien:
+
+![Nudo de cuatro muros: hoy y con el Tipo B](docs/analisis_muros_tipo_b/fig3_nudo4.png)
+
+*Figura 3 · Nudo de cuatro muros (A 0,50, B 0,20, C 0,30, D 0,20 m). Izquierda, con `juntas.ts` real: como las juntas son de a pares, A y C pasan los dos el nudo y B y D se cortan en la cara de C y no en la de A. La suma de huellas da 4,820 m² y la unión 4,720 m²: 0,100 m² (rayado) están contados dos veces en el peso y el cómputo por muro. Derecha, el solucionador de nudos: 4,720 m², sin dobles ni huecos.*
+
 ### 3.3 Las extensiones
 - **J propio:** crece con el cubo del largo. Alargar 0,50 m un tabique de 6 m sube su J propio
   (6,5/6)³ − 1 ≈ **+27 %**. Es justamente por qué se pide.
+
+![Crecimiento del J propio con la extensión](docs/analisis_muros_tipo_b/fig8_J.png)
+
+*Figura 8 · J propio de un tabique de 6 m según la extensión: +27 % con 0,50 m, +59 % con 1 m y +137 % con 2 m (J = e·L³/12).*
 - **Baricentro de la pieza:** se corre hacia la extensión (A_ext·d / A_total): cambia el centro de rigidez, la
   excentricidad y la rototraslación.
 - **Ancho de ala efectivo (ojo):** si la extensión es un ala que sobresale del alma, el CIRSOC 201 (como el ACI 318,
@@ -181,6 +218,10 @@ el Tipo B tiene que garantizarlo también para el peso y el cómputo de material
 
 ### Opción 2 — Tipo B como capa de autor que se compila a muros (recomendada)
 Tres capas, como propone el pedido, pero adaptadas a este código:
+
+![Arquitectura en tres capas](docs/analisis_muros_tipo_b/fig1_capas.png)
+
+*Figura 1 · Arquitectura recomendada: el grafo y sus parámetros pasan por el solucionador de nudos y salen como muros de siempre, que el motor de cálculo usa sin cambios.*
 
 1. **Capa 1, grafo:** en el proyecto, `redes: { nudos: {id, x, y}[]; aristas: {id, a, b, ...}[] }[]` por planta (o con
    `zDesde`/`zHasta` como hoy los muros).
@@ -345,6 +386,22 @@ compilarRedes(p) ──► Muro[] derivados (+ huella limpia y polígono de nudo
 5. Medición en tablet con la torre de 34 y el Gherkin; revisión de punteros (mouse, lápiz, toque).
 
 ---
+
+## Lista de figuras
+
+| Figura | Qué muestra | Origen |
+|---|---|---|
+| 1 | Arquitectura en tres capas | Esquema |
+| 2 | Uniones L, T y X de hoy | Motor real: `detectarJuntas` y `huellasLimpias` (`src/engine/juntas.ts`) |
+| 3 | Nudo de 4 muros: hoy y con el Tipo B | Izquierda: motor real + `polygon-clipping`; derecha: prototipo del solucionador |
+| 4 | Solucionador de nudos con 3 muros | Prototipo del solucionador |
+| 5 | Extensión de un muro: L, Tipo B y Revit | Prototipo del solucionador (centro); esquema (derecha) |
+| 6 | Unión de offsets frente al solucionador | Esquema (izquierda); prototipo (derecha) |
+| 7 | Ángulo agudo y límite de inglete | Prototipo + recorte con `polygon-clipping` |
+| 8 | J propio según la extensión | Cálculo: (1 + ext/6)³ |
+| 9 | Núcleo T1 de la torre de 34 pisos | Captura de la app (Diseño → planta) |
+
+Archivos: `docs/analisis_muros_tipo_b/fig*.svg` (vectoriales) y `fig*.png` (las que muestra este documento).
 
 ## Fuentes
 

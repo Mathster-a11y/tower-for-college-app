@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 430" width="980" height="430">
+<defs><pattern id="rayado" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#e8890c" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="7" stroke="#e8890c" stroke-width="2.4"/></pattern>
+<marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6670"/></marker></defs>
+<rect width="980" height="430" fill="#ffffff"/>
+<text x="24" y="32" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2933">Figura 1 · Arquitectura recomendada: la red se compila a los muros de siempre</text>
+<rect x="24" y="60" width="280" height="150" rx="10" fill="#7b4fa0" fill-opacity="0.12" stroke="#7b4fa0" stroke-width="1.6"/>
+<text x="38" y="86" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#1f2933">Capa 1 · Grafo</text>
+<text x="38" y="108" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">nudos {id, x, y}</text>
+<text x="38" y="126" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">aristas {id, a, b}</text>
+<text x="38" y="144" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">la verdad de lo dibujado</text>
+<text x="38" y="162" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">en modo Tipo B</text>
+<line x1="200" y1="150" x2="250" y2="110" stroke="#7b4fa0" stroke-width="2"/>
+<line x1="250" y1="110" x2="290" y2="165" stroke="#7b4fa0" stroke-width="2"/>
+<line x1="250" y1="110" x2="250" y2="190" stroke="#7b4fa0" stroke-width="2"/>
+<circle cx="200" cy="150" r="5" fill="#7b4fa0"/>
+<circle cx="250" cy="110" r="5" fill="#7b4fa0"/>
+<circle cx="290" cy="165" r="5" fill="#7b4fa0"/>
+<circle cx="250" cy="190" r="5" fill="#7b4fa0"/>
+<rect x="24" y="230" width="280" height="150" rx="10" fill="#7b4fa0" fill-opacity="0.12" stroke="#7b4fa0" stroke-width="1.6"/>
+<text x="38" y="256" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#1f2933">Capa 2 · Parámetros por arista</text>
+<text x="38" y="278" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">espesor (y tramos en altura)</text>
+<text x="38" y="296" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">línea de referencia (eje / cara)</text>
+<text x="38" y="314" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">ext_inicio, ext_fin</text>
+<text x="38" y="332" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">prioridad · pieza · rol · área inf.</text>
+<rect x="350" y="140" width="290" height="160" rx="10" fill="#3a9d5d" fill-opacity="0.12" stroke="#3a9d5d" stroke-width="1.6"/>
+<text x="364" y="166" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#1f2933">Capa 3 · Solucionador de nudos</text>
+<text x="364" y="188" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">aristas ordenadas por ángulo</text>
+<text x="364" y="206" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">cara izq. de una × cara der. de la otra</text>
+<text x="364" y="224" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">límite de inglete · extensiones</text>
+<text x="364" y="242" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">polígono del nudo → un solo dueño</text>
+<text x="364" y="260" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">memoria por firma de planta</text>
+<rect x="690" y="60" width="266" height="130" rx="10" fill="#3d4b57" fill-opacity="0.12" stroke="#3d4b57" stroke-width="1.6"/>
+<text x="704" y="86" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#1f2933">Muros derivados (Muro[])</text>
+<text x="704" y="108" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">tabique u oblicuo, con su huella</text>
+<text x="704" y="126" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">limpia, id = id de la arista</text>
+<text x="704" y="144" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">solo lectura en lo geométrico</text>
+<rect x="690" y="230" width="266" height="150" rx="10" fill="#3d4b57" fill-opacity="0.12" stroke="#3d4b57" stroke-width="1.6"/>
+<text x="704" y="256" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="600" fill="#1f2933">Motor de siempre (sin cambios)</text>
+<text x="704" y="278" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">hoja J y Excel de la cátedra</text>
+<text x="704" y="296" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">CIRSOC 201 · rototraslación</text>
+<text x="704" y="314" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">FEM pseudo-3D · peso y cómputo</text>
+<text x="704" y="332" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start">3D · SKP · DAE · STL</text>
+<line x1="304" y1="135" x2="350" y2="190" stroke="#5b6670" stroke-width="1.8" marker-end="url(#flecha)"/>
+<line x1="304" y1="305" x2="350" y2="255" stroke="#5b6670" stroke-width="1.8" marker-end="url(#flecha)"/>
+<line x1="640" y1="200" x2="690" y2="130" stroke="#5b6670" stroke-width="1.8" marker-end="url(#flecha)"/>
+<line x1="823" y1="190" x2="823" y2="230" stroke="#5b6670" stroke-width="1.8" marker-end="url(#flecha)"/>
+<text x="24" y="410" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="13" fill="#5b6670" text-anchor="start">Una sola dirección: red → muros derivados → cálculo. El cálculo nunca escribe en la red. Un proyecto sin red es Tipo A puro.</text>
+</svg>

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 490" width="980" height="490">
+<defs><pattern id="rayado" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#e8890c" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="7" stroke="#e8890c" stroke-width="2.4"/></pattern>
+<marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6670"/></marker></defs>
+<rect width="980" height="490" fill="#ffffff"/>
+<text x="24" y="32" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2933">Figura 3 · Nudo de cuatro muros: hoy las juntas son de a pares y hay partes contadas dos veces</text>
+<clipPath id="r4"><rect x="24" y="60" width="440" height="330"/></clipPath><g clip-path="url(#r4)">
+<polygon points="229.00,262.50 844.00,262.50 844.00,187.50 229.00,187.50" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" fill-opacity="0.85"/>
+<polygon points="259.00,202.50 259.00,-375.00 229.00,-375.00 229.00,202.50" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" fill-opacity="0.85"/>
+<polygon points="-356.00,247.50 259.00,247.50 259.00,202.50 -356.00,202.50" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" fill-opacity="0.85"/>
+<polygon points="259.00,825.00 259.00,247.50 229.00,247.50 229.00,825.00" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" fill-opacity="0.85"/>
+<polygon points="229.00,202.50 259.00,202.50 259.00,187.50 229.00,187.50 229.00,202.50" fill="url(#rayado)" stroke="#e8890c" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="229.00,247.50 259.00,247.50 259.00,202.50 229.00,202.50 229.00,247.50" fill="url(#rayado)" stroke="#e8890c" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="229.00,262.50 259.00,262.50 259.00,247.50 229.00,247.50 229.00,262.50" fill="url(#rayado)" stroke="#e8890c" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="229.00,247.50 259.00,247.50 259.00,247.50 229.00,247.50 229.00,247.50" fill="url(#rayado)" stroke="#e8890c" stroke-width="1.4" stroke-linejoin="round" />
+<line x1="244.00" y1="225.00" x2="844.00" y2="225.00" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="244.00" y1="225.00" x2="244.00" y2="-375.00" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="-356.00" y1="225.00" x2="244.00" y2="225.00" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="244.00" y1="825.00" x2="244.00" y2="225.00" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<text x="356.50" y="177.00" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start" font-weight="400">A · 0,50</text>
+<text x="265.00" y="97.50" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start" font-weight="400">B · 0,20</text>
+<text x="94.00" y="192.00" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start" font-weight="400">C · 0,30</text>
+<text x="265.00" y="360.00" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#1f2933" text-anchor="start" font-weight="400">D · 0,20</text>
+</g>
+<text x="34" y="412" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">Hoy (juntas.ts real)</text>
+<text x="34" y="432" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">suma de huellas 4,820 m² · unión 4,720 m²</text>
+<text x="34" y="450" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">0,100 m² contados dos veces (rayado)</text>
+<text x="34" y="468" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">A y C pasan los dos; B y D se cortan en la cara de C, no en la de A</text>
+<clipPath id="r5"><rect x="510" y="60" width="440" height="330"/></clipPath><g clip-path="url(#r5)">
+<polygon points="745.00,262.50 1330.00,262.50 1330.00,187.50 745.00,187.50" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="745.00,187.50 745.00,-375.00 715.00,-375.00 715.00,202.50" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="715.00,202.50 130.00,202.50 130.00,247.50 715.00,247.50" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="715.00,247.50 715.00,825.00 745.00,825.00 745.00,262.50" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="745.00,262.50 745.00,187.50 715.00,202.50 715.00,247.50" fill="#3a9d5d" stroke="#3a9d5d" stroke-width="1.4" stroke-linejoin="round" fill-opacity="0.55"/>
+<line x1="730.00" y1="225.00" x2="1030.00" y2="225.00" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="730.00" y1="225.00" x2="730.00" y2="-75.00" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="730.00" y1="225.00" x2="430.00" y2="225.00" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="730.00" y1="225.00" x2="730.00" y2="525.00" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<circle cx="730.00" cy="225.00" r="4.5" fill="#7b4fa0" stroke="#fff" stroke-width="1.5"/>
+</g>
+<text x="520" y="412" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">Tipo B (solucionador de nudos)</text>
+<text x="520" y="432" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">huellas + nudo = 4,720 m²: sin dobles ni huecos</text>
+<text x="520" y="450" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">el nudo (verde) tiene un solo dueño: A, el que pasa</text>
+</svg>
