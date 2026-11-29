@@ -179,6 +179,7 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
   ['Envolvente', 'la piel diseñada aparte de las losas, en JSON: planta (vértices en la losa base), perfil (como «Perfil de la torre») y planos (como «Planos de corte»); vacío = la piel sigue el borde de las losas',
     p => (p.envolvente ? JSON.stringify(p.envolvente) : null),
     (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (x && Array.isArray(x.planta) && x.planta.length >= 3 && x.perfil && Array.isArray(x.perfil.puntos)) p.envolvente = x; } catch { /* no es JSON */ } }],
+  ['Grupos de un muro revisados', 'marca interna: sí = ya se soltaron una vez los grupos de un solo muro que armaban las versiones anteriores (así no se vuelve a hacer y se respetan los que armaste)', p => b2s(!!p.gruposPorPieza), (p, v) => { if (sino(v)) p.gruposPorPieza = 1; }],
   ['Carpintería fija', 'sí = la carpintería no sigue a las losas: los tramos no la recalculan y las losas se editan sin tocarla (vacío = sigue)', p => b2s(!!p.carpinteriaFija), (p, v) => { if (sino(v)) p.carpinteriaFija = true; }],
   ['Panelería', 'montantes cada m; antepecho opaco m; travesaños intermedios; y si va, reparto (parejo o fijo); origen (inicio, centro o fin); desfase m: «1,5; 0,9; 0» o «1,5; 0,9; 0; fijo; centro; 0,25» (vacío = sin paneles)',
     p => { const q = p.paneleria; if (!q) return null; const f = (x: number) => String(x).replace('.', ','); const base = [f(q.modulo), f(q.antepecho ?? 0), f(q.intermedios ?? 0)]; return (q.regla === 'fijo' ? [...base, 'fijo', q.origen ?? 'centro', f(q.desfase ?? 0)] : base).join('; '); },
@@ -272,7 +273,7 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
   p.sitio = { ...p.sitio }; p.fundacion = { ...p.fundacion };
   delete p.areasAuto;
   delete p.exo;
-  delete p.perfilTorre; delete p.carpinteriaRetiro; delete p.planosCorte; delete p.carpinteriaTramos; delete p.paneleria; delete p.carpinteriaFija; delete p.envolvente;
+  delete p.perfilTorre; delete p.carpinteriaRetiro; delete p.planosCorte; delete p.carpinteriaTramos; delete p.paneleria; delete p.carpinteriaFija; delete p.gruposPorPieza; delete p.envolvente;
   for (const g of leerHoja(H(T.proyecto))) {
     const d = DATOS.find(x => norm(x[0]) === norm(g('Dato')));
     if (d) d[3](p, g('Valor'));

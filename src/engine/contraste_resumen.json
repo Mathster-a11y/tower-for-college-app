@@ -133,24 +133,24 @@
  },
  {
   "caso": "planta34_A",
-  "piezas": 12,
+  "piezas": 20,
   "alturaCompleta": true,
   "planillaOpenSees": 0.0,
-  "pyniteOpenSees": 0.508,
-  "flechaPynite": 0.0007,
-  "flechaEuler": 0.180652,
-  "flechaTimoshenko": 0.183309,
-  "corteTimoshenko": 19.55
+  "pyniteOpenSees": 0.005,
+  "flechaPynite": 0.0036,
+  "flechaEuler": 0.159635,
+  "flechaTimoshenko": 0.162829,
+  "corteTimoshenko": 0.06
  },
  {
   "caso": "planta34_B",
-  "piezas": 6,
+  "piezas": 19,
   "alturaCompleta": true,
-  "planillaOpenSees": 0.0004,
-  "pyniteOpenSees": 0.194,
-  "flechaPynite": 0.0001,
-  "flechaEuler": 0.782325,
-  "flechaTimoshenko": 0.784336,
-  "corteTimoshenko": 3.42
+  "planillaOpenSees": 0.0,
+  "pyniteOpenSees": 0.193,
+  "flechaPynite": 0.0011,
+  "flechaEuler": 0.1593,
+  "flechaTimoshenko": 0.16421,
+  "corteTimoshenko": 0.2
  }
 ]

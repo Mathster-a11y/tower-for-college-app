@@ -91,6 +91,9 @@ export function montarVistaPlanilla() {
     const cg = h('colgroup', {}, h('col', { style: 'width:42px' }));
     hv.anchos.forEach(w => cg.append(h('col', { style: `width:${w}px` })));
     tabla.append(cg);
+    // el ancho de la tabla es la suma de las columnas: si no, el navegador la encoge para que entre en la ventana y las
+    // columnas quedan más angostas que en Excel (con los números y los títulos cortados)
+    tabla.style.width = `${42 + hv.anchos.reduce((s, w) => s + w, 0)}px`;
     const cab = h('tr', {}, h('th', { class: 'vp-esq' }));
     for (let c = 1; c <= hv.cols; c++) cab.append(h('th', {}, numACol(c)));
     tabla.append(h('thead', {}, cab));

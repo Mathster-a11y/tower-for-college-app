@@ -2370,7 +2370,10 @@ input.altura-vertical { writing-mode: vertical-lr; direction: rtl; width: 22px; 
 .dist-centro .dist-txt.r { fill: var(--ink); }
 .dist-centro .dist-txt.g { fill: var(--elegido); }
 .muro.dist-pieza > g > * { stroke: var(--elegido); stroke-width: 2.5px; }
-.dist-panel { width: 240px; }
+.dist-panel { width: 270px; }
+.dist-ops { display: grid; gap: 4px; }
+.dist-op { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dist-op .seg button { font-size: 11px; padding: 2px 7px; }
 .dist-panel .nota-chica { font-size: 11px; color: var(--ink2); }
 .dist-fila { display: flex; align-items: center; gap: 6px; }
 .dist-muestra { display: inline-block; width: 20px; height: 0; border-top: 3px dashed; }

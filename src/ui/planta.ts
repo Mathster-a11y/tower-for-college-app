@@ -2031,9 +2031,12 @@ export function montarPlanta(cont: HTMLElement) {
   // «Distancia al centro» (Ayudas): la pieza del muro elegido (en el viento elegido), su baricentro G, el centro O de la
   // losa del nivel, las componentes Δx y Δy y la distancia polar r con el ángulo θ (desde +x, antihorario)
   let verDist = false;
+  // «Distancia al centro»: hasta dónde (ejes de simetría, como la planilla, o baricentro de la losa) y qué (la pieza o el muro)
+  const opDist: { centro: 'simetria' | 'losa'; alcance: 'pieza' | 'muro' } = { centro: 'simetria', alcance: 'pieza' };
+  try { const g = JSON.parse(localStorage.getItem('torre3d.distCentro') ?? '{}'); if (g.centro === 'losa') opDist.centro = 'losa'; if (g.alcance === 'muro') opDist.alcance = 'muro'; } catch { /* sin almacenamiento */ }
   const bDist = document.createElement('button');
   bDist.type = 'button'; bDist.textContent = 'Distancia al centro';
-  bDist.title = 'Elegí un muro: mide la distancia del baricentro de su pieza (la del viento elegido) al centro de la losa, con Δx, Δy, r y el ángulo θ';
+  bDist.title = 'Elegí un muro: mide la distancia del baricentro de su pieza (la del viento elegido) o del muro solo a los ejes de simetría de la planta (o al baricentro de la losa), con Δx, Δy, r y el ángulo θ';
   bDist.setAttribute('aria-pressed', 'false');
   bDist.addEventListener('click', () => {
     verDist = !verDist; bDist.setAttribute('aria-pressed', String(verDist));
@@ -3329,22 +3332,38 @@ export function montarPlanta(cont: HTMLElement) {
   }
   /** «Distancia al centro»: el dibujo sobre la planta y la carta con los números */
   function dibujarDistancia(X: (x: number) => number, Y: (y: number) => number, iN: number) {
-    const d = verDist && estado.seleccion ? distanciaAlCentro(estado.proyecto, estado.seleccion, estado.dir, iN) : null;
+    const d = verDist && estado.seleccion ? distanciaAlCentro(estado.proyecto, estado.seleccion, estado.dir, iN, opDist) : null;
     panelDist.hidden = !verDist;
     if (!verDist) return;
     const f2 = (v: number) => v.toFixed(2).replace('.', ','), con = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + f2(Math.abs(v));
     const mk = <K extends keyof HTMLElementTagNameMap>(t: K, txt = '', cls = '') => { const e = document.createElement(t); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
     const cerrar = mk('button', 'Cerrar'); (cerrar as HTMLButtonElement).type = 'button';
+    // las dos opciones, como botones de dos posiciones (se recuerdan en este navegador)
+    const opcion = <K extends keyof typeof opDist>(k: K, titulo: string, vals: [typeof opDist[K], string, string][]) => {
+      const fila = mk('div', '', 'dist-op'), et = mk('span', titulo, 'nota-chica'), seg = mk('div', '', 'seg');
+      seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', titulo);
+      vals.forEach(([v, txt, ayuda]) => {
+        const b = mk('button', txt) as HTMLButtonElement; b.type = 'button'; b.title = ayuda; b.setAttribute('aria-pressed', String(opDist[k] === v));
+        b.addEventListener('click', () => { opDist[k] = v; try { localStorage.setItem('torre3d.distCentro', JSON.stringify(opDist)); } catch { /* sin almacenamiento */ } dibujar(); });
+        seg.append(b);
+      });
+      fila.append(et, seg); return fila;
+    };
+    const opciones = mk('div', '', 'dist-ops');
+    opciones.append(
+      opcion('alcance', 'Medir', [['pieza', 'la pieza', 'El baricentro de toda la pieza del muro tocado, en el viento elegido'], ['muro', 'el muro solo', 'El baricentro del muro tocado, solo']]),
+      opcion('centro', 'Hasta', [['simetria', 'ejes de simetría', 'Los ejes de simetría de la planta (las líneas de trazo y punto): desde ahí mide la planilla la posición de cada pieza'], ['losa', 'baricentro de la losa', 'El baricentro de la losa del nivel (con sus arcos); en una planta que no es simétrica no cae sobre los ejes']]));
     cerrar.addEventListener('click', () => { verDist = false; bDist.setAttribute('aria-pressed', 'false'); dibujar(); });
-    if (!d) { panelDist.replaceChildren(mk('b', 'Distancia al centro'), mk('span', 'Tocá un muro: se mide su pieza en el viento elegido.', 'nota-chica'), cerrar); return; }
+    if (!d) { panelDist.replaceChildren(mk('b', 'Distancia al centro'), opciones, mk('span', opDist.alcance === 'muro' ? 'Tocá un muro: se mide ese muro solo.' : 'Tocá un muro: se mide su pieza en el viento elegido.', 'nota-chica'), cerrar); return; }
     const fila = (cls: string, txt: string) => { const r = mk('div', '', 'dist-fila'); r.append(mk('i', '', `dist-muestra ${cls}`), mk('span', txt)); return r; };
     panelDist.replaceChildren(
-      mk('b', `Distancia al centro · ${d.pieza} (viento ${estado.dir})`),
-      mk('span', `${d.sinPieza ? 'muro sin pieza en este viento' : `pieza de ${d.muros.length} ${d.muros.length === 1 ? 'muro' : 'muros'}`}`, 'nota-chica'),
+      mk('b', opDist.alcance === 'muro' ? `Distancia al centro · muro ${d.pieza}` : `Distancia al centro · ${d.pieza} (viento ${estado.dir})`),
+      opciones,
+      mk('span', `${opDist.alcance === 'muro' ? 'el muro solo' : d.sinPieza ? 'muro sin pieza en este viento' : `pieza de ${d.muros.length} ${d.muros.length === 1 ? 'muro' : 'muros'}`}`, 'nota-chica'),
       mk('span', `Baricentro G: x = ${con(d.G.x)} · y = ${con(d.G.y)} m`),
-      mk('span', `Centro O (de la losa): x = ${con(d.O.x)} · y = ${con(d.O.y)} m`),
+      mk('span', opDist.centro === 'simetria' ? 'Centro O: el cruce de los ejes de simetría (x = 0 · y = 0)' : `Centro O (baricentro de la losa): x = ${con(d.O.x)} · y = ${con(d.O.y)} m`),
       fila('dx', `Δx = ${con(d.dx)} m`), fila('dy', `Δy = ${con(d.dy)} m`), fila('r', `r = ${f2(d.r)} m · θ = ${d.theta.toFixed(1).replace('.', ',')}°`),
-      mk('span', 'θ desde el eje +x, antihorario. Tocá otro muro para medir su pieza.', 'nota-chica'), cerrar);
+      mk('span', `θ desde el eje +x, antihorario. Tocá otro muro para medir ${opDist.alcance === 'muro' ? 'ese muro' : 'su pieza'}.`, 'nota-chica'), cerrar);
     const g = el('g', { class: 'dist-centro' }), { G, O } = d;
     const lin = (x1: number, y1: number, x2: number, y2: number, cls: string) => g.appendChild(el('line', { x1: X(x1), y1: Y(y1), x2: X(x2), y2: Y(y2), class: cls }));
     // la pieza resaltada
@@ -3359,6 +3378,8 @@ export function montarPlanta(cont: HTMLElement) {
       const t = (d.theta * Math.PI) / 180, R = ra * escala, x0 = X(O.x + ra), y0 = Y(O.y), x1 = X(O.x + ra * Math.cos(t)), y1 = Y(O.y + ra * Math.sin(t));
       g.appendChild(el('path', { d: `M${x0},${y0} A${R},${R} 0 ${d.theta > 180 ? 1 : 0} 0 ${x1},${y1}`, class: 'dist-arco' }));
     }
+    // con el baricentro de la losa, O no está sobre los ejes de simetría: una cruz corta lo marca como otro centro
+    if (opDist.centro === 'losa') { const c = 14; g.appendChild(el('path', { d: `M${X(O.x) - c},${Y(O.y)}h${2 * c}M${X(O.x)},${Y(O.y) - c}v${2 * c}`, class: 'dist-base' })); }
     g.appendChild(el('circle', { cx: X(O.x), cy: Y(O.y), r: 4.5, class: 'dist-o' }));
     g.appendChild(el('circle', { cx: X(G.x), cy: Y(G.y), r: 6, class: 'dist-g' }));
     g.appendChild(el('path', { d: `M${X(G.x) - 6},${Y(G.y)}h12M${X(G.x)},${Y(G.y) - 6}v12`, class: 'dist-g-cruz' }));

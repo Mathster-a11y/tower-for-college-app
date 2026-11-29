@@ -5,6 +5,8 @@
  */
 export interface ObjetoModelo {
   capa: string;
+  /** los grupos entre la capa y el elemento (la pieza de un muro, «Columnas» del exo, el piso de la carpintería) */
+  ruta?: string[];
   nombre: string;
   /** color (0..1) y opacidad (1 = opaco) */
   color: [number, number, number];
