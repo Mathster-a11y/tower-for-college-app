@@ -132,6 +132,7 @@ export function leerProyecto(x: unknown): Lectura {
       if (!nulo(m.tipo) && !TIPOS.includes(m.tipo as string)) error(`${nom}: tipo de elemento desconocido («${String(m.tipo)}»).`);
       if (!nulo(m.ladoY) && !(num(m.ladoY) && m.ladoY > 0)) error(`${nom}: el lado en y tiene que ser mayor que 0.`);
       if (!nulo(m.refLado) && m.refLado !== 1 && m.refLado !== -1) error(`${nom}: la línea de referencia está dañada.`);
+      for (const k of ['extIni', 'extFin'] as const) if (!nulo(m[k]) && !(typeof m[k] === 'number' && (m[k] as number) >= 0 && (m[k] as number) < (m.largo as number))) error(`${nom}: la extensión «${k === 'extIni' ? 'inicio' : 'fin'}» tiene que ser un número entre 0 y el largo del muro.`);
       for (const k of ['zDesde', 'zHasta'] as const) if (!nulo(m[k]) && !num(m[k])) error(`${nom}: «${k}» tiene que ser un número o quedar vacío.`);
       if (num(m.zDesde) && num(m.zHasta) && m.zHasta <= m.zDesde) avisos.push(`${nom}: termina (${m.zHasta}) antes de empezar (${m.zDesde}); no está en ningún piso.`);
       for (const k of ['rolA', 'rolB'] as const) if (!nulo(m[k]) && !ROLES.includes(m[k] as string)) error(`${nom}: el papel en el molde («${String(m[k])}») no existe.`);

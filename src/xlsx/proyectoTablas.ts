@@ -211,7 +211,7 @@ function medLeer(s: string): MedidasPieza {
 }
 
 const CAB_MUROS = ['Muro', 'Dir.', 'x (m)', 'y (m)', 'Largo (m)', 'Espesor (m)', 'Llega', 'Área inf. (m²)', 'Pieza A', 'Pegado a (A)', 'Pieza B', 'Pegado a (B)', 'Tipo', 'Lado y',
-  'Desde', 'Hasta', 'Rol A', 'Rol B', 'Pórtico', 'Grupo', 'Pieza tipo', 'Medidas de la pieza', 'Vano con', 'Vano ancho (m)', 'Vano tipo', 'Grupo de dibujo', 'Ref. componente', 'Espesor en altura', 'Línea de referencia', 'Aberturas', 'Calado (J)', 'Solo gravedad'];
+  'Desde', 'Hasta', 'Rol A', 'Rol B', 'Pórtico', 'Grupo', 'Pieza tipo', 'Medidas de la pieza', 'Vano con', 'Vano ancho (m)', 'Vano tipo', 'Grupo de dibujo', 'Ref. componente', 'Espesor en altura', 'Línea de referencia', 'Aberturas', 'Calado (J)', 'Solo gravedad', 'Extensiones (m)'];
 const CAB_CONT = ['Elemento', 'Clase', 'Anillo', 'Nº', 'x (m)', 'y (m)', 'b (arco)', 'c1 x', 'c1 y', 'c2 x', 'c2 y'];
 
 /** las tablas del proyecto, listas para escribir en la planilla o en Google Sheets */
@@ -222,7 +222,7 @@ export function tablasProyecto(p: Proyecto): Tabla[] {
     [], ['Estas hojas «T3D …» guardan la torre completa: con ellas la app vuelve a armar el proyecto. Se pueden editar; la app las lee al abrir la planilla.']] });
   if (p.exo) out.push({ nombre: T.exo, anchos: [30, 34, 70], filas: [['Dato', 'Valor', 'Qué es'], ...DATOS_EXO.map(([k, q, g]) => [k, g(p.exo!) ?? null, q] as Valor[])] });
   out.push({ nombre: T.niveles, anchos: [14, 10, 10, 10, 12, 12, 12, 12, 14, 14, 10], filas: [['Nivel', 'Cota (m)', 'B (m)', 'L (m)', 'Pisos reales', 'Corrido x (m)', 'Corrido y (m)', 'Silueta a mano', 'Carpintería a mano', 'Voladizo a propósito', 'Sin losa'], ...p.niveles.map(n => [n.nombre, n.cota, n.B ?? null, n.L ?? null, n.pisos && n.pisos > 1 ? n.pisos : null, n.dx || null, n.dy || null, n.manual ? SI : null, n.carpManual ? SI : null, n.carpVoladizo ? SI : null, n.sinLosa ? SI : null])] });
-  out.push({ nombre: T.muros, anchos: [10, 6, 9, 9, 9, 9, 7, 13, 10, 12, 10, 12, 11, 8, 10, 10, 9, 9, 8, 10, 11, 28, 10, 12, 9, 14, 14, 30, 12, 34, 10, 12], filas: [CAB_MUROS, ...p.muros.map(m => [
+  out.push({ nombre: T.muros, anchos: [10, 6, 9, 9, 9, 9, 7, 13, 10, 12, 10, 12, 11, 8, 10, 10, 9, 9, 8, 10, 11, 28, 10, 12, 9, 14, 14, 30, 12, 34, 10, 12, 16], filas: [CAB_MUROS, ...p.muros.map(m => [
     m.id, m.dir, m.x, m.y, m.largo, m.espesor, m.llega ? SI : 'no', m.areaInf, m.piezaA || null, m.pegadoA || null, m.piezaB || null, m.pegadoB || null,
     TIPO_TXT[m.tipo ?? 'tabique'], m.tipo === 'tubo-rect' ? m.ladoY ?? null : null, nombreNivel(m.zDesde), nombreNivel(m.zHasta),
     m.rolA || null, m.rolB || null, b2s(m.portico), m.grupo ?? null, m.pieza?.tipo ?? null, m.pieza ? medTxt(m.pieza.med) : null,
@@ -237,6 +237,8 @@ export function tablasProyecto(p: Proyecto): Tabla[] {
     m.caladoJ === 'corte' ? 'corte' : null,
     // solo de gravedad: no forma pieza a propósito (no avisa)
     b2s(!!m.soloGravedad),
+    // extensiones más allá del nudo: «inicio=0,5; fin=1» (el largo ya las incluye)
+    m.extIni || m.extFin ? [m.extIni ? `inicio=${String(m.extIni).replace('.', ',')}` : '', m.extFin ? `fin=${String(m.extFin).replace('.', ',')}` : ''].filter(Boolean).join('; ') : null,
   ] as Valor[])] });
   const cont: Valor[][] = [CAB_CONT];
   const vert = (el: string, clase: string, anillo: number, v: { x: number; y: number; b?: number; c1?: { x: number; y: number }; c2?: { x: number; y: number } }[]) =>
@@ -354,6 +356,11 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
     }
     if (norm(g('Calado (J)')).startsWith('corte')) m.caladoJ = 'corte';
     if (sino(g('Solo gravedad'))) m.soloGravedad = true;
+    txt(g('Extensiones (m)')).split(';').map(x => x.trim()).filter(Boolean).forEach(par => {
+      const [k, v] = par.split('=').map(x => x.trim()), x = num(v ?? '');
+      if (x !== null && x > 0 && x < m.largo) { if (/^ini/i.test(k)) m.extIni = x; else if (/^fin/i.test(k)) m.extFin = x; }
+      else avisos.push(`Muro ${id}: no entendí la extensión «${par}» (formato: inicio=0,5; fin=1).`);
+    });
     return m;
   });
   // contornos

@@ -1,6 +1,7 @@
 /** Editor de la planta de PB en SVG: grilla, contorno, ejes, muros coloreados por su papel; arrastrar para mover. */
 import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/aberturas';
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
+import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
 import { jMuros, sacarDePieza, separarPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
@@ -2092,9 +2093,15 @@ export function montarPlanta(cont: HTMLElement) {
     coloresCache = { a, firma, col };
     return col;
   };
+  // (no se rearma si no cambió nada: la planta se redibuja en cada movimiento del cursor al copiar o mover, y rearmar
+  //  la carta obligaba a reacomodar todas las cartas)
+  let ultPanelAreas: { a: AreasInfluencia; i: number; rev: number; sel: string | null } | null = null;
   function armarPanelAreas(i: number, a: AreasInfluencia) {
     panelAreas.hidden = !verAreas;
-    if (!verAreas) return;
+    if (!verAreas) { ultPanelAreas = null; return; }
+    const u = ultPanelAreas, rev = estado.revision ?? 0;
+    if (u && u.a === a && u.i === i && u.rev === rev && u.sel === estado.seleccion && panelAreas.childElementCount) return;
+    ultPanelAreas = { a, i, rev, sel: estado.seleccion };
     const p = estado.proyecto, f1 = (v: number) => v.toFixed(1).replace('.', ',');
     const mk = <K extends keyof HTMLElementTagNameMap>(t: K, txt = '', cls = '') => { const e = document.createElement(t); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
     panelAreas.replaceChildren(mk('b', `Áreas de influencia · ${p.niveles[i]?.nombre ?? ''}`));
@@ -2451,6 +2458,23 @@ export function montarPlanta(cont: HTMLElement) {
         if (t === 'tabique') {
           med.append(campoM('largo', m.largo, 'Largo del tabique (crece desde su centro)', (w, x) => { w.largo = x; return null; }),
             campoM('espesor', m.espesor, m.refLado ? 'Espesor del tabique (la cara de referencia queda quieta)' : 'Espesor del tabique', (w, x) => { if (x > w.largo) return 'El espesor no puede pasar el largo (girá el tabique si es eso lo que querés).'; const k = conEspesor(w, x); w.x = k.x; w.y = k.y; w.espesor = x; return null; }));
+          // extensiones: el muro sigue de largo más allá de su nudo (el nudo no se mueve; solo valores ≥ 0)
+          const campoExt = (punta: 'ini' | 'fin') => {
+            const etq = punta === 'ini' ? `ext. ${m.dir === 'Y' ? 'abajo' : 'izq.'}` : `ext. ${m.dir === 'Y' ? 'arriba' : 'der.'}`;
+            const l = mk('label', '', 'prec-campo'); l.title = `Cuánto sigue el muro más allá de su nudo ${punta === 'ini' ? (m.dir === 'Y' ? 'de abajo' : 'de la izquierda') : (m.dir === 'Y' ? 'de arriba' : 'de la derecha')}, sin moverlo: el muro que llegaba ahí se corta contra su cara (contrafuerte). 0 = sin extensión. Entra a todo el cálculo (J, peso, Excel, SKP)`;
+            l.append(etq);
+            const v = (punta === 'ini' ? m.extIni : m.extFin) ?? 0;
+            const i = mk('input'); i.type = 'text'; i.inputMode = 'decimal'; i.value = f2(v);
+            i.addEventListener('change', () => {
+              const x = Number(i.value.replace(',', '.'));
+              if (!(x >= 0)) { i.value = f2(v); mensaje('La extensión tiene que ser 0 o más: un muro no se recorta sin mover su nudo.'); return; }
+              let ok = false;
+              estado.cambiar(pp => { const w = pp.muros.find(o => o.id === m.id); const r = w ? conExtension(w, punta, +x.toFixed(3)) : null; if (w && r) { Object.assign(w, r); if (!r.extIni) delete w.extIni; if (!r.extFin) delete w.extFin; ok = true; } });
+              mensaje(ok ? `${m.id}: extensión ${f2(x)} m; el nudo queda donde estaba y el largo total es ${f2(estado.proyecto.muros.find(o => o.id === m.id)?.largo ?? 0)} m.` : 'No se pudo extender el muro.');
+            });
+            l.append(i, 'm'); return l;
+          };
+          med.append(campoExt('ini'), campoExt('fin'));
           const gir = mk('button', m.dir === 'Y' ? '↻ a X' : '↻ a Y'); gir.type = 'button'; gir.title = `Girar el tabique 90° sobre su centro (pasa a dirección ${m.dir === 'Y' ? 'X' : 'Y'})`;
           gir.addEventListener('click', () => { estado.cambiar(pp => { const w = pp.muros.find(o => o.id === m.id); if (w) { w.dir = w.dir === 'Y' ? 'X' : 'Y'; w.rolA = ''; w.rolB = ''; } }); });
           med.append(gir);
@@ -2980,6 +3004,12 @@ export function montarPlanta(cont: HTMLElement) {
         if (dInterior(m) > 0) forma.appendChild(el('circle', { cx: X(m.x), cy: Y(m.y), r: (dInterior(m) / 2) * escala, class: 'hueco' }));
       } else rectangulos(m).forEach(r => forma.appendChild(el('rect', { x: X(r.x - r.ax / 2), y: Y(r.y + r.ay / 2), width: Math.max(2, r.ax * escala), height: Math.max(2, r.ay * escala), fill: COLORES[papel] })));
       grupo.appendChild(forma);
+      // muro extendido: una raya de trazos donde está su nudo (lo que sigue de largo es la extensión)
+      if ((m.extIni || m.extFin) && t === 'tabique') nudosMuro(m).forEach((q, k) => {
+        if (!(k === 0 ? m.extIni : m.extFin)) return;
+        const h = m.espesor / 2 + 0.05, [a, b] = m.dir === 'X' ? [{ x: q.x, y: q.y - h }, { x: q.x, y: q.y + h }] : [{ x: q.x - h, y: q.y }, { x: q.x + h, y: q.y }];
+        grupo.appendChild(el('line', { x1: X(a.x), y1: Y(a.y), x2: X(b.x), y2: Y(b.y), class: 'nudo-ext' }));
+      });
       const pieza = estado.dir === 'A' ? m.piezaA : m.piezaB;
       // etiqueta del lado de afuera (lejos del centro de la planta), para no tapar los muros del núcleo
       const izq = m.x < 0, abajo = m.y < 0;
@@ -3444,8 +3474,20 @@ export function montarPlanta(cont: HTMLElement) {
     svg.appendChild(g);
   }
   /** rótulos de las áreas: el primer lugar libre (sin pisar textos ni muros) entre los candidatos */
+  // dónde quedó cada rótulo: mientras no cambien el proyecto, el nivel ni la vista (por ejemplo, al mover el cursor
+  // con «Copiar» o «Mover», que redibuja la planta en cada movimiento) se reponen sin medir nada (medir es lo que tarda)
+  let rotulosAreas: { clave: string; pos: [string, string][] } | null = null;
   function acomodarAreas() {
     const ts = [...svg.querySelectorAll<SVGTextElement>('text.areas-txt')];
+    const clave = JSON.stringify([estado.revision, iNivel, escala, ox, oy, ts.map(t => t.textContent)]);
+    if (rotulosAreas?.clave === clave && rotulosAreas.pos.length === ts.length) {
+      ts.forEach((t, i) => { t.setAttribute('x', rotulosAreas!.pos[i][0]); t.setAttribute('y', rotulosAreas!.pos[i][1]); });
+      return;
+    }
+    acomodarAreasMidiendo(ts);
+    rotulosAreas = { clave, pos: ts.map(t => [t.getAttribute('x') ?? '0', t.getAttribute('y') ?? '0']) };
+  }
+  function acomodarAreasMidiendo(ts: SVGTextElement[]) {
     const otros = [...svg.querySelectorAll<SVGGraphicsElement>('text:not(.areas-txt), .muro rect, .muro circle')].map(e => { try { return e.getBBox(); } catch { return null; } }).filter((b): b is DOMRect => !!b && b.width > 0);
     const puestos: DOMRect[] = [];
     const choca = (b: DOMRect) => [...otros, ...puestos].some(o => b.x < o.x + o.width + 2 && o.x < b.x + b.width + 2 && b.y < o.y + o.height + 1 && o.y < b.y + b.height + 1);
@@ -3917,7 +3959,18 @@ export function montarPlanta(cont: HTMLElement) {
   { const ro = new ResizeObserver(pedirAcomodar); ro.observe(barra); ro.observe(pasos); }
   // (sin contar la clase «compacta» de la barra: acomodar la saca y la pone para medir, y si contara se llamaría a sí
   // misma en cada cuadro, para siempre)
-  new MutationObserver(ms => { if (ms.some(m => !(m.target === barra && m.attributeName === 'class'))) pedirAcomodar(); }).observe(cont, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+  // (si lo que cambió es solo el dibujo de la planta, que se rearma entero en cada movimiento del cursor al copiar o
+  //  mover, las cartas no se movieron: alcanza con separar los rótulos del dibujo, sin medir todas las cartas)
+  let cuadroRotulos = 0;
+  // (un atributo puesto con el mismo valor, o una lista rearmada con los mismos textos, no mueve nada)
+  const sinCambio = (m: MutationRecord) => (m.type === 'attributes' ? (m.target as Element).getAttribute(m.attributeName!) === m.oldValue
+    : m.type === 'childList' && m.target !== svg && !svg.contains(m.target) && [...m.removedNodes].map(x => x.textContent).join('') === [...m.addedNodes].map(x => x.textContent).join(''));
+  new MutationObserver(ms => {
+    const fuera = ms.filter(m => !(m.target === barra && m.attributeName === 'class') && !sinCambio(m));
+    if (!fuera.length) return;
+    if (fuera.every(m => m.target === svg || svg.contains(m.target))) { if (!cuadroRotulos && !cuadroAcomodar) cuadroRotulos = requestAnimationFrame(() => { cuadroRotulos = 0; separarRotulos(); }); return; }
+    pedirAcomodar();
+  }).observe(cont, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'class'] });
   svg.addEventListener('pointerdown', ev => {
     if (modo === 'insertar' && ev.button === 0) {
       ev.preventDefault();
