@@ -6,7 +6,7 @@
 export type TipoTarjeta = 'info' | 'aviso' | 'error' | 'pregunta';
 const GLIFO: Record<TipoTarjeta, string> = { info: 'i', aviso: '!', error: '×', pregunta: '?' };
 
-export function tarjeta(op: { tipo: TipoTarjeta; titulo: string; texto: string; botones: string[]; campo?: { valor: string; etiqueta?: string; multilinea?: boolean } }): Promise<{ boton: number; valor: string }> {
+export function tarjeta(op: { tipo: TipoTarjeta; titulo: string; texto: string; botones: string[]; campo?: { valor: string; etiqueta?: string; multilinea?: boolean }; detalle?: string }): Promise<{ boton: number; valor: string }> {
   return new Promise(resolver => {
     const d = document.createElement('dialog');
     d.className = 'tarjeta';
@@ -15,6 +15,8 @@ export function tarjeta(op: { tipo: TipoTarjeta; titulo: string; texto: string; 
     const t = document.createElement('h2'); t.textContent = op.titulo;
     const p = document.createElement('p'); p.textContent = op.texto;
     cuerpo.append(t, p);
+    // un detalle largo (una lista): se lee con su propio desplazamiento, sin agrandar la tarjeta
+    if (op.detalle) { const pre = document.createElement('pre'); pre.className = 'tarjeta-lista'; pre.textContent = op.detalle; cuerpo.append(pre); }
     let inp: HTMLInputElement | HTMLTextAreaElement | null = null;
     if (op.campo) {
       if (op.campo.multilinea) { const ta = document.createElement('textarea'); ta.rows = 10; ta.className = 'tarjeta-texto'; inp = ta; }

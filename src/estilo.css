@@ -956,6 +956,7 @@ dialog.tarjeta[open] { display: grid; grid-template-columns: 28px minmax(0, 1fr)
 dialog.tarjeta .insignia { margin-top: 1px; }
 dialog.tarjeta .insignia.pregunta, dialog.tarjeta .insignia.info { background: var(--accent); }
 dialog.tarjeta h2 { font-size: 15px; font-weight: 700; margin: 2px 0 4px; }
+dialog.tarjeta .tarjeta-lista { max-height: 40vh; overflow: auto; margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--hair); border-radius: 8px; background: var(--field); font: 12px/1.5 var(--mono); white-space: pre; }
 dialog.tarjeta p { margin: 0; color: var(--ink); }
 dialog.tarjeta input { width: 100%; margin-top: 12px; }
 .tarjeta-botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
