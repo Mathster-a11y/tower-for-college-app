@@ -2569,3 +2569,9 @@ dialog.tarjeta.tabla-perfil { width: min(760px, calc(100vw - 32px)); max-width: 
 .avisos-calculo .av-sub { display: inline; }
 .avisos-calculo .av-todo { margin-top: 4px; font-size: 12px; border: 0; background: none; color: var(--accent); padding: 2px 0; cursor: pointer; }
 #estado-calculo { cursor: pointer; }
+
+/* Rigidez: cuadro «Rigidez relativa en planta» (etapas.ts) */
+.rigidez-relativa th[scope="row"] { text-align: left; font-weight: 600; }
+.rigidez-relativa td.sub { color: var(--ink2); font-size: 11.5px; }
+.rigidez-relativa tr.suma > * { border-top: 1.5px solid var(--ink2); font-weight: 600; }
+.rigidez-relativa thead th { text-align: center; }
