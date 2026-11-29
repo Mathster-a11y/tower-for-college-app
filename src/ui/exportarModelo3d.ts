@@ -1,6 +1,7 @@
 /**
  * Exportar → «Modelo 3D (Rhino, SketchUp)»: lo que se ve en la axonometría (losas, muros, fachada y exoesqueleto, con
- * las capas que estén prendidas) en un .zip con el OBJ y su MTL (Rhino, Blender) y el Collada .dae (SketchUp, Rhino).
+ * las capas que estén prendidas) en un .zip con el OBJ y su MTL (Rhino, Blender), el Collada .dae (SketchUp, Rhino) y el
+ * .skp de SketchUp. «Modelo 3D para SketchUp (.skp)» baja el .skp solo.
  */
 import * as THREE from 'three';
 import { estado } from './estado';
@@ -39,13 +40,34 @@ export function objetosDelModelo(raiz: THREE.Object3D): ObjetoModelo[] {
   });
 }
 
-export async function exportarModelo3D(): Promise<string> {
+/** los objetos visibles, el título y el nombre de archivo (o el aviso de por qué no hay nada) */
+function preparar(): { objs: ObjetoModelo[]; titulo: string; base: string } | string {
   const g = modelo3DVisible();
   if (!g) return 'Abrí la axonometría (la vista 3D de la derecha) para exportar el modelo.';
   const objs = objetosDelModelo(g);
   if (!objs.length) return 'No hay nada para exportar: prendé las losas, la fachada o el exoesqueleto en la vista 3D.';
   const titulo = estado.proyecto.nombre || 'torre';
   const base = titulo.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'torre';
+  return { objs, titulo, base };
+}
+const bajar = (blob: Blob, nombre: string) => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+
+/** el .skp solo (OpenSKP se carga recién al pedirlo) */
+export async function exportarSKP(): Promise<string> {
+  const pr = preparar(); if (typeof pr === 'string') return pr;
+  const { aSKP } = await import('../engine/modeloSkp');
+  const r = aSKP(pr.objs);
+  bajar(new Blob([r.bytes as BlobPart], { type: 'application/vnd.sketchup.skp' }), `${pr.base}.skp`);
+  const capas = [...new Set(pr.objs.map(o => o.capa))];
+  return `Archivo de SketchUp exportado (${pr.base}.skp): ${r.grupos} grupos con ${r.caras} caras, en las etiquetas ${capas.join(', ')}. Se abre con doble clic en SketchUp 2017 o más nuevo.`;
+}
+
+export async function exportarModelo3D(): Promise<string> {
+  const pr = preparar(); if (typeof pr === 'string') return pr;
+  const { objs, titulo, base } = pr;
   const { obj, mtl } = aOBJ(objs, `${base}.mtl`, titulo);
   const dae = aDAE(objs, titulo);
   const capas = [...new Set(objs.map(o => o.capa))];
@@ -55,7 +77,8 @@ export async function exportarModelo3D(): Promise<string> {
     `Capas: ${capas.join(', ')} (lo que estaba prendido en la vista 3D). Unidades: metros, z hacia arriba.`,
     '',
     `Rhino: Archivo → Importar → ${base}.obj (dejá el .mtl en la misma carpeta; en las opciones, «grupos como capas»).`,
-    `SketchUp: Archivo → Importar → ${base}.dae (tipo COLLADA). Cada capa llega como un grupo con sus elementos.`,
+    `SketchUp: doble clic en ${base}.skp (SketchUp 2017 o más nuevo): cada elemento es un grupo con su nombre, en la etiqueta`,
+    `de su capa. Si tu SketchUp es más viejo: Archivo → Importar → ${base}.dae (tipo COLLADA).`,
     'Blender, 3ds Max y otros: el .obj o el .dae.',
     '',
     'Las curvas llegan como mallas finas (el render las suaviza con «Suavizar» / «Smooth»). Los colores son los de la',
@@ -63,9 +86,8 @@ export async function exportarModelo3D(): Promise<string> {
   ].join('\n');
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
-  zip.file(`${base}.obj`, obj); zip.file(`${base}.mtl`, mtl); zip.file(`${base}.dae`, dae); zip.file('LEAME.txt', leame);
-  const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${base}_modelo3d.zip`;
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  return `Modelo 3D exportado: ${objs.length} objetos en ${capas.length} capas (${capas.join(', ')}), en .obj (Rhino) y .dae (SketchUp).`;
+  const { aSKP } = await import('../engine/modeloSkp');
+  zip.file(`${base}.obj`, obj); zip.file(`${base}.mtl`, mtl); zip.file(`${base}.dae`, dae); zip.file(`${base}.skp`, aSKP(objs).bytes); zip.file('LEAME.txt', leame);
+  bajar(await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }), `${base}_modelo3d.zip`);
+  return `Modelo 3D exportado: ${objs.length} objetos en ${capas.length} capas (${capas.join(', ')}), en .obj (Rhino), .dae y .skp (SketchUp).`;
 }
