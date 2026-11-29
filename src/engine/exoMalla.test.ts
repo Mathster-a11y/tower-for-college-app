@@ -107,7 +107,7 @@ describe('malla sobre la fachada: geometría', () => {
   it('«La malla sigue»: por defecto la carpintería; con «losas», el borde de la losa aunque haya carpintería', () => {
     const { p, def, zs } = gherkinM();
     // la carpintería de cada nivel, 10 % más grande que la losa (el vidrio por fuera del borde de la losa)
-    p.niveles.forEach(n => { if (n.carpinteria) n.carpinteria = n.carpinteria.map(v => ({ ...v, x: v.x * 1.1, y: v.y * 1.1 })); });
+    p.niveles.forEach(n => { if (n.carpinteria && n.silueta) n.carpinteria = n.silueta.map(v => ({ ...v, x: v.x * 1.1, y: v.y * 1.1 })); });
     const sep = def.separacion ?? 0;
     const radio = (g: MallaGeo) => { const ns = g.nudos.filter(q => Math.abs(q.z - zs[0]) < 1e-6); return ns.reduce((s2, q) => s2 + Math.hypot(q.x, q.y), 0) / ns.length; };
     const R = 48.9 / 2;
