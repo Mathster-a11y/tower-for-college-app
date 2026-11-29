@@ -68,8 +68,11 @@ export function montarCartas(cont: HTMLElement, dock: HTMLElement): Cartas {
     avisar();
   };
   /** los botones de la carta (plegar, llevar abajo o volver), siempre arriba a la derecha */
+  const botones = new WeakMap<HTMLElement, HTMLElement>();
   const preparar = (e: HTMLElement) => {
-    let bs = e.querySelector<HTMLElement>(':scope > .carta-botones');
+    // (por carta y no buscándolos adentro: si la carta se rearma, el observador los devuelve después y se duplicaban)
+    let bs = botones.get(e) ?? e.querySelector<HTMLElement>(':scope > .carta-botones');
+    if (bs && bs.parentElement !== e) e.append(bs);
     if (!bs) {
       bs = document.createElement('span'); bs.className = 'carta-botones';
       const pl = document.createElement('button'); pl.type = 'button'; pl.className = 'carta-plegar';
@@ -78,6 +81,7 @@ export function montarCartas(cont: HTMLElement, dock: HTMLElement): Cartas {
       ab.addEventListener('click', ev => { ev.stopPropagation(); ponerAbajo(!abajo); });
       [pl, ab].forEach(b => b.addEventListener('pointerdown', ev => ev.stopPropagation()));
       bs.append(pl, ab);
+      botones.set(e, bs);
       e.append(bs);
       // muchas cartas se rearman enteras (replaceChildren): los botones vuelven
       if (!vigiladas.has(e)) {

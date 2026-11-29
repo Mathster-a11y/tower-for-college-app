@@ -47,7 +47,22 @@ const area = (q: Punto[]) => q.reduce((s, a, i) => { const b = q[(i + 1) % q.len
  * Lo común a dos losas (lo que está en las dos), exacto para cualquier forma. Si una contiene a la otra, es esa (con sus
  * arcos); si no, la intersección en piezas (puede ser más de una), de la más grande a la más chica.
  */
-export function comunLosas(a: Vertice[], b: Vertice[]): { v: Vertice[]; piezas: Vertice[][]; exacto: boolean } {
+type Comun = { v: Vertice[]; piezas: Vertice[][]; exacto: boolean };
+/** lo último calculado: en cada cambio del proyecto se vuelven a pedir los mismos pares de losas (los avisos) */
+const memoComun = new Map<string, Comun>();
+export function comunLosas(a: Vertice[], b: Vertice[]): Comun {
+  const clave = JSON.stringify([a, b]);
+  const copiar = (q: Vertice[]) => q.map(p => ({ ...p }));
+  let r = memoComun.get(clave);
+  if (!r) {
+    const n = comunLosasSin(a, b);
+    r = { v: copiar(n.v), piezas: n.piezas.map(copiar), exacto: n.exacto };
+    if (memoComun.size > 200) memoComun.clear();
+    memoComun.set(clave, r);
+  }
+  return { v: copiar(r.v), piezas: r.piezas.map(copiar), exacto: r.exacto };
+}
+function comunLosasSin(a: Vertice[], b: Vertice[]): Comun {
   const pa = puntosSilueta(a, 4), pb = puntosSilueta(b, 4);
   const ri = interseccion(pa, pb);
   // una contiene a la otra (no alcanza con los vértices: en una losa cóncava los lados pueden cruzar un vacío): lo

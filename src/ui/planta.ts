@@ -2643,6 +2643,27 @@ export function montarPlanta(cont: HTMLElement) {
     const r = svg.getBoundingClientRect();
     return { x: (ev.clientX - r.left - ox) / escala, y: -(ev.clientY - r.top - oy) / escala };
   };
+  // un muro o una columna chicos en pantalla (una columna de Ø 0,40 m son 4 px con la torre entera a la vista) casi no
+  // se podían tocar: un clic en el fondo a menos de 9 px de uno se le pasa al más cercano (no se agrandan las figuras,
+  // así los tabiques que se tocan en una esquina no se roban el clic)
+  const CERCA_PX = 9;
+  svg.addEventListener('pointerdown', ev => {
+    if (modo !== 'mover' || ev.button > 0 || !ev.isTrusted || col.herramientaActiva()) return;
+    if ((ev.target as Element).closest?.('[data-muro], .nodos, .carpinteria.editando, .dock-planta')) return;
+    const q = aMundo(ev), lim = CERCA_PX / escala;
+    let mejor: { id: string; d: number } | null = null;
+    svg.querySelectorAll<SVGGElement>('[data-muro]:not(.ausente)').forEach(g => {
+      const m = estado.proyecto.muros.find(x => x.id === g.dataset.muro); if (!m) return;
+      const d = tipoDe(m) === 'tubo-circ' ? Math.max(0, Math.hypot(q.x - m.x, q.y - m.y) - m.largo / 2)
+        : Math.min(...rectangulos(m).map(r => Math.hypot(Math.max(0, Math.abs(q.x - r.x) - r.ax / 2), Math.max(0, Math.abs(q.y - r.y) - r.ay / 2))));
+      if (d <= lim && (!mejor || d < mejor.d)) mejor = { id: m.id, d };
+    });
+    const elegido = mejor as { id: string; d: number } | null;
+    if (!elegido) return;
+    const destino = svg.querySelector(`[data-muro="${CSS.escape(elegido.id)}"]`); if (!destino) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    destino.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: ev.clientX, clientY: ev.clientY, pointerId: ev.pointerId, pointerType: ev.pointerType, button: ev.button, buttons: ev.buttons, shiftKey: ev.shiftKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, isPrimary: ev.isPrimary }));
+  }, true);
 
   /** ajuste: con la grilla de discretización encendida, a 0,05 m; apagada, a 0,01 m */
   const aj = (v: number) => { const pa = estado.grillaFina === false ? 0.01 : 0.05; return +(Math.round(v / pa) * pa).toFixed(2); };
