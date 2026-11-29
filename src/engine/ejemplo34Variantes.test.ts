@@ -15,8 +15,10 @@ describe('torre de 34 pisos: las variantes que verifican', () => {
     expect(noVerifican(p)).toEqual([]);
     expect(p.muros.map(m => [m.id, m.x, m.y])).toEqual(o.muros.map(m => [m.id, m.x, m.y]));
     expect(p.muros.filter(m => m.tipo === 'tubo-circ').every(m => m.largo === 0.7)).toBe(true);
-    // las áreas de influencia son las de la losa: suman más que los 10 m² por pieza del archivo
-    expect(p.muros.reduce((s, m) => s + m.areaInf, 0)).toBeGreaterThan(2 * o.muros.reduce((s, m) => s + m.areaInf, 0));
+    // las áreas de influencia son las de la losa (las mismas que la torre original, que ya las trae: pedido del usuario)
+    expect(p.muros.map(m => m.areaInf)).toEqual(o.muros.map(m => m.areaInf));
+    expect(p.muros.reduce((s, m) => s + m.areaInf, 0)).toBeGreaterThan(2 * 10 * p.muros.length);
+    expect(o.areasAuto).toBeDefined();
   });
   it('02: con el CIRSOC (viento del 102-25, 101-25 y 201) verifica todo; también con la planilla', () => {
     const p = ejemplo34Cirsoc();

@@ -104,7 +104,7 @@
   "alturaCompleta": true,
   "planillaOpenSees": 0.0,
   "pyniteOpenSees": 0.033,
-  "flechaPynite": 0.0,
+  "flechaPynite": -0.0,
   "flechaEuler": 0.025575,
   "flechaTimoshenko": 0.026441,
   "corteTimoshenko": 13.0
