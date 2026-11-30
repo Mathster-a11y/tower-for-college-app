@@ -22,3 +22,17 @@ describe('igualar las losas y tomar la forma de la carpintería', () => {
     expect(p.niveles[i].silueta).toEqual(carpinteriaDeNivel(p, i)!.v);
   });
 });
+
+describe('igualar no cambia la carpintería', () => {
+  it('con la carpintería siguiendo a las losas, queda como estaba (y fija)', async () => {
+    const { aplicarCarpinteriaTramos } = await import('./carpinteria');
+    const p = ejemploPlanta34();
+    delete p.carpinteriaFija;
+    const antes = p.niveles.map((_, i) => JSON.stringify(carpinteriaDeNivel(p, i)?.v ?? null));
+    const i1 = p.niveles.findIndex(n => n.nombre === '1º');
+    igualarLosas(p, p.niveles[i1].silueta!);
+    aplicarLofts(p); aplicarCarpinteriaTramos(p);
+    expect(p.carpinteriaFija).toBe(true);
+    p.niveles.forEach((_, i) => expect(JSON.stringify(carpinteriaDeNivel(p, i)?.v ?? null)).toBe(antes[i]));
+  });
+});

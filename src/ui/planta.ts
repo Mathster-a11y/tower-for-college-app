@@ -3,7 +3,8 @@ import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/abert
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
-import { igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
+import { fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
+import { alinear90, enderezarSilueta } from '../engine/ortogonal';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
 import { jMuros, sacarDePieza, separarPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
@@ -1142,25 +1143,27 @@ export function montarPlanta(cont: HTMLElement) {
       x.setAttribute('role', 'tab'); x.setAttribute('aria-selected', String(pestLosa === k)); x.setAttribute('aria-pressed', String(pestLosa === k));
       pests.append(x);
     });
+    const sub = (t: string) => Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: t });
+    // ortogonalidad: arrastrar a 90° (Mayúsculas lo apaga en el momento) y enderezar los lados casi ortogonales
+    const cbOrto = document.createElement('input'); cbOrto.type = 'checkbox'; cbOrto.checked = dc.orto;
+    cbOrto.addEventListener('change', () => { dc.orto = cbOrto.checked; armarPanelSil(); });
+    const lOrto = document.createElement('label'); lOrto.className = 'campo-linea'; lOrto.title = 'Al dibujar a mano y al arrastrar un vértice: si un lado queda casi horizontal o vertical (menos de 8°), queda exacto. Con Mayúsculas apretada se apaga en el momento';
+    lOrto.append(cbOrto, ' A 90° al dibujar y al arrastrar vértices');
     const contenido: HTMLElement[] = pestLosa === 'forma' ? [
-      lSin, ...estadoCarpLosas(),
-      // primero la forma (lo que hace falta en una torre en blanco), al final lo demás
+      // 1 · la forma de esta losa
+      sub(`1 · La forma de la losa de ${n.nombre}`),
       seccionDesdeCero(),
       seccionEsquinas(Math.min(caja.B, caja.L)),
-      Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'B y L para el viento' }),
-      // B y L para el viento: la caja (el ancho que enfrenta el viento) o, en una planta curva, el rectángulo de igual área
-      ...seccionAnchoViento(),
-      Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Los demás niveles' }),
-      h2(
-      boton('Copiar a todos los niveles', async () => {
-        const nl = p.lofts?.length ?? 0;
-        if (!(await confirmar('Copiar la silueta', `La silueta de la losa de ${n.nombre} pasa a ser la de todos los niveles (se reemplazan las que ya tengan), con su B y L para el viento.${nl ? ` ${nl === 1 ? 'El loft se quita' : `Los ${nl} lofts se quitan`}: si no, volverían a generar sus losas.` : ''} Se puede deshacer.`, 'Copiar'))) return;
-        let q = 0;
-        estado.cambiar(pp => { q = igualarLosas(pp, pl.silueta).lofts; });
-        mensaje(`Silueta de ${n.nombre} copiada a los ${estado.proyecto.niveles.length} niveles${q ? ` (${q === 1 ? 'se quitó el loft' : `se quitaron ${q} lofts`})` : ''}.`);
-      }, 'La misma silueta de losa en todos los pisos (con su B y L para el viento).'),
-      boton('Quitar silueta', () => estado.cambiar(() => { estado.proyecto.niveles[iNivel].silueta = null; }), 'Vuelve a la del nivel de arriba o al rectángulo B × L.')),
-      Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'La forma de la carpintería' }),
+      // 2 · ortogonalidad
+      sub('2 · Ortogonalidad'),
+      lOrto,
+      h2(boton('Enderezar a 90°', () => {
+        let k = 0; estado.cambiar(pp => { const nv = pp.niveles[iNivel]; if (!nv.silueta || nv.silueta.length < 3) nv.silueta = plantaDeNivel(pp, iNivel).silueta.map(q => ({ ...q })); k = enderezarSilueta(nv.silueta as never); });
+        mensaje(k ? `${k} ${k === 1 ? 'lado quedó' : 'lados quedaron'} a 90° en la losa de ${n.nombre} (los casi horizontales o verticales, hasta 10°; los arcos no se tocan).` : `La losa de ${n.nombre} no tiene lados casi ortogonales para enderezar.`);
+      }, 'Los lados rectos de esta losa que están a menos de 10° de la horizontal o la vertical quedan exactos (los arcos no se tocan)')),
+      // 3 · la carpintería
+      sub('3 · La carpintería'),
+      ...estadoCarpLosas(),
       h2(
         boton(`Losa = carpintería de ${n.nombre}`, () => {
           let ok = false; estado.cambiar(pp => { ok = losaDeCarpinteria(pp, iNivel); });
@@ -1168,9 +1171,24 @@ export function montarPlanta(cont: HTMLElement) {
         }, 'La losa de este nivel pasa a tener el contorno de su carpintería (sus arcos incluidos)'),
         boton('En todos los niveles', async () => {
           if (!(await confirmar('La losa sigue a la carpintería', 'La losa de cada nivel con carpintería pasa a tener el contorno de su carpintería (con su B y L). Los niveles sin carpintería (subsuelos) no cambian. Se puede deshacer.', 'Aplicar'))) return;
-          let k = 0; estado.cambiar(pp => { pp.niveles.forEach((_, i) => { if (losaDeCarpinteria(pp, i)) k++; }); });
+          let k = 0; estado.cambiar(pp => { fijarCarpinteria(pp); pp.niveles.forEach((_, i) => { if (losaDeCarpinteria(pp, i)) k++; }); });
           mensaje(`${k} losas tomaron la forma de su carpintería.`);
         }, 'Cada losa con el contorno de la carpintería de su nivel')),
+      // 4 · los demás niveles
+      sub('4 · Los demás niveles'),
+      h2(
+      boton('Copiar a todos los niveles', async () => {
+        const nl = p.lofts?.length ?? 0;
+        if (!(await confirmar('Copiar la silueta', `La losa de ${n.nombre} pasa a ser la de todos los niveles (se reemplazan las que ya tengan), con su B y L para el viento. La carpintería de cada piso no cambia (queda fija como está).${nl ? ` ${nl === 1 ? 'El loft se quita' : `Los ${nl} lofts se quitan`}: si no, volverían a generar sus losas.` : ''} Se puede deshacer.`, 'Copiar'))) return;
+        let q = 0;
+        estado.cambiar(pp => { q = igualarLosas(pp, pl.silueta).lofts; });
+        mensaje(`Losa de ${n.nombre} copiada a los ${estado.proyecto.niveles.length} niveles; las carpinterías quedaron como estaban${q ? ` (${q === 1 ? 'se quitó el loft' : `se quitaron ${q} lofts`})` : ''}.`);
+      }, 'La misma losa en todos los pisos (con su B y L para el viento); la carpintería no cambia'),
+      boton('Quitar silueta', () => estado.cambiar(() => { estado.proyecto.niveles[iNivel].silueta = null; }), 'Vuelve a la del nivel de arriba o al rectángulo B × L.')),
+      // 5 · B y L para el viento: la caja (el ancho que enfrenta el viento) o, en una planta curva, el rectángulo de igual área
+      sub('5 · B y L para el viento'),
+      ...seccionAnchoViento(),
+      lSin,
     ] : pestLosa === 'altura' ? [
       ...usarForma,
       seccionPerfil(),
@@ -4328,7 +4346,13 @@ export function montarPlanta(cont: HTMLElement) {
         const k = arrastreV, a = v[k], dx = aj(q.x) - a.x, dy = aj(q.y) - a.y, pr = v[(k - 1 + v.length) % v.length];
         if (a.c1) a.c1 = { x: a.c1.x + dx, y: a.c1.y + dy };
         if (pr.c2) pr.c2 = { x: pr.c2.x + dx, y: pr.c2.y + dy };
-        a.x = aj(q.x); a.y = aj(q.y); pedirDibujo();
+        a.x = aj(q.x); a.y = aj(q.y);
+        // a 90°: si el lado hacia un vecino queda casi horizontal o vertical, exacto (Mayúsculas lo apaga en el momento)
+        if (dc.orto !== ev.shiftKey) {
+          const sig = v[(k + 1) % v.length], o = alinear90(a, pr.b || pr.c2 ? null : pr, a.b || a.c1 ? null : sig);
+          if (o.h || o.v) { const ddx = o.p.x - a.x, ddy = o.p.y - a.y; if (a.c1) a.c1 = { x: a.c1.x + ddx, y: a.c1.y + ddy }; if (pr.c2) pr.c2 = { x: pr.c2.x + ddx, y: pr.c2.y + ddy }; a.x = o.p.x; a.y = o.p.y; }
+        }
+        pedirDibujo();
       }
       return;
     }

@@ -14,8 +14,23 @@ import { cajaSilueta, carpinteriaDeNivel, type Vertice } from './silueta';
 
 const copia = (v: Vertice[]) => v.map(q => JSON.parse(JSON.stringify(q)) as Vertice);
 
-/** todas las losas con la silueta «sil»; devuelve cuántos lofts se quitaron */
-export function igualarLosas(p: Proyecto, sil: Vertice[], bl = true, niveles?: number[]): { lofts: number } {
+/**
+ * la carpintería de cada nivel queda escrita tal cual está y fija: si seguía a las losas (tramos «sigue a la losa»), al
+ * cambiar las losas también cambiaba la carpintería de todos los pisos (pasó con «Copiar a todos los niveles»).
+ * Devuelve cuántos niveles se fijaron.
+ */
+export function fijarCarpinteria(p: Proyecto): number {
+  if (p.carpinteriaFija || !p.carpinteriaTramos?.length) return 0;
+  let k = 0;
+  const actuales = p.niveles.map((_, i) => carpinteriaDeNivel(p, i));
+  p.niveles.forEach((n, i) => { const c = actuales[i]; if (c && c.v.length >= 3) { n.carpinteria = copia(c.v as Vertice[]) as typeof n.carpinteria; k++; } });
+  p.carpinteriaFija = true;
+  return k;
+}
+
+/** todas las losas con la silueta «sil» (la carpintería no cambia); devuelve cuántos lofts se quitaron */
+export function igualarLosas(p: Proyecto, sil: Vertice[], bl = true, niveles?: number[]): { lofts: number; carpinteria: number } {
+  const carpinteria = fijarCarpinteria(p);
   const lofts = p.lofts?.length ?? 0;
   if (lofts) delete p.lofts;
   const c = cajaSilueta(sil);
@@ -25,7 +40,7 @@ export function igualarLosas(p: Proyecto, sil: Vertice[], bl = true, niveles?: n
     if (bl) { n.B = +c.B.toFixed(2); n.L = +c.L.toFixed(2); }
     delete n.manual;
   });
-  return { lofts };
+  return { lofts, carpinteria };
 }
 
 /** la losa del nivel i toma la forma de su carpintería; false si el nivel no tiene carpintería */
