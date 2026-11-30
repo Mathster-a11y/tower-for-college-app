@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { estado, fmt } from './estado';
 import { h, hacerPlegable, type H } from './comp';
+import { letraLienzo } from './tipografia';
 import { completarPresentacion, datosColor, desplazamientoPiso, RAMPA_CSS, type ColorPor, type Estilo3D, type Presentacion3D, type Vista3D } from './presentacion3d';
 
 const CLAVE = 'torre3d.visor3d';
@@ -380,7 +381,7 @@ function esferaVistas(): { el: H; actualizar: () => void } {
       v.copy(ejes[i]).applyQuaternion(qInv);
       if (v.z < 0.3) return;
       const fs = (p.txt.length > 2 ? 9 : 13) * dpr * (0.55 + 0.45 * v.z);
-      g.font = `700 ${fs.toFixed(1)}px ${getComputedStyle(el).fontFamily || 'system-ui'}`;
+      g.font = letraLienzo(+fs.toFixed(1), 700);
       g.fillStyle = 'rgba(17,17,17,.9)';
       // (cerca del borde, el nombre se mete un poco para que no se corte)
       const w = g.measureText(p.txt).width, rad = Math.hypot(v.x, v.y) * R * 0.98, lim = Math.max(0, R - Math.max(w / 2, fs / 2) - 2 * dpr);
