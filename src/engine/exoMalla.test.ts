@@ -457,3 +457,37 @@ describe('dónde va el exo respecto del contorno (por fuera, en el eje, por dent
     expect(radiosFachada(p)(10)).toBeGreaterThan(0);
   });
 });
+
+describe('malla ceñida a la fachada (pedido del usuario, 30/11)', () => {
+  it('en el Gherkin, con 8 nudos pedidos, pone los que hacen falta para no apartarse más de 15 cm, y calcula', async () => {
+    const { apartamiento, TOLERANCIA_CENIDA } = await import('./exoMalla');
+    const { p, def, zs } = gherkinM();
+    const suelta = mallaDe(p, { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true } }, zs);
+    const cenida = mallaDe(p, { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true, cenida: true } }, zs);
+    const porAnillo = (g: MallaGeo) => g.nudos.filter(q => q.anillo === 0).length;
+    expect(porAnillo(suelta)).toBe(8);
+    expect(porAnillo(cenida)).toBeGreaterThan(8);
+    // cada anillo de la ceñida queda a menos de la tolerancia de la fachada (el contorno de su piso)
+    const g = cenida;
+    g.anillos.forEach((k, r) => {
+      const ns = g.nudos.filter(q => q.anillo === r).sort((a, b) => a.t - b.t);
+      const i = p.niveles.findIndex(n => Math.abs(n.cota - zs[k]) < 1e-6);
+      expect(i).toBeGreaterThanOrEqual(0);
+      // (el contorno: los nudos reales sobre la fachada; la cuerda más larga entre dos nudos se aparta poco)
+      const R = Math.max(...ns.map(q => Math.hypot(q.x - g.cx, q.y - g.cy)));
+      const lado = Math.max(...ns.map((q, j) => Math.hypot(ns[(j + 1) % ns.length].x - q.x, ns[(j + 1) % ns.length].y - q.y)));
+      expect(R - Math.sqrt(Math.max(0, R * R - (lado / 2) ** 2))).toBeLessThan(TOLERANCIA_CENIDA + 0.02);
+    });
+    expect(apartamiento([{ x: 0, y: 0 }, { x: 1, y: 0 }], [{ x: 0, y: 0 }, { x: 1, y: 0 }])).toBeCloseTo(0, 9);
+    // los nudos de los pisos entre anillos van sobre la fachada: más afuera que sobre la recta (que corta la curva)
+    const g8 = mallaDe(p, { ...def, malla: { patron: 'diagrid', nudos: 18, esquinas: true, cenida: true, tolerancia: 5 } }, zs);
+    const r8 = mallaDe(p, { ...def, malla: { patron: 'diagrid', nudos: 18, esquinas: true } }, zs);
+    const radioMedio = (gg: MallaGeo) => { const q = gg.nudos.filter(x => x.anillo < 0); return q.reduce((a, x) => a + Math.hypot(x.x - gg.cx, x.y - gg.cy), 0) / q.length; };
+    expect(g8.nudos.filter(x => x.anillo < 0).length).toBe(r8.nudos.filter(x => x.anillo < 0).length);
+    expect(radioMedio(g8)).toBeGreaterThan(radioMedio(r8) + 0.01);
+    // y se calcula igual (el modelo usa los nudos reales)
+    p.exo = { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true, cenida: true } };
+    const r = calcularProyecto(p);
+    expect(r).toBeTruthy();
+  });
+});

@@ -7,7 +7,7 @@ import { estado, fmt } from './estado';
 import { h, seccion, type H } from './comp';
 import { campo } from './paneles';
 import { datosExo, exoActual } from './exo';
-import { MALLA_POR_DEFECTO, NUDOS_MAX, PATRONES_MALLA, pisosFlojos, tramosParejos, type MallaDef, type PatronMalla } from '../engine/exoMalla';
+import { MALLA_POR_DEFECTO, NUDOS_MAX, PATRONES_MALLA, TOLERANCIA_CENIDA, pisosFlojos, tramosParejos, type MallaDef, type PatronMalla } from '../engine/exoMalla';
 import { calcularExo, conMalla, paraViento, seccionEn, type ExoDef } from '../engine/exo';
 import type { MallaHoja } from '../xlsx/hojasG';
 import type { FilaMalla } from '../engine/exoDeCalculo';
@@ -76,6 +76,17 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
   ca.addEventListener('change', () => conMalla(x => { x.arriostrada = ca.checked ? undefined : false; }));
   la.append(ca, ' Losas atadas a la malla en cada piso');
   fo.append(la);
+  // ceñida: para fachadas curvas, que la malla no se aparte (más nudos donde hace falta y nudos de piso sobre la fachada)
+  const lc = h('label', { class: 'campo-linea malla-linea', title: 'Para fachadas curvas: cada anillo lleva los nudos que hagan falta para que sus barras rectas no se aparten de la fachada más que la tolerancia, y donde una barra cruza una losa, el nudo va sobre la fachada de ese piso (la barra sigue la curva de piso en piso)' });
+  const cc = h('input', { type: 'checkbox' }) as HTMLInputElement; cc.checked = !!m.cenida;
+  cc.addEventListener('change', () => conMalla(x => { if (cc.checked) x.cenida = true; else { delete x.cenida; delete x.tolerancia; } }));
+  lc.append(cc, ' Ceñida a la fachada (curvas)');
+  fo.append(lc);
+  if (m.cenida) {
+    const g = datosExo('A')?.entrada.malla, nAn = g ? g.nudos.filter(q => q.anillo === 0).length : 0;
+    campo(fo, 'Separación máxima', 'exo-malla-tol', fmt((m.tolerancia ?? TOLERANCIA_CENIDA) * 100, 0), v => { const x = num(v) / 100; if (isFinite(x) && x >= 0.02) conMalla(y => { y.tolerancia = x; }); },
+      { tipo: 'number', unidad: 'cm', ayuda: `cuánto se puede apartar una barra de la fachada (por defecto ${fmt(TOLERANCIA_CENIDA * 100, 0)} cm)${nAn ? `; quedan ${nAn} nudos por anillo` : ''}${nAn >= NUDOS_MAX ? ' (el tope: para pegarse más, subí la separación o bajá el módulo)' : ''}` });
+  }
   fo.append(h('p', { class: 'nota chica nota-ancha' }, 'La malla sigue la fachada de cada nivel (la carpintería o, si no hay o se eligió así, el borde de la losa) corrida la separación hacia afuera: sirve para plantas redondas, elípticas, poligonales o curvas y para torres que se angostan o se corren. Se calcula entera con cada viento: es exacta con losas rígidas y una planta simétrica respecto del viento; con plantas asimétricas difiere menos del 1 % (el giro de la planta lo toma la rototraslación). Los anillos toman el empuje hacia afuera de las diagonales en sus nudos (como un zuncho: el peso, en una malla poligonal, abre los nudos) y se verifican con el CIRSOC 301 a tracción o compresión, con la sección de las vigas; el empuje a lo largo de la fachada lo toma la losa.'));
 }
 
