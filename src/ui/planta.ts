@@ -5,6 +5,7 @@ import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
 import { fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { alinear90, enderezarSilueta } from '../engine/ortogonal';
+import { tangenteEntreArcos } from '../engine/tangente';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
 import { jMuros, sacarDePieza, separarPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
@@ -385,6 +386,8 @@ export function montarPlanta(cont: HTMLElement) {
   const medPorTipo = new Map<string, MedidasPieza>();
   let iNivel = 0;
   let arrastreV: number | null = null;
+  /** herramienta «recta tangente entre arcos»: el próximo toque en un tramo recto de la losa (o la carpintería) lo acomoda */
+  let modoTangente = false;
   /** vértice del contorno elegido (para escribir sus coordenadas o borrarlo desde el panel) */
   let vSel: number | null = null;
   /** en el modo «Silueta»: se edita el contorno de la losa (false) o el de la carpintería (true) */
@@ -507,7 +510,7 @@ export function montarPlanta(cont: HTMLElement) {
       panelAv.append(d);
     });
   }
-  const ponerModo = (m: typeof modo) => { if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); };
+  const ponerModo = (m: typeof modo) => { if (m !== 'silueta') modoTangente = false; if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); };
   bMover.addEventListener('click', () => ponerModo('mover'));
   bDibujar.addEventListener('click', () => ponerModo(modo === 'dibujar' ? 'mover' : 'dibujar'));
   bArmar.addEventListener('click', () => {
@@ -1155,8 +1158,13 @@ export function montarPlanta(cont: HTMLElement) {
       seccionDesdeCero(),
       seccionEsquinas(Math.min(caja.B, caja.L)),
       // 2 · ortogonalidad
-      sub('2 · Ortogonalidad'),
+      sub('2 · Ortogonalidad y tangencia'),
       lOrto,
+      h2(Object.assign(boton(modoTangente ? 'Terminar la tangente' : 'Recta tangente entre arcos', () => {
+        modoTangente = !modoTangente;
+        mensaje(modoTangente ? 'Tocá en la planta la recta que está entre los dos arcos: queda tangente a los dos (los arcos mantienen su círculo y cambian cuánto abarcan).' : 'Listo.');
+        armarPanelSil();
+      }, 'Elegí un tramo recto que está entre dos arcos y queda como la tangente común a los dos, sin quiebres'), { ariaPressed: String(modoTangente) })),
       h2(boton('Enderezar a 90°', () => {
         let k = 0; estado.cambiar(pp => { const nv = pp.niveles[iNivel]; if (!nv.silueta || nv.silueta.length < 3) nv.silueta = plantaDeNivel(pp, iNivel).silueta.map(q => ({ ...q })); k = enderezarSilueta(nv.silueta as never); });
         mensaje(k ? `${k} ${k === 1 ? 'lado quedó' : 'lados quedaron'} a 90° en la losa de ${n.nombre} (los casi horizontales o verticales, hasta 10°; los arcos no se tocan).` : `La losa de ${n.nombre} no tiene lados casi ortogonales para enderezar.`);
@@ -2754,6 +2762,22 @@ export function montarPlanta(cont: HTMLElement) {
   const aj = (v: number) => { const pa = estado.grillaFina === false ? 0.01 : 0.05; return +(Math.round(v / pa) * pa).toFixed(2); };
   /** un solo dibujo por cuadro de pantalla: el lápiz y el mouse mandan muchos movimientos por cuadro */
   let cuadroPedido = 0;
+  // «recta tangente entre arcos»: con la herramienta activa, un toque en la planta toma el tramo de la losa (o de la
+  // carpintería) más cercano, aunque arriba pase un eje u otra línea, y lo acomoda como tangente a sus dos arcos
+  svg.addEventListener('click', ev => {
+    if (!modoTangente || modo !== 'silueta') return;
+    const q = aMundo(ev as unknown as PointerEvent), v = verticesEd();
+    if (!v || v.length < 3) return;
+    let mejor = -1, dMin = Infinity;
+    v.forEach((a, i) => { const b2 = v[(i + 1) % v.length], dx = b2.x - a.x, dy = b2.y - a.y, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(a.x + t * dx - q.x, a.y + t * dy - q.y); if (d < dMin) { dMin = d; mejor = i; } });
+    if (mejor < 0 || dMin * escala > 14) return;
+    ev.stopPropagation(); ev.preventDefault();
+    const prueba = v.map(x => ({ ...x }));
+    const err = tangenteEntreArcos(prueba, mejor);
+    if (err) { mensaje(`Recta tangente: ${err}`); return; }
+    estado.cambiar(() => { const s2 = siluetaPropia(); s2.splice(0, s2.length, ...prueba); });
+    mensaje('La recta quedó tangente a los dos arcos (los arcos mantienen su círculo). Tocá otra recta o «Terminar la tangente».');
+  }, true);
   const pedirDibujo = () => { if (!cuadroPedido) cuadroPedido = requestAnimationFrame(() => { cuadroPedido = 0; dibujar(); }); };
   /** tipo de puntero del último toque (mouse, pen o touch): agranda imanes y zonas de agarre para el dedo y el lápiz */
   let tipoPuntero = 'mouse';
