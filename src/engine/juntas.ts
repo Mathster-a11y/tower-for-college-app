@@ -15,7 +15,8 @@
  */
 import type { Muro } from './modelo';
 import { tipoDe } from './modelo';
-import { enPlanta } from './perfil';
+import { enPlanta, polilinea } from './perfil';
+import { diferencia } from './poligonos';
 
 export type P = { x: number; y: number };
 export interface Eje { id: string; a: P; b: P; e: number; u: P; n: P; L: number;
@@ -244,6 +245,25 @@ export function huellasLimpias(muros: Muro[], juntas: Junta[], elecciones: Recor
     out.set(id, polis);
   });
   poligonosNudo.forEach(({ duenio, pg }) => { const l = out.get(duenio); if (l) l.push(pg); else out.set(duenio, [pg]); });
+  // muros curvos (perfiles que no son un rectángulo, hechos con «Camino»): un muro recto que llega a uno curvo se corta
+  // contra él, como en una T (el curvo pasa); antes quedaban superpuestos y la parte común se dibujaba y se pesaba dos veces
+  const curvos = muros.filter(m => tipoDe(m) === 'perfil' && !ejeDeMuro(m)).map(m => {
+    const v = polilinea(enPlanta(m).v, 2, 24);
+    const xs = v.map(q => q.x), ys = v.map(q => q.y);
+    return { anillo: v.map(q => [q.x, q.y] as [number, number]), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  }).filter(c => c.anillo.length >= 3);
+  if (curvos.length) ejes.forEach((E, id) => {
+    const propios = out.get(id) ?? [[add(E.a, mul(E.n, -E.e / 2)), add(E.b, mul(E.n, -E.e / 2)), add(E.b, mul(E.n, E.e / 2)), add(E.a, mul(E.n, E.e / 2))]];
+    const xs = propios.flat().map(q => q.x), ys = propios.flat().map(q => q.y);
+    const toca = curvos.filter(c => c.x0 <= Math.max(...xs) && c.x1 >= Math.min(...xs) && c.y0 <= Math.max(...ys) && c.y1 >= Math.min(...ys));
+    if (!toca.length) return;
+    const a = propios.map(pg => [pg.map(q => [q.x, q.y] as [number, number])]);
+    const r = diferencia(a as unknown as Parameters<typeof diferencia>[0], ...toca.map(c => [c.anillo] as unknown as Parameters<typeof diferencia>[0])) as unknown as [number, number][][][];
+    const area = (pgs: P[][]) => pgs.reduce((t, pg) => t + Math.abs(areaPoligono(pg)), 0);
+    if (!r) return;
+    const nuevos = r.map(pg => pg[0].slice(0, -1).map(([x, y]) => ({ x, y }))).filter(pg => pg.length >= 3 && Math.abs(areaPoligono(pg)) > 1e-8);
+    if (nuevos.length && Math.abs(area(nuevos) - area(propios)) > 1e-8) out.set(id, nuevos);
+  });
   return out;
 }
 

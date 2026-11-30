@@ -2,6 +2,7 @@
 import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/aberturas';
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
+import { seguirUniones } from '../engine/seguirUniones';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
 import { jMuros, sacarDePieza, separarPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
@@ -2390,9 +2391,17 @@ export function montarPlanta(cont: HTMLElement) {
     panelCalco.append(tit, campo('ancho (m)', 'ancho', '0.1', '0.1'), campo('centro x', 'x', '0.05'), campo('centro y', 'y', '0.05'), campo('opacidad', 'opacidad', '0.05', '0.05', '1'), cal, quitar);
   }
   const nuevoId = () => { let k = 1; while (estado.proyecto.muros.some(m => m.id === `M${k}`)) k++; return `M${k}`; };
-  let arrastre: { id: string; x0: number; y0: number; mx: number; my: number; otros: { id: string; x: number; y: number }[] } | null = null;
+  /** al arrastrar: los muros que llegaban en L o en T a los que se mueven los siguen (seguirUniones.ts); con Alt, no */
+  const seguirAlArrastrar = (foto: Muro[], movidos: Set<string>, soltar: boolean) => {
+    const f = new Map(foto.map(w => [w.id, w]));
+    estado.proyecto.muros.forEach(w => { const f0 = f.get(w.id); if (f0 && !movidos.has(w.id)) { w.x = f0.x; w.y = f0.y; w.largo = f0.largo; } });
+    if (soltar) return;
+    const n = seguirUniones(foto, estado.proyecto.muros, movidos);
+    if (n.length) mensaje(`${n.join(', ')} ${n.length > 1 ? 'siguen' : 'sigue'} la unión (se ${n.length > 1 ? 'estiran o acortan' : 'estira o acorta'} sobre su eje). Con Alt se suelta${n.length > 1 ? 'n' : ''}.`);
+  };
+  let arrastre: { id: string; x0: number; y0: number; mx: number; my: number; otros: { id: string; x: number; y: number }[]; foto?: Muro[] } | null = null;
   // arrastre desde un nodo del elemento elegido: el nodo se pega a los nodos del CAD o de otros muros
-  let arrastreNodo: { p: { x: number; y: number }; orig: { id: string; x: number; y: number }[] } | null = null;
+  let arrastreNodo: { p: { x: number; y: number }; orig: { id: string; x: number; y: number }[]; foto?: Muro[] } | null = null;
   /** nodos del elemento: esquinas, medios de los lados y centro (en las columnas circulares, centro y cuadrantes) */
   const nodosDe = (m: Muro) => nodosMuro(m);
   /** elemento con el mouse encima (modo mover): se ven sus nodos para agarrarlo desde una esquina sin elegirlo antes */
@@ -4286,7 +4295,9 @@ export function montarPlanta(cont: HTMLElement) {
       const excl = new Set(arrastreNodo.orig.map(o => o.id));
       const q = pegarNodo(ev, excl);
       const dx = q.x - arrastreNodo.p.x, dy = q.y - arrastreNodo.p.y;
+      if (!arrastreNodo.foto) arrastreNodo.foto = structuredClone(estado.proyecto.muros);
       arrastreNodo.orig.forEach(o => { const w = estado.proyecto.muros.find(x => x.id === o.id); if (w) { w.x = +(o.x + dx).toFixed(3); w.y = +(o.y + dy).toFixed(3); } });
+      seguirAlArrastrar(arrastreNodo.foto, new Set(arrastreNodo.orig.map(o => o.id)), ev.altKey);
       cursor = q; pedirDibujo();
       return;
     }
@@ -4307,11 +4318,15 @@ export function montarPlanta(cont: HTMLElement) {
     const snap = (v: number) => aj(v);
     const m = estado.proyecto.muros.find(x => x.id === arrastre!.id);
     if (!m) return;
+    // (cómo estaba todo al empezar: los muros que llegaban al que se mueve lo siguen, ver seguirUniones.ts)
+    if (!arrastre.foto) arrastre.foto = structuredClone(estado.proyecto.muros);
     m.x = +snap(arrastre.x0 + q.x - arrastre.mx).toFixed(2);
     m.y = +snap(arrastre.y0 + q.y - arrastre.my).toFixed(2);
     // el grupo se mueve entero
     const dx = m.x - arrastre.x0, dy = m.y - arrastre.y0;
     arrastre.otros.forEach(o => { const w = estado.proyecto.muros.find(x => x.id === o.id); if (w) { w.x = +(o.x + dx).toFixed(2); w.y = +(o.y + dy).toFixed(2); } });
+    // las uniones se mantienen: los que llegaban en L o en T se estiran o se acortan (con Alt se sueltan)
+    seguirAlArrastrar(arrastre.foto, new Set([arrastre.id, ...arrastre.otros.map(o => o.id)]), ev.altKey);
     pedirDibujo();
   });
   const soltar = () => { umbral = null; if (arrAb) { const mv = arrAb.movio; arrAb = null; if (mv) estado.cambiar(); armarPanelCal(); return; } if (arrastreNodo) { arrastreNodo = null; cursor = null; destinoIman = null; estado.cambiar(); return; } if (arrastre) { arrastre = null; estado.cambiar(); } if (arrastreV !== null) { arrastreV = null; estado.cambiar(); if (modo === 'silueta') armarPanelSil(); } };

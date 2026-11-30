@@ -50,3 +50,25 @@ describe('nudos de tres o más muros', () => {
     expect(r.suma).toBeCloseTo(r.uni, 9);
   });
 });
+
+describe('un muro recto que llega a uno curvo', () => {
+  it('se corta contra el curvo (el curvo pasa): sin parte contada dos veces', async () => {
+    const { perfilDeMuro } = await import('./perfil');
+    // muro curvo: un arco de anillo (perfil) alrededor de (0, 0), de radio 5 a 5,3; el recto llega desde adentro
+    const R0 = 5, R1 = 5.3, n = 24, v: { x: number; y: number }[] = [];
+    for (let i = 0; i <= n; i++) { const t = (Math.PI / 4) + (i / n) * (Math.PI / 2); v.push({ x: R1 * Math.cos(t), y: R1 * Math.sin(t) }); }
+    for (let i = n; i >= 0; i--) { const t = (Math.PI / 4) + (i / n) * (Math.PI / 2); v.push({ x: R0 * Math.cos(t), y: R0 * Math.sin(t) }); }
+    const curvo: Muro = { ...mk('CU', 'X', 0, 0, 7.5, 0.3), tipo: 'perfil', perfil: { v } as never };
+    const recto = mk('R', 'Y', 0, 3, 2.6, 0.25);                           // de y 1,7 a 4,3 + mete 0,1… llega a y = 5,15
+    recto.y = 3.4; recto.largo = 3.5;                                       // de 1,65 a 5,15: entra 0,15 en el curvo
+    void perfilDeMuro;
+    const ms = [curvo, recto];
+    const h = huellasLimpias(ms, detectarJuntas(ms));
+    const r = h.get('R')!;
+    expect(r).toBeDefined();
+    const yMax = Math.max(...r.flat().map(p => p.y));
+    expect(yMax).toBeLessThan(5.0 + 1e-6);                                  // termina en la cara de adentro del curvo
+    const area = r.reduce((s, pg) => s + Math.abs(areaPoligono(pg)), 0);
+    expect(area).toBeCloseTo(0.25 * (5 - 1.65), 2);
+  });
+});
