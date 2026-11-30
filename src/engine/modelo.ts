@@ -71,6 +71,8 @@ export interface Nivel {
    * La planta (muros y contornos) sigue en sus coordenadas; el nivel se corre como un todo (torre inclinada). Vacío = 0
    */
   dx?: number | null; dy?: number | null;
+  /** barandas en los lados elegidos del borde de la losa (solo dibujo; barandas.ts); vacío = sin barandas */
+  barandas?: import('./barandas').Barandas | null;
 }
 
 /** un tramo de espesor: desde la cota «desde» (m) hacia arriba, espesor «e» (m) */

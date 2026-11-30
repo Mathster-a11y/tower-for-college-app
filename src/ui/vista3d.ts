@@ -13,6 +13,7 @@ import { cambiosDeEspesor, entraEnCalculo, huecoEn, muroEn, rectangulos, tipoDe 
 import { enPlanta } from '../engine/perfil';
 import { desplazar, movimientoEn, type Rototraslacion3D } from '../engine/diagramas';
 import { plantaDeNivel } from '../engine/silueta';
+import { ALTO_BARANDA, tramosBaranda } from '../engine/barandas';
 import { circuloFino, discretizarCurva } from '../engine/curvas';
 import { prepararSecciones } from '../engine/loft';
 import { bandasFachada, calcularPaneleria } from '../engine/carpinteria';
@@ -303,6 +304,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         prismas.push(losa);
       }
     });
+    // barandas en los lados elegidos del borde de cada losa (solo dibujo; sin la deformada, que mueve las losas)
+    if (estado.capas.losas && !roto) agregarBarandas();
     // fachada: una superficie que une la carpintería (o, si no hay, la losa) de cada nivel de PB a la azotea; muestra
     // el perfil, los lofts y las curvas como una piel continua (sin la deformada: ahí se mueven las losas)
     if (estado.capas.fachada && !roto) { const n0 = grupo.children.length; agregarFachada(); grupo.children.slice(n0).forEach(o => capa(o, 'Fachada', 'Fachada')); }
@@ -590,6 +593,68 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         p.forEach((q, i) => tubo(q, p[(i + 1) % 4]));
       }));
     }
+  }
+
+  /**
+   * barandas (barandas.ts): en cada tramo elegido del borde de la losa, 4 cm hacia adentro. Vidrio: un paño corrido con
+   * pasamanos arriba. Metálica: pasamanos, dos barras y parantes cada 1,5 m. Cada tramo es un objeto (capa «Barandas»).
+   */
+  function agregarBarandas() {
+    const p = estado.proyecto;
+    const matV = new THREE.MeshStandardMaterial({ color: 0xa9d3da, transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+    const matM = new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--baranda', '#a77a2c')), roughness: 0.4, metalness: 0.55 });
+    /** una barra de sección cuadrada de lado 2r de a a b (sus triángulos en «pos») */
+    const barra = (pos: number[], a: THREE.Vector3, b: THREE.Vector3, r: number) => {
+      const d = b.clone().sub(a); if (d.length() < 1e-6) return;
+      const u = Math.abs(d.y) > 0.9 * d.length() ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      const e1 = new THREE.Vector3().crossVectors(d, u).normalize().multiplyScalar(r), e2 = new THREE.Vector3().crossVectors(d, e1).normalize().multiplyScalar(r);
+      const esq = [e1.clone().add(e2), e1.clone().sub(e2), e1.clone().negate().sub(e2), e1.clone().negate().add(e2)];
+      for (let k = 0; k < 4; k++) {
+        const p0 = a.clone().add(esq[k]), p1 = a.clone().add(esq[(k + 1) % 4]), q0 = b.clone().add(esq[k]), q1 = b.clone().add(esq[(k + 1) % 4]);
+        pos.push(...p0.toArray(), ...p1.toArray(), ...q1.toArray(), ...p0.toArray(), ...q1.toArray(), ...q0.toArray());
+      }
+    };
+    const malla = (pos: number[], mat: THREE.Material, nombre: string, ruta: string[]) => {
+      if (!pos.length) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat); m.name = nombre; m.userData.ruta = ruta; capa(m, 'Barandas', nombre); grupo.add(m);
+    };
+    p.niveles.forEach((n, iN) => {
+      if (!n.barandas || n.sinLosa) return;
+      const v = plantaDeNivel(p, iN).silueta, H = n.barandas.alto ?? ALTO_BARANDA, metal = n.barandas.tipo === 'metalica';
+      const dN = { x: n.dx ?? 0, y: n.dy ?? 0 }, z = n.cota;
+      // sentido del contorno (para saber de qué lado es «adentro»)
+      const area = v.reduce((s2, a, k) => { const b = v[(k + 1) % v.length]; return s2 + a.x * b.y - b.x * a.y; }, 0), sg = area >= 0 ? 1 : -1;
+      tramosBaranda(v, n.barandas).forEach((t, k) => {
+        const ps = t.puntos, m = ps.length;
+        // cada punto, 4 cm hacia adentro (la normal media de sus dos lados)
+        const adentro = ps.map((q, j) => {
+          const a = ps[j === 0 ? (t.cerrado ? m - 1 : 0) : j - 1], b = ps[j === m - 1 ? (t.cerrado ? 0 : m - 1) : j + 1];
+          let dx = b.x - a.x, dy = b.y - a.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+          return { x: q.x - sg * dy * 0.04 + dN.x, y: q.y + sg * dx * 0.04 + dN.y };
+        });
+        const P = (q: { x: number; y: number }, h: number) => new THREE.Vector3(q.x, z + h, -q.y);
+        const seq = t.cerrado ? [...adentro, adentro[0]] : adentro;
+        const pv: number[] = [], pm: number[] = [];
+        for (let j = 0; j + 1 < seq.length; j++) {
+          const a = seq[j], b = seq[j + 1];
+          barra(pm, P(a, H), P(b, H), 0.025);                                    // pasamanos
+          if (metal) [0.45 * H, 0.1].forEach(h => barra(pm, P(a, h), P(b, h), 0.012));
+          else { const a0 = P(a, 0.03), b0 = P(b, 0.03), a1 = P(a, H - 0.04), b1 = P(b, H - 0.04); pv.push(...a0.toArray(), ...b0.toArray(), ...b1.toArray(), ...a0.toArray(), ...b1.toArray(), ...a1.toArray()); }
+        }
+        if (metal) {
+          // parantes cada 1,5 m a lo largo del tramo (y en las puntas)
+          let rec = 0, sig = 0;
+          for (let j = 0; j < seq.length; j++) {
+            if (j) rec += Math.hypot(seq[j].x - seq[j - 1].x, seq[j].y - seq[j - 1].y);
+            if (j === 0 || rec >= sig || (j === seq.length - 1 && !t.cerrado)) { barra(pm, P(seq[j], 0), P(seq[j], H), 0.02); sig = rec + 1.5; }
+          }
+        }
+        const nombre = `Baranda ${n.nombre}${k ? ` ${k + 1}` : ''}`, ruta = [`Nivel ${n.nombre}`];
+        malla(pm, matM, nombre + (metal ? '' : ' (pasamanos)'), ruta);
+        malla(pv, matV, nombre + ' (vidrio)', ruta);
+      });
+    });
   }
 
   /** la piel de la torre: con la panelería (capa «Fachada») o, liviano, un vidrio tenue sin paños ni grilla */

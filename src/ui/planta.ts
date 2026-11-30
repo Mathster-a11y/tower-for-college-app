@@ -3,6 +3,7 @@ import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/abert
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
+import { ALTO_BARANDA, alternarLado, barandaEnTodo, copiarBarandasARango, ladoMasCercano, largoBarandas, puntosDeLado, tramosBaranda } from '../engine/barandas';
 import { copiarLosaARango, fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { alinear90, enderezarSilueta } from '../engine/ortogonal';
 import { tangenteEntreArcos } from '../engine/tangente';
@@ -388,6 +389,8 @@ export function montarPlanta(cont: HTMLElement) {
   let arrastreV: number | null = null;
   /** herramienta «recta tangente entre arcos»: el próximo toque en un tramo recto de la losa (o la carpintería) lo acomoda */
   let modoTangente = false;
+  /** herramienta «barandas»: cada toque en un borde de la losa le pone o le saca la baranda a ese lado */
+  let modoBaranda = false;
   /** vértice del contorno elegido (para escribir sus coordenadas o borrarlo desde el panel) */
   let vSel: number | null = null;
   /** en el modo «Silueta»: se edita el contorno de la losa (false) o el de la carpintería (true) */
@@ -510,7 +513,7 @@ export function montarPlanta(cont: HTMLElement) {
       panelAv.append(d);
     });
   }
-  const ponerModo = (m: typeof modo) => { if (m !== 'silueta') modoTangente = false; if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); };
+  const ponerModo = (m: typeof modo) => { if (m !== 'silueta') { modoTangente = false; modoBaranda = false; } if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); };
   bMover.addEventListener('click', () => ponerModo('mover'));
   bDibujar.addEventListener('click', () => ponerModo(modo === 'dibujar' ? 'mover' : 'dibujar'));
   bArmar.addEventListener('click', () => {
@@ -1161,7 +1164,7 @@ export function montarPlanta(cont: HTMLElement) {
       sub('2 · Ortogonalidad y tangencia'),
       lOrto,
       h2(Object.assign(boton(modoTangente ? 'Terminar la tangente' : 'Recta tangente entre arcos', () => {
-        modoTangente = !modoTangente;
+        modoTangente = !modoTangente; if (modoTangente) modoBaranda = false;
         mensaje(modoTangente ? 'Tocá en la planta la recta que está entre los dos arcos: queda tangente a los dos (los arcos mantienen su círculo y cambian cuánto abarcan).' : 'Listo.');
         armarPanelSil();
       }, 'Elegí un tramo recto que está entre dos arcos y queda como la tangente común a los dos, sin quiebres'), { ariaPressed: String(modoTangente) })),
@@ -1198,6 +1201,8 @@ export function montarPlanta(cont: HTMLElement) {
       sub('5 · B y L para el viento'),
       ...seccionAnchoViento(),
       lSin,
+      sub('6 · Barandas'),
+      ...seccionBarandas(),
     ] : pestLosa === 'altura' ? [
       ...usarForma,
       seccionPerfil(),
@@ -1216,6 +1221,58 @@ export function montarPlanta(cont: HTMLElement) {
       // los avisos de una losa generada van siempre arriba: lo que se edite a mano se pierde
       ...avisoLoft, ...avisoPerfil, ...(bSoltar.length ? [h2(...bSoltar)] : []),
       h2(bCad), pests, ...contenido);
+  }
+  /** dos listas con los niveles (desde y hasta) y un botón, para copiar algo del nivel a un rango de pisos */
+  function filaDeRango(txt: string, ayuda: string, hacer: (z0: number, z1: number, a: string, b: string) => void): HTMLElement {
+    const p0 = estado.proyecto;
+    const fila = document.createElement('div');
+    fila.className = 'fila-rango';
+    fila.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0';
+    const lista = (sel: number) => {
+      const s2 = document.createElement('select');
+      p0.niveles.forEach((nv, i) => s2.append(Object.assign(document.createElement('option'), { value: String(i), textContent: `${nv.nombre} (${nv.cota.toFixed(2).replace('.', ',')} m)`, selected: i === sel })));
+      return s2;
+    };
+    const desde = lista(iNivel), hasta = lista(iNivel);
+    desde.setAttribute('aria-label', 'Desde el nivel'); hasta.setAttribute('aria-label', 'Hasta el nivel');
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = txt; bt.title = ayuda;
+    bt.addEventListener('click', () => { const a = p0.niveles[+desde.value], c = p0.niveles[+hasta.value]; if (a && c) hacer(a.cota, c.cota, a.nombre, c.nombre); });
+    fila.append(Object.assign(document.createElement('span'), { textContent: 'De' }), desde, Object.assign(document.createElement('span'), { textContent: 'a' }), hasta, bt);
+    return fila;
+  }
+  /** barandas en los lados elegidos del borde de la losa de este nivel (solo dibujo) */
+  function seccionBarandas(): HTMLElement[] {
+    const p0 = estado.proyecto, n0 = p0.niveles[iNivel];
+    const b = n0.barandas, nLados = b?.lados.length ?? 0, f2 = (x: number) => x.toFixed(2).replace('.', ',');
+    const bt = (t: string, ti: string, f: () => void, pres?: boolean) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = t; x.title = ti; if (pres !== undefined) x.setAttribute('aria-pressed', String(pres)); x.addEventListener('click', f); return x; };
+    const elegir = bt(modoBaranda ? 'Terminar' : 'Elegir bordes en la planta', 'Cada toque en un borde de la losa le pone o le saca la baranda a ese lado (una recta o un arco entero)', () => {
+      modoBaranda = !modoBaranda; if (modoBaranda) modoTangente = false;
+      mensaje(modoBaranda ? 'Tocá en la planta los bordes de la losa que llevan baranda (punteados, los que no tienen); otro toque la saca.' : 'Listo.');
+      armarPanelSil(); dibujar();
+    }, modoBaranda);
+    const todo = bt('Todo el contorno', 'Baranda en todos los lados de la losa de este nivel', () => estado.cambiar(pp => barandaEnTodo(pp, iNivel, true)));
+    const nada = bt('Sacar todas', 'Este nivel queda sin barandas', () => estado.cambiar(pp => barandaEnTodo(pp, iNivel, false)));
+    if (!nLados) nada.disabled = true;
+    const filas: HTMLElement[] = [h2(elegir, todo, nada)];
+    const estado1 = document.createElement('p'); estado1.className = 'nota-losa';
+    estado1.textContent = nLados ? `${n0.nombre}: baranda en ${nLados} ${nLados === 1 ? 'lado' : 'lados'} (${f2(largoBarandas(p0, iNivel))} m). Solo dibujo: no entra al cálculo.` : `${n0.nombre} no tiene barandas. Son solo dibujo (planta, 3D y SketchUp): no entran al cálculo.`;
+    filas.push(estado1);
+    if (nLados) {
+      const tipo = document.createElement('select'); tipo.setAttribute('aria-label', 'Tipo de baranda');
+      ([['vidrio', 'Vidrio con pasamanos'], ['metalica', 'Metálica (parantes y barras)']] as const).forEach(([v, t]) => tipo.append(Object.assign(document.createElement('option'), { value: v, textContent: t, selected: (b?.tipo ?? 'vidrio') === v })));
+      tipo.addEventListener('change', () => estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.tipo = tipo.value as 'vidrio' | 'metalica'; }));
+      const alto = Object.assign(document.createElement('input'), { type: 'number', min: '0.5', max: '3', step: '0.05', value: String(b?.alto ?? ALTO_BARANDA) });
+      alto.setAttribute('aria-label', 'Alto de la baranda (m)'); alto.style.width = '5em';
+      alto.addEventListener('change', () => { const v = +alto.value; if (v > 0 && v <= 3) estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.alto = v; }); });
+      const fila = document.createElement('div'); fila.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0';
+      fila.append(tipo, Object.assign(document.createElement('span'), { textContent: 'alto' }), alto, Object.assign(document.createElement('span'), { textContent: 'm' }));
+      filas.push(fila);
+      filas.push(filaDeRango('Copiar las barandas', 'Las mismas barandas (lados, tipo y alto) en los pisos del rango; los que ya tenían se reemplazan', (z0, z1, a, c) => {
+        let k = 0; estado.cambiar(pp => { k = copiarBarandasARango(pp, iNivel, z0, z1); });
+        mensaje(`Barandas de ${n0.nombre} copiadas a ${k} ${k === 1 ? 'nivel' : 'niveles'} (de ${a} a ${c}).`);
+      }));
+    }
+    return filas;
   }
   /** copiar la losa del nivel a un rango de pisos (del 5º al 12º, por ejemplo): dos listas con los niveles y un botón */
   function filaRango(): HTMLElement {
@@ -2811,6 +2868,17 @@ export function montarPlanta(cont: HTMLElement) {
     estado.cambiar(() => { const s2 = siluetaPropia(); s2.splice(0, s2.length, ...prueba); });
     mensaje('La recta quedó tangente a los dos arcos (los arcos mantienen su círculo). Tocá otra recta o «Terminar la tangente».');
   }, true);
+  // «barandas»: con la herramienta activa, un toque cerca de un borde de la losa le pone o le saca la baranda a ese lado
+  svg.addEventListener('click', ev => {
+    if (!modoBaranda || modo !== 'silueta' || editaCarp) return;
+    const q = aMundo(ev as unknown as PointerEvent), v = plantaDeNivel(estado.proyecto, iNivel).silueta;
+    const { k, d } = ladoMasCercano(v, q);
+    if (k < 0 || d * escala > 14) return;
+    ev.stopPropagation(); ev.preventDefault();
+    let puesta = false;
+    estado.cambiar(pp => { puesta = alternarLado(pp.niveles[iNivel], k); });
+    mensaje(`${puesta ? 'Baranda puesta' : 'Baranda sacada'} en el lado ${k + 1} de ${estado.proyecto.niveles[iNivel].nombre}. Tocá otros bordes o «Terminar».`);
+  }, true);
   const pedirDibujo = () => { if (!cuadroPedido) cuadroPedido = requestAnimationFrame(() => { cuadroPedido = 0; dibujar(); }); };
   /** tipo de puntero del último toque (mouse, pen o touch): agranda imanes y zonas de agarre para el dedo y el lápiz */
   let tipoPuntero = 'mouse';
@@ -2921,6 +2989,15 @@ export function montarPlanta(cont: HTMLElement) {
     svg.classList.toggle('con-areas', verAreas);   // (con las áreas a la vista, la losa se apaga para no competir)
     const pathC = el('path', { d: caminoSilueta(pl.silueta, X, Y), class: 'contorno' + (modo === 'silueta' && !editaCarp ? ' editando' : '') });
     svg.appendChild(pathC);
+    // barandas del nivel (y, con la herramienta activa, los lados sin baranda punteados: se tocan para ponerla)
+    {
+      const camino = (ps: { x: number; y: number }[], cerrado: boolean) => ps.map((q, j) => `${j ? 'L' : 'M'}${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join('') + (cerrado ? 'Z' : '');
+      if (modoBaranda && modo === 'silueta' && !editaCarp) {
+        const con = new Set(nivel?.barandas?.lados ?? []);
+        pl.silueta.forEach((_, k) => { if (!con.has(k)) svg.appendChild(el('path', { d: camino(puntosDeLado(pl.silueta, k), false), class: 'baranda-libre' })); });
+      }
+      tramosBaranda(pl.silueta, nivel?.barandas).forEach(t => svg.appendChild(el('path', { d: camino(t.puntos, t.cerrado), class: 'baranda' + (nivel?.barandas?.tipo === 'metalica' ? ' metalica' : '') })));
+    }
     if (modo === 'silueta') {
       const vEd = verticesEd();
       const objetivo = editaCarp ? el('path', { d: caminoSilueta(vEd, X, Y), class: 'carpinteria editando' + (carSombra ? ' sombra-env' : '') }) : pathC;

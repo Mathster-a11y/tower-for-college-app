@@ -95,6 +95,14 @@ export function leerProyecto(x: unknown): Lectura {
       for (const k of ['dx', 'dy'] as const) if (!nulo(n[k]) && !num(n[k])) error(`${quien} («${n.nombre}»): «${k}» (cuánto se corre el nivel) tiene que ser un número o quedar vacío.`);
       if (!nulo(n.sinLosa) && typeof n.sinLosa !== 'boolean') error(`${quien} («${n.nombre}»): «sinLosa» tiene que ser sí o no.`);
       for (const k of ['silueta', 'carpinteria'] as const) if (!nulo(n[k]) && !contornoValido(n[k], 0)) error(`${quien} («${n.nombre}»): la ${k === 'silueta' ? 'silueta' : 'carpintería'} está dañada.`);
+      if (!nulo(n.barandas)) {
+        const b = n.barandas;
+        if (!esObj(b) || !Array.isArray(b.lados) || !b.lados.every(k => Number.isInteger(k) && (k as number) >= 0)) error(`${quien} («${n.nombre}»): las barandas están dañadas (los lados tienen que ser números enteros).`);
+        else {
+          if (!nulo(b.alto) && !(num(b.alto) && (b.alto as number) > 0 && (b.alto as number) <= 3)) error(`${quien} («${n.nombre}»): el alto de la baranda tiene que ser un número entre 0 y 3 m.`);
+          if (!nulo(b.tipo) && b.tipo !== 'vidrio' && b.tipo !== 'metalica') error(`${quien} («${n.nombre}»): el tipo de baranda tiene que ser «vidrio» o «metalica».`);
+        }
+      }
     });
     if (!errores.length) {
       const ns = niveles as Nivel[];
