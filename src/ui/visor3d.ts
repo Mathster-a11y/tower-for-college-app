@@ -1,7 +1,7 @@
 /**
  * Etapa «Vista 3D» (al final del riel, debajo de Exoesqueleto): la torre en grande con estilos de dibujo (sombreado,
  * transparente, alambre, texturado, render y render parcial), color por dato, cámaras (perspectiva o paralela;
- * isométrica, dimétrica, trimétrica, planta, frente, contrafrente y laterales) con una esfera de vistas (caras A, A′, B, B′, arriba, abajo y esquinas), cortes en
+ * isométrica, dimétrica, trimétrica, planta, frente, contrafrente y laterales) con un cubo de orientación (caras A, A′, B, B′, arriba, abajo y esquinas), cortes en
  * planta y en alzado con el relleno de lo cortado, pisos separados, aislar y rayos X, elegir un muro tocándolo (y verlo
  * en la planta), vistas guardadas en el proyecto y la imagen para guardar. No cambia el cálculo.
  */
@@ -275,12 +275,14 @@ function pintarInfoMuro() {
 }
 let oyendoSeleccion = false;
 
-// ------------------------------------------------------------------------------------------------ esfera de vistas
+// ------------------------------------------------------------------------------------------------ cubo de orientación
 /**
- * Esfera de vistas (pedido del usuario, 30/11, con su dibujo): una esfera con seis óvalos, las caras A, A′, B, B′ (de
- * los vientos), Arriba y Abajo, que gira con la cámara. Tocar un óvalo lleva a esa vista; tocar el verde entre tres
- * óvalos, a la isométrica desde esa esquina. La cámara gira hasta la vista nueva (no salta). Colores sin rojo ni azul
- * (en la app son tracción y compresión).
+ * Cubo de orientación (pedido del usuario, 30/11, con su dibujo y su geometría): un cubo de lado a cortado por una esfera
+ * del mismo centro de radio r = √((a/2)² + (a/2)²) = a/√2. Cada cara del cubo queda como un disco plano de radio a/2
+ * (A, A′, B, B′, Arriba y Abajo) y los discos de dos caras vecinas se tocan en el medio de su arista; las esquinas
+ * quedan redondeadas por la esfera (el verde). Se dibuja trazando un rayo por cada punto contra ese sólido, con luz.
+ * Tocar una cara lleva a esa vista; tocar una esquina, a la isométrica desde esa esquina. La cámara gira hasta la vista
+ * nueva (no salta). Colores sin rojo ni azul (en la app son tracción y compresión).
  */
 type Polo = { vista: Vista3D; txt: string; d: [number, number, number]; cls: string; t: string };
 const POLOS: Polo[] = [
@@ -291,48 +293,73 @@ const POLOS: Polo[] = [
   { vista: 'izquierda', txt: 'B', d: [-1, 0, 0], cls: 'b', t: 'Cara B (recibe el viento B)' },
   { vista: 'derecha', txt: 'B′', d: [1, 0, 0], cls: 'b2', t: 'Cara B′ (atrás del viento B)' },
 ];
-/** radio angular de cada óvalo (rad): entre tres óvalos queda el verde de la esquina */
-const ALFA = 0.62;
+/** la esfera tiene radio 1; el medio lado del cubo es a/2 = r/√2 */
+const MEDIO_LADO = Math.SQRT1_2;
 function nombreEsquina(sx: number, sy: number, sz: number) {
   return `Isométrica desde la esquina ${sz > 0 ? 'A' : 'A′'}–${sx < 0 ? 'B' : 'B′'}, ${sy > 0 ? 'desde arriba' : 'desde abajo'}`;
 }
+/**
+ * el rayo de la cámara (paralelo) que pasa por (x, y) de la pantalla, con la esfera de radio 1 en el centro: dónde
+ * entra al sólido (cubo ∩ esfera), por qué superficie (el índice de la cara en POLOS, o −1 si entra por la esfera) y la
+ * normal ahí, en el mundo; null si no lo toca
+ */
+function trazarCubo(x: number, y: number, q: THREE.Quaternion, o: THREE.Vector3, d: THREE.Vector3): { cara: number; p: THREE.Vector3; n: THREE.Vector3 } | null {
+  o.set(x, y, 3).applyQuaternion(q); d.set(0, 0, -1).applyQuaternion(q);
+  // esfera: |o + t d|² = 1
+  const bb = o.dot(d), c = o.lengthSq() - 1, disc = bb * bb - c;
+  if (disc < 0) return null;
+  const s = Math.sqrt(disc);
+  let t0 = -bb - s, t1 = -bb + s, cara = -1;
+  // las tres franjas del cubo |p_i| ≤ a/2
+  const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z], h = MEDIO_LADO;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(da[i]) < 1e-12) { if (Math.abs(oa[i]) > h) return null; continue; }
+    const ta = (-h - oa[i]) / da[i], tb = (h - oa[i]) / da[i], ent = Math.min(ta, tb), sal = Math.max(ta, tb);
+    if (ent > t0) {
+      t0 = ent;
+      // entra por la cara −h si el rayo va hacia +, por la +h si va hacia −
+      const signo = da[i] > 0 ? -1 : 1;
+      cara = i === 0 ? (signo > 0 ? 5 : 4) : i === 1 ? (signo > 0 ? 0 : 1) : (signo > 0 ? 2 : 3);
+    }
+    t1 = Math.min(t1, sal);
+  }
+  if (t0 > t1) return null;
+  const p = o.clone().addScaledVector(d, t0);
+  const n = cara >= 0 ? new THREE.Vector3(...POLOS[cara].d) : p.clone().normalize();
+  return { cara, p, n };
+}
 function esferaVistas(): { el: H; actualizar: () => void } {
-  // se pinta punto por punto en un canvas: cada óvalo se ve exactamente lo que asoma de la esfera, con su sombreado
   const T = 60;
   const cv = document.createElement('canvas');
-  cv.className = 'esfera-svg'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Esfera de vistas');
+  cv.className = 'esfera-svg'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Cubo de orientación');
   const g = cv.getContext('2d')!;
-  const el = h('div', { class: 'esfera-nav', role: 'group', 'aria-label': 'Esfera de vistas: tocá una cara o una esquina' });
+  const el = h('div', { class: 'esfera-nav', role: 'group', 'aria-label': 'Cubo de orientación: tocá una cara o una esquina' });
   el.append(cv as unknown as H);
   // botones invisibles para el teclado y los lectores de pantalla
   const acc = h('div', { class: 'esfera-acc' });
   POLOS.forEach(p => { const b = h('button', { type: 'button', title: p.t }, p.txt); b.addEventListener('click', () => irVista(p.vista)); acc.append(b); });
   el.append(acc);
-  const ejes = POLOS.map(p => new THREE.Vector3(...p.d));
-  const cosA = Math.cos(ALFA);
   let resaltado = '';
-  /** el punto de la esfera (en el mundo) bajo (px, py) en px del elemento, o null si cae afuera */
-  const puntoEn = (px: number, py: number) => {
-    const x = (px - T / 2) / (T / 2 - 2), y = -(py - T / 2) / (T / 2 - 2), r2 = x * x + y * y;
-    if (r2 > 1) return null;
-    return new THREE.Vector3(x, y, Math.sqrt(1 - r2)).applyQuaternion(api?.orientacion() ?? new THREE.Quaternion());
-  };
-  /** qué hay en una dirección del mundo: una cara (si cae en su óvalo) o la esquina de ese octante */
-  const queHay = (w: THREE.Vector3): { vista: Vista3D; t: string } => {
-    for (let i = 0; i < POLOS.length; i++) if (w.dot(ejes[i]) > cosA) return { vista: POLOS[i].vista, t: POLOS[i].t };
-    const sx = w.x >= 0 ? 1 : -1, sy = w.y >= 0 ? 1 : -1, sz = w.z >= 0 ? 1 : -1;
+  const o = new THREE.Vector3(), dd = new THREE.Vector3();
+  /** el radio de la esfera en px del elemento (el cubo entero entra en el lienzo) */
+  const RT = T / 2 - 2;
+  const queHay = (px: number, py: number): { vista: Vista3D; t: string } | null => {
+    const r = trazarCubo((px - T / 2) / RT, -(py - T / 2) / RT, api?.orientacion() ?? new THREE.Quaternion(), o, dd);
+    if (!r) return null;
+    if (r.cara >= 0) return { vista: POLOS[r.cara].vista, t: POLOS[r.cara].t };
+    const sx = r.p.x >= 0 ? 1 : -1, sy = r.p.y >= 0 ? 1 : -1, sz = r.p.z >= 0 ? 1 : -1;
     return { vista: `esq${sx > 0 ? '+' : '-'}${sy > 0 ? '+' : '-'}${sz > 0 ? '+' : '-'}` as Vista3D, t: nombreEsquina(sx, sy, sz) };
   };
   const coords = (e: MouseEvent): [number, number] => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * T, ((e.clientY - r.top) / r.height) * T]; };
   cv.addEventListener('pointermove', e => {
-    const w = puntoEn(...coords(e)), q = w ? queHay(w) : null;
+    const q = queHay(...coords(e));
     cv.style.cursor = q ? 'pointer' : 'default';
     cv.title = q?.t ?? '';
     const k = q?.vista ?? '';
     if (k !== resaltado) { resaltado = k; actualizar(); }
   });
   cv.addEventListener('pointerleave', () => { if (resaltado) { resaltado = ''; actualizar(); } });
-  cv.addEventListener('click', e => { const w = puntoEn(...coords(e)); if (w) irVista(queHay(w).vista); });
+  cv.addEventListener('click', e => { const q = queHay(...coords(e)); if (q) irVista(q.vista); });
   /** un color de CSS como [r, g, b] */
   const rgb = (v: string, def: string): [number, number, number] => {
     g.fillStyle = def; g.fillStyle = getComputedStyle(el).getPropertyValue(v).trim() || def;
@@ -340,53 +367,61 @@ function esferaVistas(): { el: H; actualizar: () => void } {
     if (c.startsWith('#')) return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
     const m = c.match(/[\d.]+/g) ?? ['0', '0', '0']; return [+m[0], +m[1], +m[2]];
   };
-  const qInv = new THREE.Quaternion(), v = new THREE.Vector3(), L = new THREE.Vector3(-0.45, 0.55, 0.7).normalize();
+  const qInv = new THREE.Quaternion(), v = new THREE.Vector3(), L = new THREE.Vector3(-0.45, 0.55, 0.7).normalize(), vL = new THREE.Vector3();
   const actualizar = () => {
     if (!api) return;
     const dpr = Math.min(3, Math.max(1, Math.round(devicePixelRatio || 1))), N = T * dpr;
     if (cv.width !== N) { cv.width = cv.height = N; }
     const q = api.orientacion();
     qInv.copy(q).invert();
+    // la luz viene de arriba a la izquierda de la pantalla: se pasa al mundo
+    vL.copy(L).applyQuaternion(q);
     const verde = rgb('--esf', '#3cbf5c'), up = rgb('--esf-up', '#e9edf1'), a = rgb('--esf-a', '#e2a72e'), b = rgb('--esf-b', '#9a5bc0');
-    const osc = (c: [number, number, number]) => c.map(x => x * 0.72) as [number, number, number];
+    const osc = (c: [number, number, number]) => c.map(x => x * 0.82) as [number, number, number];
     const col = [up, up, a, osc(a), b, osc(b)];
-    const img = g.createImageData(N, N), d = img.data, R = N / 2 - 2 * dpr;
+    const R = RT * dpr, img = g.createImageData(N, N), d = img.data;
     const iRes = POLOS.findIndex(p => p.vista === resaltado), esqRes = resaltado.startsWith('esq') ? resaltado : '';
+    // primero qué superficie ve cada punto (con 2 × 2 muestras para suavizar los bordes) y después el color
+    const clase = new Int8Array(N * N).fill(-9);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = (i + 0.5 - N / 2) / R, y = -(j + 0.5 - N / 2) / R, r2 = x * x + y * y;
-      if (r2 > 1 + 2 / R) continue;
-      const rr = Math.sqrt(r2), al = Math.max(0, Math.min(1, (1 - rr) * R + 0.5));
-      const z = Math.sqrt(Math.max(0, 1 - r2));
-      v.set(x, y, z).applyQuaternion(q);
-      let k = -1, m = -2;
-      for (let p = 0; p < 6; p++) { const dp = v.x * ejes[p].x + v.y * ejes[p].y + v.z * ejes[p].z; if (dp > m) { m = dp; k = p; } }
-      const dentro = m > cosA;
-      let c = dentro ? col[k] : verde;
-      // el borde del óvalo, una línea oscura de ~1 px de pantalla
-      const ang = Math.acos(Math.min(1, m)), anchoBorde = 1.1 / (R * Math.max(0.55, z));
-      const borde = Math.abs(ang - ALFA) < anchoBorde;
-      // luz: difusa desde arriba a la izquierda y un brillo chico
-      const lam = Math.max(0, x * L.x + y * L.y + z * L.z), luz = 0.62 + 0.45 * lam + 0.25 * Math.pow(lam, 24);
-      let f = luz;
-      if ((dentro && k === iRes) || (!dentro && esqRes && esqRes === `esq${v.x >= 0 ? '+' : '-'}${v.y >= 0 ? '+' : '-'}${v.z >= 0 ? '+' : '-'}`)) f *= 1.22;
-      if (borde) { c = [25, 25, 25]; f = 1; }
-      if (rr > 1 - 1.2 / R) { c = [20, 20, 20]; f = 1; }
-      const o = (j * N + i) * 4;
-      d[o] = Math.min(255, c[0] * f); d[o + 1] = Math.min(255, c[1] * f); d[o + 2] = Math.min(255, c[2] * f); d[o + 3] = 255 * al;
+      let cr = 0, cg = 0, cb = 0, nOk = 0, k0 = -9;
+      for (let sj = 0; sj < 2; sj++) for (let si = 0; si < 2; si++) {
+        const x = (i + 0.25 + 0.5 * si - N / 2) / R, y = -(j + 0.25 + 0.5 * sj - N / 2) / R;
+        const r = trazarCubo(x, y, q, o, dd);
+        if (!r) continue;
+        nOk++;
+        if (k0 === -9) k0 = r.cara;
+        let c = r.cara >= 0 ? col[r.cara] : verde;
+        const lam = Math.max(0, r.n.dot(vL)), luz = 0.74 + 0.36 * lam + (r.cara < 0 ? 0.25 * Math.pow(lam, 24) : 0.08 * Math.pow(lam, 8));
+        let f = luz;
+        const esq = r.cara < 0 ? `esq${r.p.x >= 0 ? '+' : '-'}${r.p.y >= 0 ? '+' : '-'}${r.p.z >= 0 ? '+' : '-'}` : '';
+        if ((r.cara >= 0 && r.cara === iRes) || (esq && esq === esqRes)) f *= 1.22;
+        cr += Math.min(255, c[0] * f); cg += Math.min(255, c[1] * f); cb += Math.min(255, c[2] * f);
+      }
+      if (!nOk) continue;
+      const o4 = (j * N + i) * 4;
+      d[o4] = cr / nOk; d[o4 + 1] = cg / nOk; d[o4 + 2] = cb / nOk; d[o4 + 3] = (255 * nOk) / 4;
+      clase[j * N + i] = k0;
+    }
+    // las aristas: donde cambia la superficie (disco ↔ esfera) y el contorno, en oscuro
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = clase[j * N + i]; if (k === -9) continue;
+      const vec = [clase[j * N + i + 1], clase[(j + 1) * N + i], clase[j * N + i - 1], clase[(j - 1) * N + i]];
+      if (i + 1 >= N || j + 1 >= N || i < 1 || j < 1 || vec.some(x => x !== k && x !== undefined)) {
+        const o4 = (j * N + i) * 4, borde = vec.some(x => x === -9) ? 0.25 : 0.35;
+        d[o4] *= borde; d[o4 + 1] *= borde; d[o4 + 2] *= borde; d[o4 + 3] = Math.max(d[o4 + 3], 200);
+      }
     }
     g.putImageData(img, 0, 0);
-    // los nombres de las caras que miran hacia acá
+    // los nombres de las caras que miran hacia acá, en el centro de su disco
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    POLOS.forEach((p, i) => {
-      v.copy(ejes[i]).applyQuaternion(qInv);
-      if (v.z < 0.3) return;
-      const fs = (p.txt.length > 2 ? 9 : 13) * dpr * (0.55 + 0.45 * v.z);
+    POLOS.forEach(p => {
+      v.set(...p.d).applyQuaternion(qInv);
+      if (v.z < 0.35) return;
+      const fs = (p.txt.length > 2 ? 8 : 12) * dpr * (0.5 + 0.5 * v.z);
       g.font = letraLienzo(+fs.toFixed(1), 700);
       g.fillStyle = 'rgba(17,17,17,.9)';
-      // (cerca del borde, el nombre se mete un poco para que no se corte)
-      const w = g.measureText(p.txt).width, rad = Math.hypot(v.x, v.y) * R * 0.98, lim = Math.max(0, R - Math.max(w / 2, fs / 2) - 2 * dpr);
-      const k = rad > lim && rad > 1e-6 ? lim / rad : 1;
-      g.fillText(p.txt, N / 2 + R * v.x * 0.98 * k, N / 2 - R * v.y * 0.98 * k + fs * 0.04);
+      g.fillText(p.txt, N / 2 + R * MEDIO_LADO * v.x, N / 2 - R * MEDIO_LADO * v.y + fs * 0.04);
     });
   };
   return { el, actualizar };
