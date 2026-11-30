@@ -667,12 +667,40 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         parte(pa.opaco ? pOpa : pVid, dst, [ps, `Paño ${k}${pa.opaco ? ' (opaco)' : ''}`], () => { for (let i = 1; i + 1 < q.length; i++) dst.push(...v3(q[0]), ...v3(q[i]), ...v3(q[i + 1])); });
 
       });
-      r.montantes.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
-      // travesaños: en cada losa donde toca la piel, el antepecho, los intermedios y el remate (donde la losa no llega, la piel sigue de largo)
-      r.travesanos.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
+      const mc = p.paneleria.marco;
+      if (mc && mc.cara > 0 && mc.prof > 0) {
+        // marcos: cada montante, travesaño y parteluz es un perfil rectangular de «cara» × «prof», con la cara exterior en
+        // el plano del vidrio y la profundidad hacia adentro (la normal, hacia afuera desde el eje de la torre)
+        const pm: number[] = [], partesM: Parte[] = [];
+        const perfil = (a: { x: number; y: number; z?: number }, b: { x: number; y: number; z?: number }, cara: number) => {
+          const A = new THREE.Vector3(...v3(a)), B = new THREE.Vector3(...v3(b)), d = B.clone().sub(A), L = d.length();
+          if (L < 1e-4) return;
+          d.divideScalar(L);
+          const mid = A.clone().add(B).multiplyScalar(0.5), nh = new THREE.Vector3(mid.x, 0, mid.z);
+          if (nh.lengthSq() < 1e-9) nh.set(0, 0, 1);
+          // la normal (horizontal, hacia afuera) sin la parte a lo largo del perfil; el ancho, perpendicular a las dos
+          const n = nh.normalize().addScaledVector(d, -nh.dot(d)); if (n.lengthSq() < 1e-9) return; n.normalize();
+          const w = new THREE.Vector3().crossVectors(d, n).normalize().multiplyScalar(cara / 2);
+          const fuera = n.clone().multiplyScalar(0.01), dentro = n.clone().multiplyScalar(-(mc.prof - 0.01));
+          const esq = [w.clone().add(fuera), w.clone().negate().add(fuera), w.clone().negate().add(dentro), w.clone().add(dentro)];
+          for (let k = 0; k < 4; k++) {
+            const p0 = A.clone().add(esq[k]), p1 = A.clone().add(esq[(k + 1) % 4]), q0 = B.clone().add(esq[k]), q1 = B.clone().add(esq[(k + 1) % 4]);
+            pm.push(...p0.toArray(), ...p1.toArray(), ...q1.toArray(), ...p0.toArray(), ...q1.toArray(), ...q0.toArray());
+          }
+        };
+        parte(partesM, pm, ['Marcos', 'Montantes'], () => r.montantes.forEach(([a, b]) => perfil(a, b, mc.cara)));
+        parte(partesM, pm, ['Marcos', 'Travesaños'], () => r.travesanos.forEach(([a, b]) => perfil(a, b, mc.cara)));
+        parte(partesM, pm, ['Marcos', 'Parteluces'], () => r.secundarios.forEach(([a, b]) => perfil(a, b, mc.cara * 0.6)));
+        malla(pm, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--marco', '#4b525a')), roughness: 0.45, metalness: 0.6 }), partesM);
+      } else {
+        r.montantes.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
+        // travesaños: en cada losa donde toca la piel, el antepecho, los intermedios y el remate (donde la losa no llega, la piel sigue de largo)
+        r.travesanos.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
+        r.secundarios.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
+      }
       malla(vid, vidrio, pVid);
       malla(opa, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), transparent: true, opacity: 0.6, roughness: 0.8, side: THREE.DoubleSide }), pOpa);
-      lineas(lin, css('--ink', '#1f2328'), 0.55);
+      if (lin.length) lineas(lin, css('--ink', '#1f2328'), 0.55);
       return;
     }
     const pos: number[] = [], lin: number[] = [], partes: Parte[] = [];

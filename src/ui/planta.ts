@@ -17,7 +17,7 @@ import { esCirc, partes, PARTES, piezaTipo, problemaMedidas, rehacerPieza, TIPOS
 import { aMetros, contornoDesdeCAD, factorUnidad, imanCAD, leerDXFCompleto, murosDesdeCAD, nodosCAD, type Entidad } from '../engine/cad';
 import { carpinteriaDeNivel } from '../engine/silueta';
 import { esquinasEnNiveles, psiRedondeo } from '../engine/esquinas';
-import { bandasFachada, calcularPaneleria, moduloFacetas, NOMBRE_MODO, tramoEn, tramosCarpinteria, type ModoCarpinteria, type TramoCarpinteria } from '../engine/carpinteria';
+import { MARCO_POR_DEFECTO, bandasFachada, calcularPaneleria, moduloFacetas, NOMBRE_MODO, tramoEn, tramosCarpinteria, type ModoCarpinteria, type TramoCarpinteria } from '../engine/carpinteria';
 import { aplicarPerfil, nivelBase, PERFILES, tablaDesdePerfil, valorPerfil, type PerfilTorre } from '../engine/perfil_torre';
 import { pedirTablaPerfil } from './tablaPerfil';
 import { contornoAlViento as contornoViento, medidasAlViento, type CriterioAncho } from '../engine/silueta';
@@ -1032,7 +1032,22 @@ export function montarPlanta(cont: HTMLElement) {
               w.append('alabeo ', sg); return w;
             })(),
             cpn('travesaños intermedios', pn.intermedios ?? 0, x => ponerPn(q => { q.intermedios = Math.round(x); }), '', 'travesaños de más en el vidrio de cada piso'),
-            Object.assign(document.createElement('p'), { className: 'nota-losa', textContent: `${r.caras ? `${r.caras} caras planas, cada una con su grilla a plomo · ` : ''}${r.vidrio.n} paneles de vidrio (${f1(r.vidrio.area)} m²) · ${r.opacos.n} antepechos (${f1(r.opacos.area)} m²) · montantes ${f1(r.largoMontantes)} m · travesaños ${f1(r.largoTravesanos)} m. ${r.curvados ? ` · ${r.curvados} paños curvados en frío (dentro de la tolerancia).` : ''}${r.alabeados ? ` · ${r.alabeados} paños pasan la tolerancia de alabeo${r.caras ? ' (en las caras planas se parten en dos triángulos)' : ''}: para que sean planos, usá «Plana» y losas de los mismos lados en el tramo, o «Por piso».` : r.curvados ? '' : ' · todos los paños son planos.'} En el 3D: capa «Fachada».` }),
+            cpn('dintel opaco', pn.dintel ?? 0, x => ponerPn(q => { if (x > 0) q.dintel = x; else delete q.dintel; }), 'm', 'franja ciega arriba de cada piso, que tapa la viga y el canto de la losa de arriba (0 = sin dintel)'),
+            cpn('parteluces por paño', pn.parteluces ?? 0, x => ponerPn(q => { const k = Math.min(8, Math.round(x)); if (k > 0) q.parteluces = k; else delete q.parteluces; }), '', 'divisiones verticales secundarias dentro de cada paño de vidrio (más finas que los montantes)'),
+            (() => {
+              // marcos: los montantes, travesaños y parteluces con su perfil (en el 3D y en SketchUp)
+              const w = document.createElement('div'); w.className = 'campo-esq regla-grilla';
+              const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!pn.marco;
+              cb.addEventListener('change', () => ponerPn(q => { if (cb.checked) q.marco = { ...MARCO_POR_DEFECTO }; else delete q.marco; }));
+              const l = document.createElement('label'); l.title = 'Los montantes, travesaños y parteluces con su perfil de aluminio (en el 3D y en SketchUp); sin marcos se dibujan como líneas';
+              l.append(cb, ' marcos con perfil');
+              w.append(l);
+              if (pn.marco) w.append(
+                cpn('cara', +(pn.marco.cara * 1000).toFixed(0), x => ponerPn(q => { if (q.marco && x >= 10 && x <= 600) q.marco = { ...q.marco, cara: x / 1000 }; }), 'mm', 'ancho del perfil visto desde afuera (los parteluces llevan el 60 %)'),
+                cpn('profundidad', +(pn.marco.prof * 1000).toFixed(0), x => ponerPn(q => { if (q.marco && x >= 10 && x <= 1000) q.marco = { ...q.marco, prof: x / 1000 }; }), 'mm', 'cuánto entra el perfil hacia adentro desde el vidrio'));
+              return w;
+            })(),
+            Object.assign(document.createElement('p'), { className: 'nota-losa', textContent: `${r.caras ? `${r.caras} caras planas, cada una con su grilla a plomo · ` : ''}${r.vidrio.n} paneles de vidrio (${f1(r.vidrio.area)} m²) · ${r.opacos.n} antepechos (${f1(r.opacos.area)} m²) · montantes ${f1(r.largoMontantes)} m · travesaños ${f1(r.largoTravesanos)} m${r.largoSecundarios ? ` · parteluces ${f1(r.largoSecundarios)} m` : ''}. ${r.curvados ? ` · ${r.curvados} paños curvados en frío (dentro de la tolerancia).` : ''}${r.alabeados ? ` · ${r.alabeados} paños pasan la tolerancia de alabeo${r.caras ? ' (en las caras planas se parten en dos triángulos)' : ''}: para que sean planos, usá «Plana» y losas de los mismos lados en el tramo, o «Por piso».` : r.curvados ? '' : ' · todos los paños son planos.'} En el 3D: capa «Fachada».` }),
             h2(boton('Alzado desplegado…', () => abrirDesplegado(), 'Las caras de la fachada una al lado de la otra, en verdadera magnitud, con la lista de paños; tocá una cara para hacerla opaca o abierta o darle su propio módulo'), boton('Sin panelería', () => estado.cambiar(pp => { delete pp.paneleria; }), '')));
         }
         segue.append(pan);

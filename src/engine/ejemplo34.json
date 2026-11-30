@@ -5649,5 +5649,16 @@
   }
  ],
  "carpinteriaFija": true,
+ "paneleria": {
+  "modulo": 1.5,
+  "antepecho": 0.9,
+  "intermedios": 1,
+  "dintel": 0.5,
+  "parteluces": 1,
+  "marco": {
+   "cara": 0.06,
+   "prof": 0.15
+  }
+ },
  "areasAuto": 57.6
 }

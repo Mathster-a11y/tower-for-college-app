@@ -353,7 +353,18 @@ export interface Paneleria {
   alabeoMax?: number | null;
   /** ajustes de una cara plana de la fachada (se reconoce por su orientación, inclinación y distancia: ver InfoCara.id) */
   caras?: AjusteCara[] | null;
+  /** dintel opaco (m): franja ciega arriba de cada piso, que tapa la viga y el canto de la losa de arriba (vacío = no) */
+  dintel?: number | null;
+  /** parteluces: divisiones verticales secundarias dentro de cada paño de vidrio (cuántas; vacío = 0) */
+  parteluces?: number | null;
+  /**
+   * marcos: los montantes, travesaños y parteluces con su perfil (m): «cara» es el ancho que se ve desde afuera y «prof»
+   * la profundidad hacia adentro. Vacío = se dibujan como líneas. Los parteluces llevan el 60 % de la cara
+   */
+  marco?: { cara: number; prof: number } | null;
 }
+/** el perfil de los marcos por defecto: 60 mm de cara y 150 mm de profundidad (una fachada de aluminio común) */
+export const MARCO_POR_DEFECTO = { cara: 0.06, prof: 0.15 };
 /** una cara de la fachada con algo propio: vidrio, opaca (ciega) o abierta (sin cerramiento), y su módulo */
 export interface AjusteCara { id: string; tipo?: 'vidrio' | 'opaca' | 'abierta' | null; modulo?: number | null }
 /** una cara plana de la fachada: para el alzado desplegado y para elegirla y ajustarla */
@@ -390,7 +401,7 @@ export function divisiones(L: number, rep: Reparto): number[] {
 }
 /** un paño: polígono plano (3 o más puntos; en las caras planas, recortado por el borde de la cara) */
 export interface Panel { p: P3[]; opaco: boolean; area: number; /** la cara plana (InfoCara.id) y el paño desplegado */ cara?: string; sz?: { s: number; z: number }[] }
-export interface ResultadoPaneleria { paneles: Panel[]; montantes: [P3, P3][]; /** travesaños: en cada losa (donde la toca), el antepecho, los intermedios y el remate de arriba */ travesanos: [P3, P3][]; /** paños curvados en frío (alabeo entre 5 mm y la tolerancia) */ curvados: number; /** las caras planas de la fachada (el poliedro) */ carasInfo: InfoCara[]; vidrio: { n: number; area: number }; opacos: { n: number; area: number }; largoMontantes: number; largoTravesanos: number; /** paños que no son planos (alabeados más de 5 mm) */ alabeados: number; /** caras planas de la piel (el poliedro) */ caras: number }
+export interface ResultadoPaneleria { paneles: Panel[]; montantes: [P3, P3][]; /** parteluces: las divisiones verticales secundarias de los paños de vidrio */ secundarios: [P3, P3][]; largoSecundarios: number; /** travesaños: en cada losa (donde la toca), el antepecho, los intermedios y el remate de arriba */ travesanos: [P3, P3][]; /** paños curvados en frío (alabeo entre 5 mm y la tolerancia) */ curvados: number; /** las caras planas de la fachada (el poliedro) */ carasInfo: InfoCara[]; vidrio: { n: number; area: number }; opacos: { n: number; area: number }; largoMontantes: number; largoTravesanos: number; /** paños que no son planos (alabeados más de 5 mm) */ alabeados: number; /** caras planas de la piel (el poliedro) */ caras: number }
 
 /** índices (con fracción) de los montantes sobre un anillo: en las esquinas (giro > 10°) y cada «modulo» m entre ellas */
 function montantesAnillo(r: Punto[], rep: Reparto): number[] {
@@ -427,11 +438,15 @@ export function alabeo(q: P3[]): number {
   return nn < 1e-12 ? 0 : Math.abs((d.x - a.x) * nx + (d.y - a.y) * ny + (d.z - a.z) * nz) / nn;
 }
 /** cortes en altura de una banda (fracciones): antepecho opaco y travesaños intermedios del vidrio */
-function filas(h: number, ap: number, inter: number): { t: number; opaco: boolean }[] {
+function filas(h: number, ap: number, inter: number, dintel = 0): { t: number; opaco: boolean }[] {
+  // cada fila va de su t a la t de la siguiente: antepecho (opaco), la visión partida por los intermedios y el dintel
+  // (opaco) arriba; el antepecho y el dintel van solo si entre los dos queda al menos 0,3 m de vidrio
   const fr: { t: number; opaco: boolean }[] = [];
   const t0 = ap > 0 && ap < h - 0.3 ? ap / h : 0;
+  const t1 = dintel > 0 && h * (1 - t0) - dintel >= 0.3 ? 1 - dintel / h : 1;
   if (t0 > 0) fr.push({ t: 0, opaco: true });
-  for (let j = 0; j <= inter; j++) fr.push({ t: t0 + ((1 - t0) * j) / (inter + 1), opaco: false });
+  for (let j = 0; j <= inter; j++) fr.push({ t: t0 + ((t1 - t0) * j) / (inter + 1), opaco: false });
+  if (t1 < 1) fr.push({ t: t1, opaco: true });
   fr.push({ t: 1, opaco: false });
   return fr;
 }
@@ -446,6 +461,7 @@ function tocaLosa(bd: BandaFachada, p: Punto): boolean {
   for (let i = 0; i < L.length; i++) { const a = L[i], b = L[(i + 1) % L.length], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0; d = Math.min(d, Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y)); }
   return d <= (bd.vuelo ?? 0) + 0.15;
 }
+const secundario = (res: ResultadoPaneleria, a: P3, b: P3) => { const l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); if (l < 1e-6) return; res.secundarios.push([a, b]); res.largoSecundarios += l; };
 const travesano = (res: ResultadoPaneleria, a: P3, b: P3) => { const l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); if (l < 1e-6) return; res.travesanos.push([a, b]); res.largoTravesanos += l; };
 /** recorta un polígono convexo (s, z) por el semiplano f(q) ≥ 0, con f lineal */
 function recortarSZ(q: SZ[], f: (p: SZ) => number): SZ[] {
@@ -467,7 +483,7 @@ const clave = (a: P3, b: P3) => { const r = (x: number) => Math.round(x * 1000) 
  * horizontales en cada losa, el antepecho y los intermedios. Cada paño es el rectángulo de la grilla recortado por el
  * borde de la cara (en un borde inclinado queda un trapecio o un triángulo): siempre plano.
  */
-function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter: number, res: ResultadoPaneleria, vistos: Set<string>, zTope: number, tol: number) {
+function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter: number, res: ResultadoPaneleria, vistos: Set<string>, zTope: number, tol: number, dt = 0, np = 0) {
   type Cara = { q: P3[]; bd: BandaFachada };
   type Grupo = { n: { x: number; y: number; z: number }; d: number; caras: Cara[] };
   const grupos: Grupo[] = [];
@@ -510,7 +526,7 @@ function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter:
     g.caras.forEach(c => c.q.forEach((p, i) => { const k = clave(p, c.q[(i + 1) % c.q.length]); usos.set(k, (usos.get(k) ?? 0) + 1); }));
     const montante = (a: P3, b: P3) => { if (Math.abs(a.z - b.z) < 1e-6 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-4) return; const k = clave(a, b); if (vistos.has(k)) return; vistos.add(k); res.montantes.push([a, b]); res.largoMontantes += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
     g.caras.forEach(c => {
-      const poli = c.q.map(aSZ), hb = c.bd.z1 - c.bd.z0, fr = filas(hb, ap, inter);
+      const poli = c.q.map(aSZ), hb = c.bd.z1 - c.bd.z0, fr = filas(hb, ap, inter, dt);
       c.q.forEach((p, i) => { const r = c.q[(i + 1) % c.q.length]; if (usos.get(clave(p, r)) === 1) montante(p, r); });
       cols.forEach(sk => {
         // el montante de la grilla dentro de la cara
@@ -525,8 +541,14 @@ function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter:
           const z0 = c.bd.z0 + hb * frk[j].t, z1 = c.bd.z0 + hb * frk[j + 1].t;
           let q = recortarSZ(poli, x => x.s - cols[k]); q = recortarSZ(q, x => cols[k + 1] - x.s); q = recortarSZ(q, x => x.z - z0); q = recortarSZ(q, x => z1 - x.z);
           if (q.length < 3 || areaSZ(q) < 1e-6) continue;
-          const p3 = q.map(a3);
-          res.paneles.push({ p: p3, opaco: ov?.tipo === 'opaca' || frk[j].opaco, area: newell(p3).area, cara: id, sz: q.map(x => ({ s: x.s - smin, z: x.z })) });
+          const p3 = q.map(a3), opaco = ov?.tipo === 'opaca' || frk[j].opaco;
+          res.paneles.push({ p: p3, opaco, area: newell(p3).area, cara: id, sz: q.map(x => ({ s: x.s - smin, z: x.z })) });
+          // parteluces: en los paños de vidrio, divisiones verticales parejas entre los dos montantes
+          if (!opaco) for (let m = 1; m <= np; m++) {
+            const sk = cols[k] + ((cols[k + 1] - cols[k]) * m) / (np + 1);
+            const z = recortarSZ(recortarSZ(q, x => x.s - sk + 1e-7), x => sk + 1e-7 - x.s);
+            if (z.length >= 2) { const lo = z.reduce((x, y) => (y.z < x.z ? y : x)), hi = z.reduce((x, y) => (y.z > x.z ? y : x)); secundario(res, a3({ s: sk, z: lo.z }), a3({ s: sk, z: hi.z })); }
+          }
           const abajo = j > 0 || toca, arriba = j + 2 === frk.length && Math.abs(c.bd.z1 - zTope) < 1e-6;
           p3.forEach((x, i) => { const y = p3[(i + 1) % p3.length]; if ((abajo && Math.abs(x.z - z0) < 1e-6 && Math.abs(y.z - z0) < 1e-6) || (arriba && Math.abs(x.z - z1) < 1e-6 && Math.abs(y.z - z1) < 1e-6)) travesano(res, x, y); });
         }
@@ -536,19 +558,20 @@ function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter:
 }
 
 export function calcularPaneleria(bandas: BandaFachada[], pn: Paneleria): ResultadoPaneleria {
-  const res: ResultadoPaneleria = { paneles: [], montantes: [], travesanos: [], curvados: 0, carasInfo: [], vidrio: { n: 0, area: 0 }, opacos: { n: 0, area: 0 }, largoMontantes: 0, largoTravesanos: 0, alabeados: 0, caras: 0 };
+  const res: ResultadoPaneleria = { paneles: [], montantes: [], secundarios: [], largoSecundarios: 0, travesanos: [], curvados: 0, carasInfo: [], vidrio: { n: 0, area: 0 }, opacos: { n: 0, area: 0 }, largoMontantes: 0, largoTravesanos: 0, alabeados: 0, caras: 0 };
   const ap = Math.max(0, pn.antepecho ?? 0), inter = Math.max(0, Math.round(pn.intermedios ?? 0)), mod = Math.max(0.3, pn.modulo);
   const vistos = new Set<string>();
   const rep: Reparto = { ...pn, modulo: mod };
   const zTope = Math.max(...bandas.map(b => b.z1));
   const tol = toleranciaAlabeo(pn);
-  paneleriaPlana(bandas.filter(b => b.plana), rep, ap, inter, res, vistos, zTope, tol);
+  const dt = Math.max(0, pn.dintel ?? 0), np = Math.max(0, Math.min(8, Math.round(pn.parteluces ?? 0)));
+  paneleriaPlana(bandas.filter(b => b.plana), rep, ap, inter, res, vistos, zTope, tol, dt, np);
   // nombres de las caras: C1, C2… alrededor de la torre (por hacia dónde miran), de abajo hacia arriba
   res.carasInfo.sort((x, y) => parseFloat(x.id) - parseFloat(y.id) || x.z0 - y.z0).forEach((c, k) => { c.nombre = `C${k + 1}`; });
   bandas.filter(b => !b.plana).forEach(bd => {
     const h = bd.z1 - bd.z0; if (h <= 1e-6) return;
     const ts = bd.montantes ? bd.a.map((_, i) => i) : montantesAnillo(bd.a, rep);
-    const fr = filas(h, ap, inter);
+    const fr = filas(h, ap, inter, dt);
     const P = (t: number, s: number): P3 => { const a = enAnillo(bd.a, t), b = enAnillo(bd.b, t); return { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, z: bd.z0 + h * s }; };
     ts.forEach((t, k) => {
       const t2 = k + 1 < ts.length ? ts[k + 1] : ts[0] + bd.a.length;
@@ -560,6 +583,7 @@ export function calcularPaneleria(bandas: BandaFachada[], pn: Paneleria): Result
         const ar = newell([q[0], q[1], q[2]]).area + newell([q[0], q[2], q[3]]).area;
         if (ar < 1e-9) continue;
         res.paneles.push({ p: q, opaco: frk[j].opaco, area: ar });
+        if (!frk[j].opaco) for (let m = 1; m <= np; m++) { const tm = t + ((t2 - t) * m) / (np + 1); secundario(res, P(tm, frk[j].t), P(tm, frk[j + 1].t)); }
         if (j > 0 || toca) travesano(res, q[0], q[1]);
         if (j + 2 === frk.length && Math.abs(bd.z1 - zTope) < 1e-6) travesano(res, q[3], q[2]);
         const al = alabeo(q); if (al > tol) res.alabeados++; else if (al > 0.005) res.curvados++;
