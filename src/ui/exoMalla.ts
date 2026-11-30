@@ -64,7 +64,7 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
   cb.addEventListener('change', () => conMalla(x => { x.esquinas = cb.checked ? undefined : false; }));
   lab.append(cb, ' Nudos en las esquinas de la planta');
   fo.append(lab);
-  if (m.patron !== 'columnas' && m.patron !== 'warren') {
+  if (m.patron !== 'columnas' && m.patron !== 'warren' && m.patron !== 'espiral') {
     const lm = h('label', { class: 'campo-linea malla-linea', title: 'Un anillo también a media altura de cada módulo: rombos de medio módulo de alto (diagonales más paradas). Sin él, cada rombo ocupa dos módulos y hay la mitad de anillos' });
     const cm = h('input', { type: 'checkbox' }) as HTMLInputElement; cm.checked = m.anillosMedio !== false;
     cm.addEventListener('change', () => conMalla(x => { x.anillosMedio = cm.checked ? undefined : false; }));

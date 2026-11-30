@@ -485,9 +485,30 @@ describe('malla ceñida a la fachada (pedido del usuario, 30/11)', () => {
     const radioMedio = (gg: MallaGeo) => { const q = gg.nudos.filter(x => x.anillo < 0); return q.reduce((a, x) => a + Math.hypot(x.x - gg.cx, x.y - gg.cy), 0) / q.length; };
     expect(g8.nudos.filter(x => x.anillo < 0).length).toBe(r8.nudos.filter(x => x.anillo < 0).length);
     expect(radioMedio(g8)).toBeGreaterThan(radioMedio(r8) + 0.01);
-    // y se calcula igual (el modelo usa los nudos reales)
-    p.exo = { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true, cenida: true } };
-    const r = calcularProyecto(p);
-    expect(r).toBeTruthy();
+    // y se calcula (el modelo usa los nudos reales), un poco más rígida que la suelta del mismo pedido
+    p.calculo = { ...(p.calculo ?? {}), metodo: 'cirsoc' } as typeof p.calculo;
+    const ex = new ExoDeCalculo(p, calcularProyecto(p), 'cirsoc');
+    const dC = ex.datos('A', { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true, cenida: true } });
+    const dS = ex.datos('A', { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true } });
+    expect(dC, ex.ultimoError).not.toBeNull();
+    expect(dC!.r.caras[0].Jeq).toBeGreaterThan(dS!.r.caras[0].Jeq);
+  });
+});
+
+describe('malla en espiral (columnas y una diagonal por paño, siempre en el mismo sentido)', () => {
+  it('una diagonal por columna en cada anillo, sin anillos a media altura, y se calcula', () => {
+    const { p, def, zs } = gherkinM();
+    const d2: ExoDef = { ...def, malla: { patron: 'espiral', nudos: 12, esquinas: true } };
+    const g = mallaDe(p, { ...d2, malla: { ...d2.malla!, arriostrada: false } }, zs);
+    const cols = g.barras.filter(b => b.clase === 'columna').length, diags = g.barras.filter(b => b.clase === 'diagonal').length;
+    expect(diags).toBe(cols);
+    // todas giran para el mismo lado: el nudo de arriba está «después» en la vuelta
+    const sentido = g.barras.filter(b => b.clase === 'diagonal').map(b => { const A = g.nudos[b.a], B = g.nudos[b.b]; const [lo, hi] = A.z < B.z ? [A, B] : [B, A]; return ((((hi.t - lo.t) % 1) + 1) % 1) < 0.5 ? 1 : -1; });
+    expect(new Set(sentido).size).toBe(1);
+    p.calculo = { ...(p.calculo ?? {}), metodo: 'cirsoc' } as typeof p.calculo;
+    const ex = new ExoDeCalculo(p, calcularProyecto(p), 'cirsoc');
+    const d = ex.datos('A', d2);
+    expect(d, ex.ultimoError).not.toBeNull();
+    expect(d!.r.caras[0].Jeq).toBeGreaterThan(0);
   });
 });

@@ -126,7 +126,7 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
       if (!p.exo || !txt(v)) return;
       try {
         const x = JSON.parse(txt(v)), n = Number(x?.nudos);
-        if (!x || !['diagrid', 'columnas', 'hexagrid', 'warren', 'diagridColumnas'].includes(x.patron) || !(n >= 3)) return;
+        if (!x || !['diagrid', 'columnas', 'hexagrid', 'warren', 'diagridColumnas', 'espiral'].includes(x.patron) || !(n >= 3)) return;
         const m: NonNullable<NonNullable<Proyecto['exo']>['malla']> = { patron: x.patron, nudos: Math.round(n) };
         if (typeof x.esquinas === 'boolean') m.esquinas = x.esquinas;
         if (typeof x.arriostrada === 'boolean') m.arriostrada = x.arriostrada;

@@ -29,9 +29,9 @@ import { contornoAlViento, plantaDeNivel, puntosSilueta, type Punto } from './si
 import type { Barra, Cara, ClaseBarra, ExoDef, Nudo, Seccion } from './exo';
 import { separacionEje } from './exo';
 
-export type PatronMalla = 'diagrid' | 'columnas' | 'hexagrid' | 'warren' | 'diagridColumnas';
+export type PatronMalla = 'diagrid' | 'columnas' | 'hexagrid' | 'warren' | 'diagridColumnas' | 'espiral';
 /** los patrones con columnas (para sus tramos de sección) */
-export const conColumnas = (p: PatronMalla) => p === 'columnas' || p === 'warren' || p === 'diagridColumnas';
+export const conColumnas = (p: PatronMalla) => p === 'columnas' || p === 'warren' || p === 'diagridColumnas' || p === 'espiral';
 export interface MallaDef {
   patron: PatronMalla;
   /** nudos por anillo (en toda la vuelta) */
@@ -86,6 +86,7 @@ export const PATRONES_MALLA: Record<PatronMalla, { nombre: string; texto: string
   columnas: { nombre: 'Columnas y cruces', texto: 'Columnas que siguen la fachada de anillo en anillo y una cruz de San Andrés en cada paño.' },
   warren: { nombre: 'Columnas y una diagonal', texto: 'Columnas que siguen la fachada y una sola diagonal por paño, que cambia de sentido en cada módulo (zigzag, como una viga Warren). La mitad de diagonales que con cruces: más liviana y abierta, algo menos rígida.' },
   diagridColumnas: { nombre: 'Diagrid con columnas', texto: 'El diagrid de siempre más columnas que unen cada nudo con el de dos anillos más arriba (en la misma vertical): las columnas bajan el peso y el diagrid toma el viento.' },
+  espiral: { nombre: 'Espiral', texto: 'Columnas que siguen la fachada y una diagonal por paño, todas en el mismo sentido: suben girando alrededor de la torre como una hélice. Liviana y muy expresiva; con el viento, unas diagonales traccionan y otras comprimen, y la torre gira un poco con el corte (lo toma la rototraslación).' },
   hexagrid: { nombre: 'Hexagrid', texto: 'Panal de hexágonos sobre la fachada: una capa de diagonales y una de montantes, alternadas. Más abierto y liviano a la vista que el diagrid, pero menos rígido: trabaja en parte por flexión de los nudos.' },
 };
 
@@ -207,7 +208,7 @@ export function anillosMalla(def: ExoDef, zs: number[]): number[] {
   } else { bordes = []; for (let k = 0; k <= kTop; k += mod) bordes.push(k); }
   if (bordes[bordes.length - 1] !== kTop) bordes.push(kTop);
   bordes = [...new Set(bordes)].sort((a, b) => a - b);
-  if (m.patron === 'columnas' || m.patron === 'warren' || m.anillosMedio === false) return bordes;
+  if (m.patron === 'columnas' || m.patron === 'warren' || m.patron === 'espiral' || m.anillosMedio === false) return bordes;
   const out: number[] = [];
   bordes.forEach((k, i) => { out.push(k); const s = bordes[i + 1]; if (s !== undefined && s - k >= 2) out.push(Math.round((k + s) / 2)); });
   return [...new Set(out)].sort((a, b) => a - b);
@@ -340,6 +341,8 @@ export function mallaDe(p: Proyecto, def: ExoDef, zs: number[]): MallaGeo {
         const sig = orden[(i + 1) % orden.length], c0 = cercano(arriba, nudos[id].t), c1 = cercano(arriba, nudos[sig].t);
         barra('columna', id, c0);
         // con cruces, las dos diagonales del paño; en zigzag, una sola que cambia de sentido en cada módulo
+        // espiral: una diagonal por paño, siempre en el mismo sentido (las diagonales suben girando, como una hélice)
+        if (m.patron === 'espiral') { barra('diagonal', id, c1); return; }
         if (m.patron !== 'warren' || r % 2 === 0) barra('diagonal', id, c1);
         if (m.patron !== 'warren' || r % 2 === 1) barra('diagonal', sig, c0);
       });
