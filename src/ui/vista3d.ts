@@ -608,6 +608,14 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const parte = (l: Parte[], pos: number[], ruta: string[], f: () => void) => { const ini = pos.length / 3; f(); if (pos.length / 3 > ini) l.push({ ruta, ini, fin: pos.length / 3 }); };
     const lineas = (lin: number[], color: string, opacidad: number) => { if (!lin.length) return; const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(lin, 3)); grupo.add(new THREE.LineSegments(gl, new THREE.LineBasicMaterial({ color: new THREE.Color(color), transparent: opacidad < 1, opacity: opacidad }))); };
     const v3 = (q: { x: number; y: number; z?: number }, z = q.z ?? 0) => { const c = corr(z); return [q.x + c.x, z, -(q.y + c.y)]; };
+    // donde la carpintería toca las losas, abajo y arriba de cada piso: una línea del color de la losa (así se lee dónde
+    // empieza y termina el vidrio de cada piso)
+    {
+      const enc: number[] = [], vistos = new Set<string>();
+      const anillo = (q: { x: number; y: number }[], z: number) => { const k = `${z.toFixed(3)}|${q.length}|${q[0]?.x.toFixed(3)}`; if (vistos.has(k)) return; vistos.add(k); for (let j = 0; j < q.length; j++) enc.push(...v3(q[j], z + 0.02), ...v3(q[(j + 1) % q.length], z + 0.02)); };
+      bandas.forEach(bd => { anillo(bd.a, bd.z0); anillo(bd.b, bd.z1); });
+      lineas(enc, css('--losa', '#0c8a73'), 0.85);
+    }
     if (liviano) {
       const pos: number[] = [], partes: Parte[] = [];
       bandas.forEach(bd => parte(partes, pos, [`Carpintería ${piso(bd.z0)}`], () => { const m = bd.a.length; for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); } }));

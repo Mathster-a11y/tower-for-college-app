@@ -302,13 +302,14 @@ export function bandasFachada(p: Proyecto, _preparar?: unknown): BandaFachada[] 
     if (md === 'sin') { k++; continue; }
     const plana = esPlana(tramoEn(p, nivs[k].n.cota));
     if (md === 'losa') {
-      const pts = ccwP(puntosSilueta(contorno(nivs[k].i), 8));
+      // (de a 3°: con 8° las esquinas redondeadas se veían facetadas en el 3D; los paños siguen siendo planos)
+      const pts = ccwP(puntosSilueta(contorno(nivs[k].i), 3));
       out.push({ z0: nivs[k].n.cota, z1: nivs[k + 1].n.cota, modo: 'losa', a: pts, b: pts, plana });
       k++; continue;
     }
     let f = k + 1;
     while (f + 1 < nivs.length && modo(nivs[f].n.cota) === 'continua' && esPlana(tramoEn(p, nivs[f].n.cota)) === plana) f++;
-    const rs = nivs.slice(k, f + 1).map(x => ccwP(puntosSilueta(contorno(x.i), plana ? 8 : 3)));
+    const rs = nivs.slice(k, f + 1).map(x => ccwP(puntosSilueta(contorno(x.i), 3)));
     if (plana) {
       for (let j = 0; j + 1 < rs.length; j++) {
         const z0 = nivs[k + j].n.cota, z1 = nivs[k + j + 1].n.cota;

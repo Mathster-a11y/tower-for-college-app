@@ -2843,6 +2843,7 @@ export function montarPlanta(cont: HTMLElement) {
       svg.appendChild(tx);
     }
     // con arcos y Béziers de verdad: la losa curva se ve suave a cualquier zoom (antes, tramos de 10°)
+    svg.classList.toggle('con-areas', verAreas);   // (con las áreas a la vista, la losa se apaga para no competir)
     const pathC = el('path', { d: caminoSilueta(pl.silueta, X, Y), class: 'contorno' + (modo === 'silueta' && !editaCarp ? ' editando' : '') });
     svg.appendChild(pathC);
     if (modo === 'silueta') {
