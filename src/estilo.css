@@ -2558,6 +2558,9 @@ dialog.tarjeta.tabla-perfil { width: min(760px, calc(100vw - 32px)); max-width: 
 .bandeja-cartas > .calco-panel.movible { padding-top: 6px; }
 /* la carta compacta de una herramienta (Copiar, Mover…) va en fila y sin título: los botones, al final y en la línea */
 .colocar-panel.compacto > .carta-botones { order: 0; align-self: center; margin: 0; }
+/* carta de la losa: el selector Losa | Carpintería en su renglón, a todo el ancho y sin los botones de la carta encima */
+.silueta-panel > .seg[aria-label="Contorno a editar"] { display: flex; width: 100%; margin: 2px 0 4px; }
+.silueta-panel > .seg[aria-label="Contorno a editar"] > button { flex: 1 1 0; min-width: 0; }
 
 /* Desplegable del chip de estado: qué no verifica, qué hacer y adónde ir (avisosCalculo.ts) */
 .avisos-pop { position: fixed; z-index: 60; width: min(440px, calc(100vw - 16px)); max-height: min(70vh, 620px); overflow: auto; overscroll-behavior: contain; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 10px 32px rgba(0,0,0,.25); font-size: 12.5px; }

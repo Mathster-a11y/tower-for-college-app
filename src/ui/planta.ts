@@ -1062,10 +1062,10 @@ export function montarPlanta(cont: HTMLElement) {
           estado.cambiar(pp => { pp.carpinteriaFija = true; pp.niveles.forEach(nv => { nv.carpinteria = car.v.map(q => JSON.parse(JSON.stringify(q))); delete nv.carpManual; delete nv.carpinteriaPartida; }); });
           mensaje(`Carpintería de ${n.nombre} en los ${estado.proyecto.niveles.length} niveles, fija (desenganchada de las losas): el viento (túneles y presiones) la usa en toda la torre. Ctrl+Z deshace.`);
         }, 'La misma carpintería en todos los pisos, desenganchada de las losas: lo que usan el túnel 2D, el túnel 3D y las presiones en cada piso'))] : [];
-        panelSil.append(que, b(`Carpintería de ${n.nombre}`), ...estadoCarpLosas(), linea(tn ? `en este nivel: ${NOMBRE_MODO[tn.modo].toLowerCase()}${car ? ` · a máx ${f2(car.a)} × b máx ${f2(car.b)} m` : ''}` : 'este nivel queda debajo del primer tramo (a mano)'), ...piso, ...igualar, segue);
+        panelSil.append(b(`Carpintería de ${n.nombre}`), que, ...estadoCarpLosas(), linea(tn ? `en este nivel: ${NOMBRE_MODO[tn.modo].toLowerCase()}${car ? ` · a máx ${f2(car.a)} × b máx ${f2(car.b)} m` : ''}` : 'este nivel queda debajo del primer tramo (a mano)'), ...piso, ...igualar, segue);
         return;
       }
-      panelSil.append(que, b(`Carpintería de ${n.nombre}`), segue,
+      panelSil.append(b(`Carpintería de ${n.nombre}`), que, segue,
         linea(!car ? 'sin carpintería: arrastrá un vértice y se copia la silueta de la losa' : car.propia ? 'propia de este nivel' : 'heredada de otro nivel (de arriba o, si arriba no hay, de abajo; se copia al editarla)'),
         ...(car ? [linea(`a máx ${f2(car.a)} × b máx ${f2(car.b)} m · área ${areaSilueta(car.v).toFixed(1).replace('.', ',')} m²`)] : []),
         linea(`la planilla usa B × L = ${pl.B} × ${pl.L} m${car && (Math.abs(car.a - pl.B) > 0.01 || Math.abs(car.b - pl.L) > 0.01) ? ' (distinto de la caja)' : ''}`),
@@ -1211,7 +1211,7 @@ export function montarPlanta(cont: HTMLElement) {
       Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Importar' }),
       dxf, importar3D(),
     ];
-    panelSil.append(que, b(`Silueta de ${n.nombre}`), origen,
+    panelSil.append(b(`Losa de ${n.nombre}`), que, origen,
       linea(`área ${areaSilueta(pl.silueta).toFixed(1).replace('.', ',')} m² · caja ${caja.B.toFixed(2).replace('.', ',')} × ${caja.L.toFixed(2).replace('.', ',')} m · la planilla usa B × L = ${pl.B} × ${pl.L} m`),
       // los avisos de una losa generada van siempre arriba: lo que se edite a mano se pierde
       ...avisoLoft, ...avisoPerfil, ...(bSoltar.length ? [h2(...bSoltar)] : []),
