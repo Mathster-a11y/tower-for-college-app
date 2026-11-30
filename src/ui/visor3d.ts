@@ -1,7 +1,7 @@
 /**
  * Etapa «Vista 3D» (al final del riel, debajo de Exoesqueleto): la torre en grande con estilos de dibujo (sombreado,
  * transparente, alambre, texturado, render y render parcial), color por dato, cámaras (perspectiva o paralela;
- * isométrica, dimétrica, trimétrica, planta, frente, contrafrente y laterales) con un cubo de navegación, cortes en
+ * isométrica, dimétrica, trimétrica, planta, frente, contrafrente y laterales) con una esfera de vistas (caras A, A′, B, B′, arriba, abajo y esquinas), cortes en
  * planta y en alzado con el relleno de lo cortado, pisos separados, aislar y rayos X, elegir un muro tocándolo (y verlo
  * en la planta), vistas guardadas en el proyecto y la imagen para guardar. No cambia el cálculo.
  */
@@ -22,6 +22,7 @@ type Api = {
   elegirEn: (x: number, y: number) => { muro?: string; nivel?: number; punto: THREE.Vector3 } | null;
   camaraAhora: () => { pos: [number, number, number]; obj: [number, number, number]; zoom: number };
   ponerCamara: (c: { pos: [number, number, number]; obj: [number, number, number]; zoom: number }) => void;
+  animarDesde: (c0: { pos: [number, number, number]; obj: [number, number, number]; zoom: number }) => void;
   orientacion: () => THREE.Quaternion;
   alCambiarCamara: (f: () => void) => void;
 };
@@ -44,11 +45,11 @@ const VISTAS: [Vista3D, string, string][] = [
   ['iso', 'Isométrica', 'Los tres ejes con el mismo ángulo (35,26° desde el suelo)'],
   ['dimetrica', 'Dimétrica', 'Dos ejes iguales (a 45° en planta, 20,7° desde el suelo)'],
   ['trimetrica', 'Trimétrica', 'Los tres ejes distintos (a 30° en planta, 25° desde el suelo)'],
-  ['planta', 'Planta', 'Desde arriba'],
-  ['frente', 'Frente', 'Desde el −y de la planta (la cara que recibe el viento A)'],
-  ['contrafrente', 'Contrafrente', 'Desde el +y de la planta'],
-  ['izquierda', 'Lateral izq.', 'Desde el −x de la planta'],
-  ['derecha', 'Lateral der.', 'Desde el +x de la planta'],
+  ['planta', 'Arriba', 'Desde arriba (la planta)'],
+  ['frente', 'A', 'Cara A: desde el −y de la planta (la cara que recibe el viento A)'],
+  ['contrafrente', 'A′', 'Cara A′: desde el +y de la planta (la de atrás del viento A)'],
+  ['izquierda', 'B', 'Cara B: desde el −x de la planta (la cara que recibe el viento B)'],
+  ['derecha', 'B′', 'Cara B′: desde el +x de la planta (la de atrás del viento B)'],
 ];
 
 /** sección del panel, abierta de entrada (los controles se usan todo el tiempo); se recuerda si se pliega */
@@ -120,12 +121,7 @@ export function panelVisor(c: H) {
     seg([['perspectiva', 'Perspectiva', 'Como la ve el ojo: lo lejano, más chico'], ['paralela', 'Paralela', 'Sin fuga: las medidas paralelas se ven iguales (axonometría, planta y alzados)']] as ['perspectiva' | 'paralela', string, string][],
       cfg.proyeccion, v => { cfg.proyeccion = v; cambio(); }),
     h('p', { class: 'nota' }, 'Punto de vista'),
-    seg(VISTAS, cfg.vista, v => {
-      cfg.vista = v;
-      // las axonometrías, la planta y los alzados se dibujan en paralela (se puede volver a perspectiva)
-      if (v !== 'libre') cfg.proyeccion = 'paralela';
-      cambio();
-    }, 'seg vistas-visor'));
+    seg(VISTAS, cfg.vista, v => irVista(v), 'seg vistas-visor'));
   const bEnc = h('button', { type: 'button', title: 'Vuelve al punto de vista elegido, con la torre entera' }, 'Encuadrar');
   bEnc.addEventListener('click', () => api?.encuadrar());
   camara.cuerpo.append(h('div', { class: 'fila-acciones' }, bEnc));
@@ -278,48 +274,137 @@ function pintarInfoMuro() {
 }
 let oyendoSeleccion = false;
 
-// ------------------------------------------------------------------------------------------------ cubo de navegación
-const CARAS: { vista: Vista3D | null; texto: string; t: string }[] = [
-  { vista: 'frente', texto: 'Frente', t: 'translateZ(var(--m))' },
-  { vista: 'contrafrente', texto: 'Contra', t: 'rotateY(180deg) translateZ(var(--m))' },
-  { vista: 'derecha', texto: 'Der.', t: 'rotateY(90deg) translateZ(var(--m))' },
-  { vista: 'izquierda', texto: 'Izq.', t: 'rotateY(-90deg) translateZ(var(--m))' },
-  { vista: 'planta', texto: 'Planta', t: 'rotateX(90deg) translateZ(var(--m))' },
-  { vista: null, texto: 'Abajo', t: 'rotateX(-90deg) translateZ(var(--m))' },
+// ------------------------------------------------------------------------------------------------ esfera de vistas
+/**
+ * Esfera de vistas (pedido del usuario, 30/11, con su dibujo): una esfera con seis óvalos, las caras A, A′, B, B′ (de
+ * los vientos), Arriba y Abajo, que gira con la cámara. Tocar un óvalo lleva a esa vista; tocar el verde entre tres
+ * óvalos, a la isométrica desde esa esquina. La cámara gira hasta la vista nueva (no salta). Colores sin rojo ni azul
+ * (en la app son tracción y compresión).
+ */
+type Polo = { vista: Vista3D; txt: string; d: [number, number, number]; cls: string; t: string };
+const POLOS: Polo[] = [
+  { vista: 'planta', txt: 'Arriba', d: [0, 1, 0], cls: 'up', t: 'Desde arriba (la planta)' },
+  { vista: 'abajo', txt: 'Abajo', d: [0, -1, 0], cls: 'up', t: 'Desde abajo' },
+  { vista: 'frente', txt: 'A', d: [0, 0, 1], cls: 'a', t: 'Cara A (recibe el viento A)' },
+  { vista: 'contrafrente', txt: 'A′', d: [0, 0, -1], cls: 'a2', t: 'Cara A′ (atrás del viento A)' },
+  { vista: 'izquierda', txt: 'B', d: [-1, 0, 0], cls: 'b', t: 'Cara B (recibe el viento B)' },
+  { vista: 'derecha', txt: 'B′', d: [1, 0, 0], cls: 'b2', t: 'Cara B′ (atrás del viento B)' },
 ];
-function cuboNavegacion(): { el: H; actualizar: () => void } {
-  const cubo = h('div', { class: 'cubo' });
-  const el = h('div', { class: 'cubo-nav', role: 'group', 'aria-label': 'Cubo de navegación' }, h('div', { class: 'escena-cubo' }, cubo));
-  CARAS.forEach(c => {
-    const f = c.vista ? h('button', { type: 'button', class: 'cara', title: `Ver desde: ${c.texto}` }, c.texto) : h('div', { class: 'cara', 'aria-hidden': 'true' }, c.texto);
-    f.style.transform = c.t;
-    if (c.vista) { const v = c.vista; f.addEventListener('click', () => irVista(v)); }
-    cubo.append(f);
+/** radio angular de cada óvalo (rad): entre tres óvalos queda el verde de la esquina */
+const ALFA = 0.62;
+function nombreEsquina(sx: number, sy: number, sz: number) {
+  return `Isométrica desde la esquina ${sz > 0 ? 'A' : 'A′'}–${sx < 0 ? 'B' : 'B′'}, ${sy > 0 ? 'desde arriba' : 'desde abajo'}`;
+}
+function esferaVistas(): { el: H; actualizar: () => void } {
+  // se pinta punto por punto en un canvas: cada óvalo se ve exactamente lo que asoma de la esfera, con su sombreado
+  const T = 60;
+  const cv = document.createElement('canvas');
+  cv.className = 'esfera-svg'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', 'Esfera de vistas');
+  const g = cv.getContext('2d')!;
+  const el = h('div', { class: 'esfera-nav', role: 'group', 'aria-label': 'Esfera de vistas: tocá una cara o una esquina' });
+  el.append(cv as unknown as H);
+  // botones invisibles para el teclado y los lectores de pantalla
+  const acc = h('div', { class: 'esfera-acc' });
+  POLOS.forEach(p => { const b = h('button', { type: 'button', title: p.t }, p.txt); b.addEventListener('click', () => irVista(p.vista)); acc.append(b); });
+  el.append(acc);
+  const ejes = POLOS.map(p => new THREE.Vector3(...p.d));
+  const cosA = Math.cos(ALFA);
+  let resaltado = '';
+  /** el punto de la esfera (en el mundo) bajo (px, py) en px del elemento, o null si cae afuera */
+  const puntoEn = (px: number, py: number) => {
+    const x = (px - T / 2) / (T / 2 - 2), y = -(py - T / 2) / (T / 2 - 2), r2 = x * x + y * y;
+    if (r2 > 1) return null;
+    return new THREE.Vector3(x, y, Math.sqrt(1 - r2)).applyQuaternion(api?.orientacion() ?? new THREE.Quaternion());
+  };
+  /** qué hay en una dirección del mundo: una cara (si cae en su óvalo) o la esquina de ese octante */
+  const queHay = (w: THREE.Vector3): { vista: Vista3D; t: string } => {
+    for (let i = 0; i < POLOS.length; i++) if (w.dot(ejes[i]) > cosA) return { vista: POLOS[i].vista, t: POLOS[i].t };
+    const sx = w.x >= 0 ? 1 : -1, sy = w.y >= 0 ? 1 : -1, sz = w.z >= 0 ? 1 : -1;
+    return { vista: `esq${sx > 0 ? '+' : '-'}${sy > 0 ? '+' : '-'}${sz > 0 ? '+' : '-'}` as Vista3D, t: nombreEsquina(sx, sy, sz) };
+  };
+  const coords = (e: MouseEvent): [number, number] => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * T, ((e.clientY - r.top) / r.height) * T]; };
+  cv.addEventListener('pointermove', e => {
+    const w = puntoEn(...coords(e)), q = w ? queHay(w) : null;
+    cv.style.cursor = q ? 'pointer' : 'default';
+    cv.title = q?.t ?? '';
+    const k = q?.vista ?? '';
+    if (k !== resaltado) { resaltado = k; actualizar(); }
   });
-  const bIso = h('button', { type: 'button', class: 'iso', title: 'Isométrica' }, 'Iso');
-  bIso.addEventListener('click', () => irVista('iso'));
-  el.append(bIso);
-  const S = new THREE.Matrix4().makeScale(1, -1, 1), M = new THREE.Matrix4();
+  cv.addEventListener('pointerleave', () => { if (resaltado) { resaltado = ''; actualizar(); } });
+  cv.addEventListener('click', e => { const w = puntoEn(...coords(e)); if (w) irVista(queHay(w).vista); });
+  /** un color de CSS como [r, g, b] */
+  const rgb = (v: string, def: string): [number, number, number] => {
+    g.fillStyle = def; g.fillStyle = getComputedStyle(el).getPropertyValue(v).trim() || def;
+    const c = g.fillStyle as string;
+    if (c.startsWith('#')) return [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
+    const m = c.match(/[\d.]+/g) ?? ['0', '0', '0']; return [+m[0], +m[1], +m[2]];
+  };
+  const qInv = new THREE.Quaternion(), v = new THREE.Vector3(), L = new THREE.Vector3(-0.45, 0.55, 0.7).normalize();
   const actualizar = () => {
     if (!api) return;
-    // la cámara ve el mundo con R⁻¹; en CSS el eje y va hacia abajo: S · R⁻¹ · S
-    M.makeRotationFromQuaternion(api.orientacion()).invert().premultiply(S).multiply(S);
-    cubo.style.transform = `matrix3d(${M.elements.map(x => x.toFixed(5)).join(',')})`;
+    const dpr = Math.min(3, Math.max(1, Math.round(devicePixelRatio || 1))), N = T * dpr;
+    if (cv.width !== N) { cv.width = cv.height = N; }
+    const q = api.orientacion();
+    qInv.copy(q).invert();
+    const verde = rgb('--esf', '#3cbf5c'), up = rgb('--esf-up', '#e9edf1'), a = rgb('--esf-a', '#e2a72e'), b = rgb('--esf-b', '#9a5bc0');
+    const osc = (c: [number, number, number]) => c.map(x => x * 0.72) as [number, number, number];
+    const col = [up, up, a, osc(a), b, osc(b)];
+    const img = g.createImageData(N, N), d = img.data, R = N / 2 - 2 * dpr;
+    const iRes = POLOS.findIndex(p => p.vista === resaltado), esqRes = resaltado.startsWith('esq') ? resaltado : '';
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = (i + 0.5 - N / 2) / R, y = -(j + 0.5 - N / 2) / R, r2 = x * x + y * y;
+      if (r2 > 1 + 2 / R) continue;
+      const rr = Math.sqrt(r2), al = Math.max(0, Math.min(1, (1 - rr) * R + 0.5));
+      const z = Math.sqrt(Math.max(0, 1 - r2));
+      v.set(x, y, z).applyQuaternion(q);
+      let k = -1, m = -2;
+      for (let p = 0; p < 6; p++) { const dp = v.x * ejes[p].x + v.y * ejes[p].y + v.z * ejes[p].z; if (dp > m) { m = dp; k = p; } }
+      const dentro = m > cosA;
+      let c = dentro ? col[k] : verde;
+      // el borde del óvalo, una línea oscura de ~1 px de pantalla
+      const ang = Math.acos(Math.min(1, m)), anchoBorde = 1.1 / (R * Math.max(0.55, z));
+      const borde = Math.abs(ang - ALFA) < anchoBorde;
+      // luz: difusa desde arriba a la izquierda y un brillo chico
+      const lam = Math.max(0, x * L.x + y * L.y + z * L.z), luz = 0.62 + 0.45 * lam + 0.25 * Math.pow(lam, 24);
+      let f = luz;
+      if ((dentro && k === iRes) || (!dentro && esqRes && esqRes === `esq${v.x >= 0 ? '+' : '-'}${v.y >= 0 ? '+' : '-'}${v.z >= 0 ? '+' : '-'}`)) f *= 1.22;
+      if (borde) { c = [25, 25, 25]; f = 1; }
+      if (rr > 1 - 1.2 / R) { c = [20, 20, 20]; f = 1; }
+      const o = (j * N + i) * 4;
+      d[o] = Math.min(255, c[0] * f); d[o + 1] = Math.min(255, c[1] * f); d[o + 2] = Math.min(255, c[2] * f); d[o + 3] = 255 * al;
+    }
+    g.putImageData(img, 0, 0);
+    // los nombres de las caras que miran hacia acá
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    POLOS.forEach((p, i) => {
+      v.copy(ejes[i]).applyQuaternion(qInv);
+      if (v.z < 0.3) return;
+      const fs = (p.txt.length > 2 ? 9 : 13) * dpr * (0.55 + 0.45 * v.z);
+      g.font = `700 ${fs.toFixed(1)}px ${getComputedStyle(el).fontFamily || 'system-ui'}`;
+      g.fillStyle = 'rgba(17,17,17,.9)';
+      // (cerca del borde, el nombre se mete un poco para que no se corte)
+      const w = g.measureText(p.txt).width, rad = Math.hypot(v.x, v.y) * R * 0.98, lim = Math.max(0, R - Math.max(w / 2, fs / 2) - 2 * dpr);
+      const k = rad > lim && rad > 1e-6 ? lim / rad : 1;
+      g.fillText(p.txt, N / 2 + R * v.x * 0.98 * k, N / 2 - R * v.y * 0.98 * k + fs * 0.04);
+    });
   };
   return { el, actualizar };
 }
 function irVista(v: Vista3D) {
+  const c0 = api?.camaraAhora();
   cfg.vista = v;
+  // las axonometrías, la planta y los alzados se dibujan en paralela (se puede volver a perspectiva)
   if (v !== 'libre') cfg.proyeccion = 'paralela';
   cambio();
   api?.encuadrar();
+  if (c0) api?.animarDesde(c0);
 }
 
 export function centroVisor(c: H) {
   if (!caja) {
     caja = h('div', { class: 'vista3d grande visor3d' });
     const v = caja;
-    const cubo = cuboNavegacion();
+    const cubo = esferaVistas();
     requestAnimationFrame(() => {
       void import('./vista3d').then(m => {
         api = (m.montar3D(v, { deformada: () => false, roto: () => null, etiquetas: false, presentacion: () => cfg }) as Api | undefined) ?? null;
@@ -331,7 +416,7 @@ export function centroVisor(c: H) {
     });
     // tocar (sin arrastrar) elige el muro; tocar el fondo suelta la elección
     let ini: { x: number; y: number; id: number } | null = null;
-    v.addEventListener('pointerdown', e => { ini = (e.target as Element).closest('.cubo-nav') || e.button !== 0 ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+    v.addEventListener('pointerdown', e => { ini = (e.target as Element).closest('.esfera-nav') || e.button !== 0 ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });
     v.addEventListener('pointerup', e => {
       const a = ini; ini = null;
       if (!a || a.id !== e.pointerId || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 6 || !api) return;

@@ -907,7 +907,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     // ráfaga: la deformada va y vuelve entre la torre quieta y la exageración elegida
     if (roto && estado.roto3d.animar) { animando = true; mover(fMax * (0.5 - 0.5 * Math.cos(((performance.now() - t0) / 2600) * 2 * Math.PI))); }
     else if (animando) { animando = false; mover(fMax); }
-    const movio = controles.update();
+    if (anim) pasoAnim();
+    const movio = controles.update() || !!anim;
     const ahora = performance.now();
     if (!(movio || hayQueDibujar || animando || ahora - ultimoCuadro > 1000)) return;
     hayQueDibujar = false; ultimoCuadro = ahora;
@@ -938,7 +939,38 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     cam.position.fromArray(c.pos); controles.target.fromArray(c.obj);
     cam.zoom = c.zoom > 0 ? c.zoom : 1; cam.updateProjectionMatrix(); controles.update(); pedirCuadro();
   }
-  /** hacia dónde mira la cámara (el cubo de navegación lo sigue) */
+  /**
+   * giro animado (esfera de vistas): de la cámara «c0» a la de ahora (ya encuadrada en la vista nueva) en 0,6 s, girando
+   * alrededor de la torre (la dirección va por el arco más corto) y acercándose o alejándose a la vez
+   */
+  type Cam = ReturnType<typeof camaraAhora>;
+  let anim: { t0: number; c0: Cam; c1: Cam } | null = null;
+  const DUR = 600;
+  function animarDesde(c0: Cam) {
+    const c1 = camaraAhora();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (c0.pos.every((x, i) => Math.abs(x - c1.pos[i]) < 1e-3) && c0.obj.every((x, i) => Math.abs(x - c1.obj[i]) < 1e-3)) return;
+    anim = { t0: performance.now(), c0, c1 };
+    pasoAnim();
+  }
+  function pasoAnim() {
+    if (!anim) return;
+    const t = Math.min(1, (performance.now() - anim.t0) / DUR), e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+    const T0 = new THREE.Vector3().fromArray(anim.c0.obj), T1 = new THREE.Vector3().fromArray(anim.c1.obj);
+    const D0 = new THREE.Vector3().fromArray(anim.c0.pos).sub(T0), D1 = new THREE.Vector3().fromArray(anim.c1.pos).sub(T1);
+    const l0 = D0.length() || 1, l1 = D1.length() || 1, u0 = D0.clone().divideScalar(l0), u1 = D1.clone().divideScalar(l1);
+    const q = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(u0, u1), e);
+    const T = T0.lerp(T1, e);
+    controles.target.copy(T);
+    cam.position.copy(T).addScaledVector(u0.applyQuaternion(q), l0 + (l1 - l0) * e);
+    cam.zoom = anim.c0.zoom + (anim.c1.zoom - anim.c0.zoom) * e; cam.updateProjectionMatrix();
+    controles.update();
+    if (t >= 1) anim = null;
+    pedirCuadro();
+  }
+  // si la persona agarra la vista mientras gira, el giro se corta ahí
+  controles.addEventListener('start', () => { anim = null; });
+  /** hacia dónde mira la cámara (la esfera de vistas lo sigue) */
   const orientacion = () => cam.quaternion;
-  return { construir, encuadrar, tamaño, elegirEn, camaraAhora, ponerCamara, orientacion, alCambiarCamara: (f: () => void) => controles.addEventListener('change', f) };
+  return { construir, encuadrar, tamaño, elegirEn, camaraAhora, ponerCamara, animarDesde, orientacion, alCambiarCamara: (f: () => void) => controles.addEventListener('change', f) };
 }

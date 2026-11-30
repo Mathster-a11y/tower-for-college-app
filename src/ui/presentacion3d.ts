@@ -16,7 +16,9 @@ import { plantaDeNivel } from '../engine/silueta';
 import { discretizarCurva } from '../engine/curvas';
 
 export type Estilo3D = 'sombreado' | 'transparente' | 'alambre' | 'texturado' | 'render';
-export type Vista3D = 'libre' | 'iso' | 'dimetrica' | 'trimetrica' | 'planta' | 'frente' | 'contrafrente' | 'izquierda' | 'derecha';
+/** «esq» + los signos de x, y, z (en three) de la esquina desde donde se mira: la isométrica de esa esquina (esfera de vistas) */
+export type VistaEsquina = `esq${'+' | '-'}${'+' | '-'}${'+' | '-'}`;
+export type Vista3D = 'libre' | 'iso' | 'dimetrica' | 'trimetrica' | 'planta' | 'abajo' | 'frente' | 'contrafrente' | 'izquierda' | 'derecha' | VistaEsquina;
 /** color por dato: cada muro pintado según un número de la app (una rampa de un solo tono; rojo y azul no: son tracción y compresión) */
 export type ColorPor = 'no' | 'espesor' | 'parte' | 'cuantia';
 export interface Presentacion3D {
@@ -49,11 +51,15 @@ export function direccionVista(v: Vista3D): THREE.Vector3 | null {
     case 'dimetrica': return dirAz(45, 20.7);                                   // dos ejes iguales
     case 'trimetrica': return dirAz(30, 25);                                    // los tres distintos
     case 'planta': return new THREE.Vector3(0, 1, 1e-4).normalize();            // desde arriba, el +y de la planta hacia arriba
+    case 'abajo': return new THREE.Vector3(0, -1, 1e-4).normalize();            // desde abajo
     case 'frente': return new THREE.Vector3(0, 0, 1);                           // desde el −y de la planta (la cara del viento A)
     case 'contrafrente': return new THREE.Vector3(0, 0, -1);
     case 'izquierda': return new THREE.Vector3(-1, 0, 0);
     case 'derecha': return new THREE.Vector3(1, 0, 0);
-    default: return null;
+    default: {
+      const m = /^esq([+-])([+-])([+-])$/.exec(v);
+      return m ? new THREE.Vector3(m[1] === '+' ? 1 : -1, m[2] === '+' ? 1 : -1, m[3] === '+' ? 1 : -1).normalize() : null;
+    }
   }
 }
 
