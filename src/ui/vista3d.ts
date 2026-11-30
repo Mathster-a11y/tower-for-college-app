@@ -19,7 +19,8 @@ import { prepararSecciones } from '../engine/loft';
 import { bandasFachada, calcularPaneleria } from '../engine/carpinteria';
 import { datosExo, momentoTabiques } from './exo';
 import { nivelesOutrigger } from '../engine/exo';
-import { diagridCircular, radiosFachada, type DiagridCircular } from '../engine/diagridCircular';
+import { diagridCircular, type DiagridCircular } from '../engine/diagridCircular';
+import { barrasMalla, cilindro, colorEsfuerzo, esfuerzosCircular, radioBarra } from './barras3d';
 import { fibrasDireccion, peorFibraPorMuro } from '../engine/fibras';
 import { prismasCalados, solidosEnAltura } from '../engine/aberturas';
 import { TENSION_ADM } from '../engine/verificaciones';
@@ -444,37 +445,15 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
    * peso de las losas que apoyan en él; es la lectura del cálculo con caras planas, repartida en la vuelta.
    */
   function agregarExoCircular(dc: DiagridCircular) {
-    const d = datosExo(estado.dir);
     const acero = new THREE.Color(css('--ink2', '#6b7480')), cT = new THREE.Color(css('--traccion', '#e24b4a')), cC = new THREE.Color(css('--compresion', '#378add'));
-    const eje = new THREE.Vector3(0, 1, 0);
-    const def = estado.proyecto.exo!;
-    const interp = (vs: number[], zs: number[], z: number) => { const k = zs.findIndex(q => q >= z - 1e-9); return k <= 0 ? vs[Math.max(0, k)] ?? 0 : vs[k - 1] + ((vs[k] - vs[k - 1]) * (z - zs[k - 1])) / (zs[k] - zs[k - 1] || 1); };
-    const Mexo = (z: number) => (d ? interp(d.r.Msin.map((m, k) => m - d.r.Mtab[k]), d.r.zs, z) : 0);
-    // peso que baja por el diagrid: la franja de losa de cada piso que apoya en él, de arriba hasta z
-    const franja = def.losas?.franja ?? 0, q = (def.losas?.qD ?? 0.7) + 0.5 * (def.losas?.qL ?? 0.2);
-    const radioEn = radiosFachada(estado.proyecto);
-    const pesos = estado.proyecto.niveles.filter(n => n.cota > 0).map(n => { const R = radioEn(n.cota); return { z: n.cota, P: franja > 0 ? Math.PI * (R * R - Math.max(0, R - franja) ** 2) * q : 0 }; });
-    const G = (z: number) => pesos.filter(x => x.z > z + 1e-6).reduce((a, x) => a + x.P, 0);
-    const nMax = { v: 1e-9 };
-    const esf = dc.barras.map(b => {
-      if (b.clase !== 'diagonal') return 0;
-      const zm = (b.a.z + b.b.z) / 2, R = radioEn(zm) || 1, L = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y, b.b.z - b.a.z), sen = Math.abs(b.b.z - b.a.z) / (L || 1);
-      // viento A hacia +y: del lado y < 0 tracciona; viento B hacia +x: del lado x < 0
-      const s = estado.dir === 'A' ? -Math.sin(b.th) : -Math.cos(b.th);
-      const N = ((Mexo(zm) * s) / (dc.n * R) - G(zm) / (2 * dc.n)) / (sen || 1);
-      nMax.v = Math.max(nMax.v, Math.abs(N));
-      return N;
-    });
+    const def = estado.proyecto.exo!, { N, Nmax } = esfuerzosCircular(dc);
     const matAnillo = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
-    const rd = Math.max(0.15, Math.min(0.35, (def.diagonal?.b ?? 0.4) * 0.6)), ra = Math.max(0.12, Math.min(0.3, (def.viga?.b ?? 0.3) * 0.5));
     const cuenta = new Map<string, number>();
     dc.barras.forEach((b, i) => {
-      const A = new THREE.Vector3(b.a.x, b.a.z, -b.a.y), Bv = new THREE.Vector3(b.b.x, b.b.z, -b.b.y), L = A.distanceTo(Bv);
-      if (L < 1e-6) return;
-      const mat = b.clase === 'anillo' ? matAnillo : new THREE.MeshStandardMaterial({ color: acero.clone().lerp(esf[i] >= 0 ? cT : cC, 0.35 + 0.65 * Math.min(1, Math.abs(esf[i]) / nMax.v)), roughness: 0.45, metalness: 0.3 });
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(b.clase === 'anillo' ? ra : rd, b.clase === 'anillo' ? ra : rd, L, 6), mat);
-      m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
-      m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
+      const anillo = b.clase === 'anillo';
+      const mat = anillo ? matAnillo : new THREE.MeshStandardMaterial({ color: colorEsfuerzo(acero, cT, cC, N[i], Nmax), roughness: 0.45, metalness: 0.3 });
+      const m = cilindro(b.a, b.b, radioBarra(anillo ? 'anillo' : 'diagonal', anillo ? def.viga?.b : def.diagonal?.b), mat);
+      if (!m) return;
       nombrarBarra(m, b.clase, cuenta);
       grupo.add(m);
     });
@@ -485,26 +464,16 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
    * en azul, más intenso cuanto mayor |N|); los anillos y las barras que no trabajan con ese viento, en gris acero
    */
   function agregarExoMalla(): boolean {
-    const d = datosExo(estado.dir), g = d?.entrada.malla;
-    if (!d || !g) return false;
+    const bm = barrasMalla();
+    if (!bm) return false;
     const acero = new THREE.Color(css('--ink2', '#6b7480')), cT = new THREE.Color(css('--traccion', '#e24b4a')), cC = new THREE.Color(css('--compresion', '#378add'));
-    const eje = new THREE.Vector3(0, 1, 0), k = (a: { x: number; y: number; z: number }) => `${a.x.toFixed(4)},${a.y.toFixed(4)},${a.z.toFixed(3)}`;
-    const esf = new Map(d.r.caras[0].esfuerzos.filter(e => e.p3).map(e => [`${k(e.p3!.a)}|${k(e.p3!.b)}`, e.N]));
-    const Nmax = Math.max(1e-9, ...[...esf.values()].map(Math.abs));
-    const def = estado.proyecto.exo!;
-    const rd = Math.max(0.12, Math.min(0.35, (def.diagonal?.b ?? 0.4) * 0.6)), rc = Math.max(0.15, Math.min(0.4, (def.columna?.b ?? 0.5) * 0.6)), ra = Math.max(0.1, Math.min(0.3, (def.viga?.b ?? 0.3) * 0.5));
     const matGris = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
     const cuenta = new Map<string, number>();
-    g.barras.forEach(b => {
-      const a3 = g.nudos[b.a], b3 = g.nudos[b.b];
-      const A = new THREE.Vector3(a3.x, a3.z, -a3.y), Bv = new THREE.Vector3(b3.x, b3.z, -b3.y), L = A.distanceTo(Bv);
-      if (L < 1e-6) return;
-      const N = b.clase === 'anillo' ? undefined : esf.get(`${k(a3)}|${k(b3)}`);
-      const mat = N === undefined ? matGris : new THREE.MeshStandardMaterial({ color: acero.clone().lerp(N >= 0 ? cT : cC, 0.35 + 0.65 * Math.min(1, Math.abs(N) / Nmax)), roughness: 0.45, metalness: 0.3 });
-      const r = b.clase === 'anillo' ? ra : b.clase === 'columna' ? rc : rd;
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 6), mat);
-      m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
-      m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
+    bm.barras.forEach(b => {
+      if (b.quitada) return;
+      const mat = b.N === undefined ? matGris : new THREE.MeshStandardMaterial({ color: colorEsfuerzo(acero, cT, cC, b.N, bm.Nmax), roughness: 0.45, metalness: 0.3 });
+      const m = cilindro(b.a, b.b, radioBarra(b.clase, b.lado), mat);
+      if (!m) return;
       nombrarBarra(m, b.clase, cuenta);
       grupo.add(m);
     });
@@ -527,7 +496,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const matBajada = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
     const cilindros = new Map<number, THREE.CylinderGeometry>(), materiales = new Map<string, THREE.MeshStandardMaterial>();
     const cuenta = new Map<string, number>();
-    const cilindro = (r: number) => { let g = cilindros.get(r); if (!g) cilindros.set(r, (g = new THREE.CylinderGeometry(r, r, 1, 8))); return g; };
+    const cilindroU = (r: number) => { let g = cilindros.get(r); if (!g) cilindros.set(r, (g = new THREE.CylinderGeometry(r, r, 1, 8))); return g; };
     const materialBarra = (activa: boolean, signo: number, tono: number) => {
       const k = `${activa ? 1 : 0}|${signo}|${tono}`;
       let m = materiales.get(k);
@@ -560,7 +529,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         // (un cilindro de alto 1 por radio, estirado, y un material por color: con miles de barras, uno por barra era lo
         //  que más tardaba en armar el 3D; el color va en 32 tonos por signo, que a la vista son continuos)
         const tono = activa ? Math.round(32 * Math.min(1, Math.abs(e.N) / Nmax)) : 0, signo = e.N >= 0 ? 1 : -1;
-        const m = new THREE.Mesh(cilindro(radio[e.clase]), materialBarra(activa, signo, tono));
+        const m = new THREE.Mesh(cilindroU(+radioBarra(e.clase, e.sec?.b).toFixed(3)), materialBarra(activa, signo, tono));
         m.scale.y = L;
         m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
         m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());

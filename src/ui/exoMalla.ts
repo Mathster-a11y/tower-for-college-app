@@ -93,7 +93,7 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
 let giro = 30, anilloVisto = 0, soloViento = true, modoSacar = false;
 
 /** la vista «Malla en 3D»: la malla real girable y la planta de un anillo */
-export function vistaMalla(): HTMLElement {
+export function vistaMalla(conDiseñador = false): HTMLElement {
   const caja = h('div', { class: 'malla-vista' });
   const d = datosExo(estado.dir);
   const g = d?.entrada.malla;
@@ -112,7 +112,7 @@ export function vistaMalla(): HTMLElement {
   const seg = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Qué esfuerzo se pinta' });
   ([[true, 'Solo el viento', 'El trabajo de tubo: del lado de donde viene el viento las barras traccionan; del otro, comprimen'], [false, 'Viento, peso y losas', 'Lo que tiene cada barra con todas las cargas (el peso comprime casi toda la malla)']] as const).forEach(([v, t, ti]) => {
     const b = h('button', { type: 'button', 'aria-pressed': String(soloViento === v), title: ti }, t);
-    b.addEventListener('click', () => { soloViento = v; caja.replaceWith(vistaMalla()); });
+    b.addEventListener('click', () => { soloViento = v; caja.replaceWith(vistaMalla(conDiseñador)); });
     seg.append(b);
   });
   caja.append(h('div', { class: 'fila-acciones' }, seg), h('p', { class: 'nota' }, `${g.anillos.length} anillos · ${g.nudos.length - enPisos} nudos en los anillos (${Math.min(...porAnillo)}${Math.max(...porAnillo) !== Math.min(...porAnillo) ? `–${Math.max(...porAnillo)}` : ''} por anillo)${enPisos ? ` y ${enPisos} donde las barras cruzan las losas` : ''} · ${g.barras.length} barras · diagonales a ${fmt(angMedio, 0)}° de la horizontal en promedio (en un diagrid conviene entre 60° y 70°: Moon, 2007). Rojo: tracción; azul: compresión, con el viento ${estado.dir}${soloViento ? ' solo' : ', el peso y las losas'}; gris: anillos.`));
@@ -120,7 +120,9 @@ export function vistaMalla(): HTMLElement {
   const fila = h('div', { class: 'malla-fila' });
   const ax = h('div', { class: 'malla-ax' }), pl = h('div', { class: 'malla-pl' });
   const colD = h('div', {}, pl);
-  fila.append(ax, colD);
+  // con el diseñador 3D arriba (la malla real, girable, donde se eligen y se sacan barras), acá queda la planta del anillo
+  // y la deriva; sin él, también la malla en un dibujo girable
+  fila.append(...(conDiseñador ? [] : [ax]), colD);
   const rGiro = h('input', { type: 'range', min: '0', max: '360', step: '5', value: String(giro), 'aria-label': 'Girar la malla' }) as HTMLInputElement;
   rGiro.addEventListener('input', () => { giro = +rGiro.value; dibujarAx(); });
   const rAn = h('input', { type: 'range', min: '0', max: String(g.anillos.length - 1), step: '1', value: String(Math.min(anilloVisto, g.anillos.length - 1)), 'aria-label': 'Anillo que se ve en planta' }) as HTMLInputElement;
@@ -131,7 +133,8 @@ export function vistaMalla(): HTMLElement {
   const nSac = (g.quitadas ?? []).length;
   const bTodas = h('button', { type: 'button' }, `Devolver las ${nSac}`);
   bTodas.addEventListener('click', () => estado.cambiar(() => { const x = estado.proyecto.exo; if (x?.malla) { const m = { ...x.malla }; delete m.sacadas; x.malla = m; } }));
-  caja.append(fila, h('div', { class: 'fila-acciones malla-controles' }, h('label', {}, 'Girar ', rGiro), h('label', {}, 'Anillo en planta ', rAn), tAn),
+  if (conDiseñador) caja.append(fila, h('div', { class: 'fila-acciones malla-controles' }, h('label', {}, 'Anillo en planta ', rAn), tAn));
+  else caja.append(fila, h('div', { class: 'fila-acciones malla-controles' }, h('label', {}, 'Girar ', rGiro), h('label', {}, 'Anillo en planta ', rAn), tAn),
     h('div', { class: 'fila-acciones' }, h('div', { class: 'seg chico' }, bSacar), ...(nSac ? [bTodas, h('span', { class: 'nota chica' }, `${nSac} barra${nSac > 1 ? 's' : ''} sacada${nSac > 1 ? 's' : ''} a mano (si cambiás los nudos o el módulo, cambian de lugar y dejan de valer)`)] : [])));
 
   const W = 520, H = 560;

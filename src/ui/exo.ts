@@ -745,14 +745,14 @@ export function centroExo(c: H, tam: Tam) {
   // vista: el alzado de una cara (con los diagramas) o el diseñador 3D de las cuatro caras
   const segV = h('div', { class: 'seg', role: 'group', 'aria-label': 'Vista del exoesqueleto' });
   const esMalla = estado.proyecto.exo.tipo === 'M';
-  (esMalla ? [['alzado', 'La malla vista por el viento', 'La malla proyectada en el plano del viento: el flujo de fuerzas, los diagramas y el detalle de cada barra'], ['3d', 'Malla en 3D', 'La malla sobre la fachada real, girable, pintada con su esfuerzo, y la planta de cada anillo']] as const
+  (esMalla ? [['alzado', 'La malla vista por el viento', 'La malla proyectada en el plano del viento: el flujo de fuerzas, los diagramas y el detalle de cada barra'], ['3d', 'Malla en 3D', 'La malla sobre la fachada real en 3D (girar, acercar, elegir y sacar barras), pintada por clase o con su esfuerzo, y la planta de cada anillo']] as const
     : [['alzado', 'Alzado de una cara', 'El flujo de fuerzas, los diagramas y el detalle de cada barra'], ['3d', 'Diseño 3D', 'Las cuatro caras alrededor de las losas: zonas en altura, plantillas, pintar secciones y agregar barras tocando la torre']] as const).forEach(([v, t, ti]) => {
     const b = h('button', { type: 'button', 'aria-pressed': String(vistaExo === v), title: ti }, t);
     b.addEventListener('click', () => { vistaExo = v; estado.avisarPanel(); });
     segV.append(b);
   });
   c.append(h('div', { class: 'fila-acciones' }, segV));
-  if (vistaExo === '3d') { c.append(esMalla ? vistaMalla() : disenadorExo3D()); return; }
+  if (vistaExo === '3d') { c.append(disenadorExo3D(), ...(esMalla ? [vistaMalla(true)] : [])); return; }
   const d = datosExo();
   if (!d) { c.append(h('p', { class: 'error' }, exoActual().ultimoError ? `No se pudo calcular: ${exoActual().ultimoError}${/mecanismo/.test(exoActual().ultimoError) ? ' Revisá las uniones o las barras sacadas (Ctrl+Z vuelve atrás).' : ''}` : 'No se pudo calcular el exoesqueleto con estos datos (¿faltan niveles sobre PB?).')); return; }
   c.append(h('p', { class: 'nota' }, `${TIPOS_EXO[d.def.tipo].nombre}: ${TIPOS_EXO[d.def.tipo].texto} Tocá una barra para ver sus diagramas de N, Q y M y la tensión en su sección.`));

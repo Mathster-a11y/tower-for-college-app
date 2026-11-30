@@ -22,6 +22,8 @@ import { datosExo, flechaExo, geometriaExo } from './exo';
 import { CATALOGO_HORMIGON, CATALOGO_TUBOS, pesoExo, TIPOS_EXO, zonasDe, type BarraNueva, type ClaseBarra, type ExoDef, type Seccion, type TipoExo, type ZonaExo } from '../engine/exo';
 import { plantaDeNivel, puntosSilueta } from '../engine/silueta';
 import { diagridCircular } from '../engine/diagridCircular';
+import { MALLA_POR_DEFECTO } from '../engine/exoMalla';
+import { barrasMalla, cilindro, claveTramo, colorEsfuerzo, esfuerzosCircular, radioBarra } from './barras3d';
 
 type Herramienta = 'elegir' | 'borrar' | 'pintar' | 'zona' | ClaseBarra;
 /** barra para dibujar: con esfuerzos si la cara se pudo calcular */
@@ -55,6 +57,12 @@ class Disenador {
   private vista: 'real' | 'caras' = 'real';
   /** el diagrid circular del proyecto, si tiene (y se dibuja la fachada real) */
   private get circular() { return this.vista === 'real' ? diagridCircular(estado.proyecto) : null; }
+  /** ficha M: la malla sobre la fachada (se dibuja real y se edita sacando o devolviendo barras) */
+  private get esMalla() { return estado.proyecto.exo?.tipo === 'M'; }
+  /** ficha M: el tramo de malla elegido (por la posición de sus dos nudos) */
+  private selMalla: string | null = null;
+  /** la persona movió la cámara: el encuadre ya no se rehace solo al cambiar el tamaño */
+  private movida = false;
   private sel: Elegida | null = null; private nudoA: { dir: 'A' | 'B'; t: number; s: number; z: number } | null = null;
   private pincel: Seccion | null = null; private tipoZona: TipoExo = 'A';
   /** grilla de la cara para dibujar: divisiones del ancho y medios pisos */
@@ -83,6 +91,7 @@ class Disenador {
     this.controles.zoomToCursor = true;            // la rueda acerca hacia donde apunta el cursor
     this.controles.enableDamping = false;
     this.controles.addEventListener('change', () => this.pintar());
+    this.controles.addEventListener('start', () => { this.movida = true; });
     this.escena.add(new THREE.HemisphereLight(0xffffff, 0x8a949e, 1.6));
     const sol = new THREE.DirectionalLight(0xffffff, 1.4); sol.position.set(60, 120, 80); this.escena.add(sol);
     this.escena.add(this.grupo);
@@ -97,7 +106,7 @@ class Disenador {
     // Esc: primero corta la polilínea, después suelta la barra elegida y recién ahí vuelve a «Elegir»
     window.addEventListener('keydown', ev => {
       if (ev.key !== 'Escape' || !this.el.isConnected || (ev.target as HTMLElement).closest?.('input, select, textarea')) return;
-      if (this.nudoA) this.nudoA = null; else if (this.sel) this.sel = null; else this.herramienta = 'elegir';
+      if (this.nudoA) this.nudoA = null; else if (this.sel || this.selMalla) { this.sel = null; this.selMalla = null; } else this.herramienta = 'elegir';
       this.actualizar();
     });
   }
@@ -105,8 +114,24 @@ class Disenador {
   private tamano() {
     const w = this.lienzo.clientWidth || 600, hh = this.lienzo.clientHeight || 480;
     this.renderer.setSize(w, hh); this.etiquetas.setSize(w, hh);
+    const antes = this.camara.aspect;
     this.camara.aspect = w / hh; this.camara.updateProjectionMatrix();
+    // mientras no se haya movido la cámara, el encuadre sigue al tamaño del lienzo (si no, una torre alta en un lienzo
+    // angosto quedaba cortada)
+    if (!this.movida && Math.abs(antes - this.camara.aspect) > 0.02 && this.caja) this.encuadrar();
     this.pintar();
+  }
+  /** la caja de la torre (centro y radio de la esfera que la contiene) del último armado */
+  private caja: { c: THREE.Vector3; r: number } | null = null;
+  /** la torre entera en el lienzo, vista en diagonal desde arriba, en cualquier proporción del lienzo */
+  private encuadrar() {
+    if (!this.caja) return;
+    const { c, r } = this.caja, fovV = (this.camara.fov * Math.PI) / 180, fovH = 2 * Math.atan(Math.tan(fovV / 2) * this.camara.aspect);
+    const dist = (r * 1.08) / Math.sin(Math.min(fovV, fovH) / 2);
+    const dir = new THREE.Vector3(0.62, 0.3, 0.72).normalize();
+    this.camara.position.copy(c).addScaledVector(dir, dist);
+    this.camara.near = Math.max(0.1, dist / 500); this.camara.far = dist * 10; this.camara.updateProjectionMatrix();
+    this.controles.target.copy(c); this.controles.update();
   }
   private pintar() { this.renderer.render(this.escena, this.camara); this.etiquetas.render(this.escena, this.camara); }
 
@@ -125,6 +150,7 @@ class Disenador {
   }
 
   private textoAyuda(): string {
+    if (this.esMalla) return this.herramienta === 'borrar' ? 'Sacar o devolver: tocá una barra y sale entera, de anillo a anillo (por ejemplo, para abrir una entrada en planta baja); tocá una punteada para devolverla. Si la malla queda inestable, el cálculo lo avisa.' : 'La malla sobre la fachada real. Tocá una barra para ver su esfuerzo, su sección y sacarla. Arrastrá para girar, rueda para el zoom, botón derecho para correr. Esc suelta.';
     if (this.circular) return `El diagrid sobre la fachada redonda: ${this.circular.n} nudos por anillo, diagonales en las dos espirales y los anillos horizontales. El cálculo de la ficha A usa caras planas: un tubo cuadrado de la misma área (por eso en «Caras del cálculo» las esquinas salen de la fachada). Para editar barras, secciones o zonas, pasá a «Caras del cálculo». Arrastrá para girar y rueda para el zoom.`;
     switch (this.herramienta) {
       case 'elegir': return 'Tocá una barra para ver sus esfuerzos y cambiarla (sección, uniones o sacarla). Arrastrá para girar, rueda para el zoom, botón derecho para correr. Esc suelta.';
@@ -176,7 +202,14 @@ class Disenador {
       ['real', 'Sobre la fachada', 'El diagrid como es: las barras sobre la fachada redonda de cada nivel'],
       ['caras', 'Caras del cálculo', 'Las cuatro caras planas del tubo cuadrado de la misma área con que se calcula (son las que se editan)'],
     ], this.vista, v => { this.vista = v as 'real' | 'caras'; this.sel = null; this.nudoA = null; this.encuadre = ''; this.actualizar(); })] : [];
-    if (this.circular) { this.barraH.replaceChildren(...vis, enc); return; }
+    if (this.esMalla) {
+      const hm = seg('Herramienta', [['elegir', 'Elegir', 'Tocá una barra para ver su esfuerzo y su sección'], ['borrar', 'Sacar o devolver', 'Tocá una barra para sacarla entera (de anillo a anillo) o una punteada para devolverla']], this.herramienta === 'borrar' ? 'borrar' : 'elegir', v => { this.herramienta = v as Herramienta; this.actualizar(); });
+      this.barraH.replaceChildren(hm, col, enc); return;
+    }
+    if (this.circular) {
+      const cc = seg('Colores', [['clase', 'Por clase', 'Diagonales y anillos con su color'], ['esfuerzo', 'Tracción / compresión', `Viento ${estado.dir}: el tubo que forma la malla, tracción en rojo y compresión en azul`]], this.color === 'verifica' ? 'clase' : this.color, v => { this.color = v as ModoColor; this.actualizar(); });
+      this.barraH.replaceChildren(...vis, cc, enc); return;
+    }
     this.barraH.replaceChildren(...vis, herr, ...extra, col, enc);
   }
 
@@ -209,7 +242,6 @@ class Disenador {
     const cCol = new THREE.Color(css('--ink', '#1f2328')), cDia = new THREE.Color(css('--num', '#a55500')), cVig = new THREE.Color(css('--dim', '#8a949e'));
     const acero = new THREE.Color(css('--ink2', '#6b7480')), cT = new THREE.Color(css('--traccion', '#e24b4a')), cC = new THREE.Color(css('--compresion', '#378add'));
     const cSel = new THREE.Color(css('--elegido', '#e8a317')), cMal = new THREE.Color(css('--revisar', '#b26a00'));
-    const radio = { columna: 0.32, diagonal: 0.22, viga: 0.25 } as const;
     const eje = new THREE.Vector3(0, 1, 0);
     const dibujando = this.herramienta === 'diagonal' || this.herramienta === 'viga' || this.herramienta === 'columna';
     const conPuntos = dibujando || this.herramienta === 'zona';
@@ -217,18 +249,34 @@ class Disenador {
     const dc = this.circular;
     if (dc) {
       // el diagrid circular sobre la fachada: diagonales y anillos (se ven, no se editan: para eso, «Caras del cálculo»)
-      dc.barras.forEach(b => {
-        const A = new THREE.Vector3(b.a.x, b.a.z, -b.a.y), B = new THREE.Vector3(b.b.x, b.b.z, -b.b.y), L = A.distanceTo(B);
-        if (L < 1e-6) return;
+      const es = this.color === 'esfuerzo' ? esfuerzosCircular(dc) : null;
+      dc.barras.forEach((b, i) => {
         const anillo = b.clase === 'anillo', sec = anillo ? this.def.viga : this.def.diagonal;
-        const r = (anillo ? radio.viga : radio.diagonal) * Math.max(0.6, Math.min(2.2, (sec?.b ?? 0.4) / 0.4));
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 8), new THREE.MeshStandardMaterial({ color: anillo ? cVig : cDia, roughness: 0.45, metalness: 0.25 }));
-        m.position.copy(A.clone().add(B).multiplyScalar(0.5));
-        m.quaternion.setFromUnitVectors(eje, B.clone().sub(A).normalize());
-        this.grupo.add(m);
+        const col = es && !anillo ? colorEsfuerzo(acero, cT, cC, es.N[i], es.Nmax) : anillo ? cVig : cDia;
+        const m = cilindro(b.a, b.b, radioBarra(anillo ? 'anillo' : 'diagonal', sec?.b), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45, metalness: 0.25 }));
+        if (m) this.grupo.add(m);
       });
     }
-    if (!dc) (['A', 'B'] as const).forEach(dir => {
+    const bm = this.esMalla ? barrasMalla() : null;
+    if (bm) {
+      // la malla sobre la fachada: cada tramo de piso a piso es una barra que se toca; las sacadas, punteadas y finas
+      const matQ = new THREE.MeshBasicMaterial({ color: cMal, transparent: true, opacity: 0.45 });
+      const selK = this.selMalla, selClave = selK ? bm.barras.find(b => claveTramo(b.a, b.b) === selK)?.clave : undefined;
+      bm.barras.forEach(b => {
+        const k = claveTramo(b.a, b.b), elegida = !!selClave && b.clave === selClave;
+        let col: THREE.Color;
+        if (elegida) col = cSel;
+        else if (this.color === 'esfuerzo') col = b.N === undefined ? acero : colorEsfuerzo(acero, cT, cC, b.N, bm.Nmax);
+        else if (this.color === 'verifica') col = b.id && bm.malas.has(b.id) ? cMal : acero.clone().lerp(new THREE.Color(0xffffff), 0.45);
+        else col = b.clase === 'columna' ? cCol : b.clase === 'diagonal' ? cDia : cVig;
+        const r = radioBarra(b.clase, b.lado) * (b.quitada ? 0.45 : elegida ? 1.5 : 1);
+        const m = cilindro(b.a, b.b, r, b.quitada ? matQ : new THREE.MeshStandardMaterial({ color: col, roughness: 0.45, metalness: 0.25 }), b.quitada ? 5 : 8);
+        if (!m) return;
+        m.userData = { malla: k, clave: b.clave, quitada: !!b.quitada };
+        this.grupo.add(m); this.pickables.push(m);
+      });
+    }
+    if (!dc && !bm) (['A', 'B'] as const).forEach(dir => {
       const d = datosExo(dir), g = d ? null : geometriaExo(dir);
       if (!d && !g) return;
       if (!d) this.mecanismo = true;
@@ -268,7 +316,7 @@ class Disenador {
           else if (this.color === 'esfuerzo') col = activa ? acero.clone().lerp(e.N >= 0 ? cT : cC, 0.35 + 0.65 * Math.min(1, Math.abs(e.N) / Nmax)) : acero;
           else if (this.color === 'verifica') col = malas.has(e.id) ? cMal : acero.clone().lerp(new THREE.Color(0xffffff), 0.45);
           else col = e.clase === 'columna' ? cCol : e.clase === 'diagonal' ? cDia : cVig;
-          const r = radio[e.clase] * (elegida ? 1.6 : 1) * Math.max(0.6, Math.min(2.2, e.sec.b / 0.4));
+          const r = radioBarra(e.clase, e.sec.b) * (elegida ? 1.6 : 1);
           const transl = this.color === 'esfuerzo' && !activa && !!d;
           const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45, metalness: 0.25, transparent: transl, opacity: transl ? 0.5 : 1 }));
           m.position.copy(A.clone().add(B).multiplyScalar(0.5));
@@ -318,12 +366,9 @@ class Disenador {
     }
     // encuadre: solo si cambió el tamaño de la torre
     const clave = `${ext.toFixed(0)}|${top.toFixed(0)}`;
-    if (clave !== this.encuadre) {
-      this.encuadre = clave;
-      const hT = top - zPB, c = new THREE.Vector3(0, zPB + hT / 2, 0), dist = Math.max(hT, 2 * ext) * 1.35;
-      this.camara.position.set(c.x + dist * 0.75, c.y + dist * 0.25, c.z + dist * 0.85);
-      this.controles.target.copy(c); this.controles.update();
-    }
+    const hT = top - zPB;
+    this.caja = { c: new THREE.Vector3(0, zPB + hT / 2, 0), r: Math.hypot(hT / 2, ext) };
+    if (clave !== this.encuadre) { this.encuadre = clave; this.movida = false; this.encuadrar(); }
   }
 
   /** cotas de los pisos de la cara (sobre PB), calculada o no */
@@ -346,6 +391,11 @@ class Disenador {
     const nudo = hp ? (hp.object.userData.puntos as { dir: 'A' | 'B'; t: number; s: number; z: number }[])[hp.instanceId!] : undefined;
     const barra = hit.find(x => x.object.userData.barra)?.object.userData as { barra: string; dir: 'A' | 'B' } | undefined;
     const h0 = this.herramienta;
+    if (this.esMalla) {
+      const t = hit.find(x => x.object.userData.malla)?.object.userData as { malla: string; clave?: string; quitada: boolean } | undefined;
+      if (h0 === 'borrar') { if (t?.clave) this.sacarMalla(t.clave); return; }
+      this.selMalla = t && !t.quitada ? t.malla : null; this.actualizar(); return;
+    }
     if (h0 === 'elegir') { this.sel = barra ? { id: barra.barra, dir: barra.dir } : null; this.actualizar(); return; }
     if (h0 === 'borrar') { if (barra) this.borrarBarra(barra.barra); return; }
     if (h0 === 'pintar') {
@@ -373,6 +423,17 @@ class Disenador {
     const igual = (x: BarraNueva) => x.clase === nb.clase && ((mismo(x.a, nb.a) && mismo(x.b, nb.b)) || (mismo(x.a, nb.b) && mismo(x.b, nb.a)));
     if ((this.def.nuevas ?? []).some(igual)) { this.actualizar(); return; }
     this.cambiar(d => { d.nuevas = [...(d.nuevas ?? []), nb]; });
+  }
+
+  /** ficha M: saca la barra entera (de anillo a anillo) o la devuelve si ya estaba sacada */
+  private sacarMalla(clave: string) {
+    this.selMalla = null;
+    this.cambiar(d => {
+      const m = { ...(d.malla ?? MALLA_POR_DEFECTO) }, ss = new Set(m.sacadas ?? []);
+      if (ss.has(clave)) ss.delete(clave); else ss.add(clave);
+      m.sacadas = [...ss]; if (!m.sacadas.length) delete m.sacadas;
+      d.malla = m;
+    });
   }
 
   /** borra una barra: si es de las dibujadas (N…), sale de la lista (y los cambios de las siguientes se corren); si es de la ficha, se saca */
@@ -411,6 +472,7 @@ class Disenador {
   private armarLateral() {
     const p = estado.proyecto, def = this.def;
     const partes: HTMLElement[] = [];
+    if (this.esMalla) { this.lateral.replaceChildren(...this.lateralMalla()); return; }
     // barra elegida
     if (this.sel) {
       const d = datosExo(this.sel.dir), e = d?.r.caras[0].esfuerzos.find(x => x.id === this.sel!.id);
@@ -571,6 +633,31 @@ class Disenador {
       caja.append(boton('Borrar todo lo dibujado', 'Saca todas las barras dibujadas a mano (se puede deshacer)', () => { this.sel = null; this.cambiar(d => { delete d.nuevas; if (d.barras) { Object.keys(d.barras).forEach(k => { if (/^N\d+$/.test(k)) delete d.barras![k]; }); if (!Object.keys(d.barras).length) delete d.barras; } }); }));
     }
     return caja;
+  }
+
+  /** ficha M: la barra elegida (esfuerzo, sección, largo y sacarla) y las sacadas a mano */
+  private lateralMalla(): HTMLElement[] {
+    const out: HTMLElement[] = [], bm = barrasMalla(), def = this.def;
+    const d = datosExo(estado.dir);
+    const b = bm && this.selMalla ? bm.barras.find(x => claveTramo(x.a, x.b) === this.selMalla) : undefined;
+    if (this.selMalla && !b) this.selMalla = null;
+    if (b) {
+      const L = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y, b.b.z - b.a.z), ctl = b.id ? d?.r.controles.find(x => x.id === b.id) : undefined;
+      const nombre = { columna: 'Columna', diagonal: 'Diagonal', viga: 'Viga', anillo: 'Anillo' }[b.clase];
+      const sacar = h('button', { type: 'button', class: 'peligro' }, 'Sacar la barra entera');
+      sacar.addEventListener('click', () => { if (b.clave) this.sacarMalla(b.clave); });
+      out.push(h('section', { class: 'exo3d-caja' }, h('b', {}, `${nombre} de la malla`),
+        b.N === undefined ? h('div', { class: 'exo3d-txt' }, b.clase === 'anillo' ? 'Anillo: toma el empuje de las diagonales en sus nudos (se verifica en «Detalle de cada barra»).' : 'No trabaja con este viento.')
+          : h('div', { class: b.N >= 0 ? 'exo3d-n traccion' : 'exo3d-n compresion' }, `N = ${fmt(Math.abs(b.N), 1)} t ${b.N >= 0 ? 'tracción' : 'compresión'} (viento ${estado.dir})`),
+        h('div', { class: 'exo3d-txt' }, `Tramo de ${fmt(L, 2)} m (entre ${fmt(b.a.z, 2)} y ${fmt(b.b.z, 2)} m) · tubo ${fmt(b.lado * 1000, 0)} mm${ctl ? ` · σ = ${fmt(ctl.sigma, 0)} t/m² · ${ctl.estado}` : ''}`),
+        h('p', { class: 'exo3d-txt' }, 'La sección es la de su clase en ese tramo de altura (se cambia en «Tramos de sección en altura» o con «Dimensionar»).'),
+        ...(b.clase !== 'anillo' && b.clave ? [h('div', { class: 'fila-acciones' }, sacar)] : [])));
+    }
+    const nSac = (def.malla?.sacadas ?? []).length;
+    const caja = h('section', { class: 'exo3d-caja' }, h('b', {}, 'Barras sacadas'), h('p', { class: 'exo3d-txt' }, nSac ? `${nSac} barra${nSac > 1 ? 's' : ''} sacada${nSac > 1 ? 's' : ''} a mano (punteadas: con «Sacar o devolver» se tocan para devolverlas). Si cambiás los nudos o el módulo, cambian de lugar y dejan de valer.` : 'Ninguna. Con «Sacar o devolver» se saca una barra entera tocándola, por ejemplo para abrir una entrada en planta baja.'));
+    if (nSac) { const todas = h('button', { type: 'button' }, `Devolver las ${nSac}`); todas.addEventListener('click', () => this.cambiar(x => { if (x.malla) { const m = { ...x.malla }; delete m.sacadas; x.malla = m; } })); caja.append(todas); }
+    out.push(caja);
+    return out;
   }
 
   private armarKpis() {

@@ -1810,7 +1810,7 @@ canvas.tunel2d.arrastrable { cursor: grab; }
 canvas.tunel2d.arrastrable:active { cursor: grabbing; }
 
 /* diseñador 3D del exoesqueleto (etapa 08) */
-.exo3d { display: flex; flex-direction: column; gap: 6px; }
+.exo3d { display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
 .exo3d-herr { flex-wrap: wrap; }
 .exo3d-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
 .exo3d-kpi { display: flex; flex-direction: column; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); font-size: 0.85em; min-width: 120px; }
@@ -2593,3 +2593,10 @@ svg .nudo-ext { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 3 2; po
 .planta path.baranda { fill: none; stroke: var(--baranda); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: .9; }
 .planta path.baranda.metalica { stroke-dasharray: 1 5; stroke-width: 5; }
 .planta path.baranda-libre { fill: none; stroke: var(--baranda); stroke-width: 2; stroke-dasharray: 5 5; opacity: .55; pointer-events: none; }
+
+/* diseñador 3D del exo: en un centro angosto, el lateral va debajo del lienzo (si no, la torre quedaba en una franja) */
+@container (max-width: 820px) {
+  .exo3d-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  .exo3d-lateral { max-height: none; }
+  .exo3d-lienzo { height: min(64vh, 640px); }
+}
