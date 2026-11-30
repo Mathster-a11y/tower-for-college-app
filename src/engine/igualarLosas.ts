@@ -1,0 +1,41 @@
+/**
+ * Losas: igualar todas a una forma y tomar la forma de la carpintería (pedido del usuario, 30/11).
+ *
+ * Igualar: antes, «Copiar a todos los niveles» copiaba la silueta pero no B y L (lo que la planilla usa para el viento:
+ * quedaban los de antes, como el 40,1 × 18,5 de PB en la torre de 34) y, si había un loft, el loft volvía a generar sus
+ * losas del medio enseguida, así que en esos pisos parecía que no hacía nada. Ahora se quitan los lofts (se avisa antes)
+ * y cada nivel queda con la silueta, B y L de su caja, y suelto (sin la marca de «editada a mano»).
+ *
+ * Forma de la carpintería: la losa pasa a tener exactamente el contorno de la carpintería de su nivel (con sus arcos).
+ * Es una copia, no un vínculo: si después cambia la carpintería, la losa no la sigue (para eso se vuelve a tocar).
+ */
+import type { Proyecto } from './modelo';
+import { cajaSilueta, carpinteriaDeNivel, type Vertice } from './silueta';
+
+const copia = (v: Vertice[]) => v.map(q => JSON.parse(JSON.stringify(q)) as Vertice);
+
+/** todas las losas con la silueta «sil»; devuelve cuántos lofts se quitaron */
+export function igualarLosas(p: Proyecto, sil: Vertice[], bl = true, niveles?: number[]): { lofts: number } {
+  const lofts = p.lofts?.length ?? 0;
+  if (lofts) delete p.lofts;
+  const c = cajaSilueta(sil);
+  (niveles ?? p.niveles.map((_, i) => i)).forEach(i => {
+    const n = p.niveles[i];
+    n.silueta = copia(sil);
+    if (bl) { n.B = +c.B.toFixed(2); n.L = +c.L.toFixed(2); }
+    delete n.manual;
+  });
+  return { lofts };
+}
+
+/** la losa del nivel i toma la forma de su carpintería; false si el nivel no tiene carpintería */
+export function losaDeCarpinteria(p: Proyecto, i: number, bl = true): boolean {
+  const c = carpinteriaDeNivel(p, i);
+  if (!c || c.v.length < 3) return false;
+  const n = p.niveles[i];
+  n.silueta = copia(c.v as Vertice[]);
+  if (bl) { const k = cajaSilueta(n.silueta); n.B = +k.B.toFixed(2); n.L = +k.L.toFixed(2); }
+  // si era una losa generada por un loft, queda suelta (si no, el loft la volvería a pisar)
+  if ((p.lofts ?? []).length) n.manual = true;
+  return true;
+}

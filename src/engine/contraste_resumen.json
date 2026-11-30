@@ -104,7 +104,7 @@
   "alturaCompleta": true,
   "planillaOpenSees": 0.0,
   "pyniteOpenSees": 0.033,
-  "flechaPynite": -0.0,
+  "flechaPynite": 0.0,
   "flechaEuler": 0.025575,
   "flechaTimoshenko": 0.026441,
   "corteTimoshenko": 13.0
@@ -137,9 +137,9 @@
   "alturaCompleta": true,
   "planillaOpenSees": 0.0,
   "pyniteOpenSees": 0.004,
-  "flechaPynite": 0.0036,
-  "flechaEuler": 0.159633,
-  "flechaTimoshenko": 0.162827,
+  "flechaPynite": 0.0037,
+  "flechaEuler": 0.158847,
+  "flechaTimoshenko": 0.162021,
   "corteTimoshenko": 0.07
  },
  {
@@ -147,10 +147,10 @@
   "piezas": 20,
   "alturaCompleta": true,
   "planillaOpenSees": 0.0,
-  "pyniteOpenSees": 0.193,
+  "pyniteOpenSees": 0.196,
   "flechaPynite": 0.0011,
-  "flechaEuler": 0.1593,
-  "flechaTimoshenko": 0.16421,
+  "flechaEuler": 0.157286,
+  "flechaTimoshenko": 0.16213,
   "corteTimoshenko": 0.18
  }
 ]

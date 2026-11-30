@@ -3,6 +3,7 @@ import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/abert
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
+import { igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
 import { jMuros, sacarDePieza, separarPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
@@ -1152,11 +1153,24 @@ export function montarPlanta(cont: HTMLElement) {
       Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Los demás niveles' }),
       h2(
       boton('Copiar a todos los niveles', async () => {
-        if (!(await confirmar('Copiar la silueta', `La silueta de la losa de ${n.nombre} pasa a ser la de todos los niveles (se reemplazan las que ya tengan). Se puede deshacer.`, 'Copiar'))) return;
-        estado.cambiar(() => { estado.proyecto.niveles.forEach(nv => { nv.silueta = pl.silueta.map(q => JSON.parse(JSON.stringify(q))); }); });
-        mensaje(`Silueta de ${n.nombre} copiada a los ${estado.proyecto.niveles.length} niveles.`);
-      }, 'La misma silueta de losa en todos los pisos.'),
+        const nl = p.lofts?.length ?? 0;
+        if (!(await confirmar('Copiar la silueta', `La silueta de la losa de ${n.nombre} pasa a ser la de todos los niveles (se reemplazan las que ya tengan), con su B y L para el viento.${nl ? ` ${nl === 1 ? 'El loft se quita' : `Los ${nl} lofts se quitan`}: si no, volverían a generar sus losas.` : ''} Se puede deshacer.`, 'Copiar'))) return;
+        let q = 0;
+        estado.cambiar(pp => { q = igualarLosas(pp, pl.silueta).lofts; });
+        mensaje(`Silueta de ${n.nombre} copiada a los ${estado.proyecto.niveles.length} niveles${q ? ` (${q === 1 ? 'se quitó el loft' : `se quitaron ${q} lofts`})` : ''}.`);
+      }, 'La misma silueta de losa en todos los pisos (con su B y L para el viento).'),
       boton('Quitar silueta', () => estado.cambiar(() => { estado.proyecto.niveles[iNivel].silueta = null; }), 'Vuelve a la del nivel de arriba o al rectángulo B × L.')),
+      Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'La forma de la carpintería' }),
+      h2(
+        boton(`Losa = carpintería de ${n.nombre}`, () => {
+          let ok = false; estado.cambiar(pp => { ok = losaDeCarpinteria(pp, iNivel); });
+          mensaje(ok ? `La losa de ${n.nombre} tomó la forma de su carpintería (con su B y L). Es una copia: si cambiás la carpintería, volvé a tocar acá.` : `${n.nombre} no tiene carpintería.`);
+        }, 'La losa de este nivel pasa a tener el contorno de su carpintería (sus arcos incluidos)'),
+        boton('En todos los niveles', async () => {
+          if (!(await confirmar('La losa sigue a la carpintería', 'La losa de cada nivel con carpintería pasa a tener el contorno de su carpintería (con su B y L). Los niveles sin carpintería (subsuelos) no cambian. Se puede deshacer.', 'Aplicar'))) return;
+          let k = 0; estado.cambiar(pp => { pp.niveles.forEach((_, i) => { if (losaDeCarpinteria(pp, i)) k++; }); });
+          mensaje(`${k} losas tomaron la forma de su carpintería.`);
+        }, 'Cada losa con el contorno de la carpintería de su nivel')),
     ] : pestLosa === 'altura' ? [
       ...usarForma,
       seccionPerfil(),
@@ -1165,6 +1179,8 @@ export function montarPlanta(cont: HTMLElement) {
       Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Vértices' }),
       filaV,
       Object.assign(document.createElement('p'), { className: 'nota-losa', textContent: 'Arrastrá los vértices en la planta; tocá uno para escribir sus coordenadas. Arcos, empalmes, chaflanes, desfase y formas: «Herramientas CAD…», arriba.' }),
+      // el loft vive en «Altura» (es de la torre en altura), pero se busca acá: un atajo
+      h2(boton('Loft de losas…', () => { pestLosa = 'altura'; lft.abierto = true; try { localStorage.setItem('torre3d.pestLosa', 'altura'); } catch { /* sin almacenamiento */ } armarPanelSil(); }, 'El loft (como el de Rhino) está en la pestaña «Altura»: elegís dos losas y las del medio pasan de una forma a la otra')),
       Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Importar' }),
       dxf, importar3D(),
     ];
@@ -1377,12 +1393,14 @@ export function montarPlanta(cont: HTMLElement) {
       if ('error' in v) { void avisar('error', 'No se puede armar la forma', v.error); return; }
       estado.cambiar(pp => {
         const c = cajaSilueta(v);
-        (todos ? pp.niveles.map((_, k) => k) : [iNivel]).forEach(k => { pp.niveles[k].silueta = v.map(q => JSON.parse(JSON.stringify(q))); if (dc.bl) { pp.niveles[k].B = +c.B.toFixed(2); pp.niveles[k].L = +c.L.toFixed(2); } });
+        // (en todos: también se quitan los lofts, que si no volverían a generar sus losas; ver igualarLosas.ts)
+        if (todos) { igualarLosas(pp, v, dc.bl); return; }
+        [iNivel].forEach(k => { pp.niveles[k].silueta = v.map(q => JSON.parse(JSON.stringify(q))); if (dc.bl) { pp.niveles[k].B = +c.B.toFixed(2); pp.niveles[k].L = +c.L.toFixed(2); } });
       });
       dc.previa = null;
       mensaje(`${FORMAS_LOSA[dc.forma].nombre} en ${todos ? 'todos los niveles' : n.nombre}. Ajustala arrastrando los vértices o con «Herramientas CAD…».`);
     };
-    det.append(campos, errF, lbl, h2(boton(`Usar en ${n.nombre}`, 'La losa de este nivel pasa a tener esta forma', () => usar(false), true), boton('Usar en todos los niveles', 'Todas las losas con esta forma (después se cambian de a una o con un loft)', async () => { if (await confirmar('Forma en todos los niveles', `Las losas de los ${p.niveles.length} niveles pasan a ser «${FORMAS_LOSA[dc.forma].nombre}» (se reemplazan las que tengan). Se puede deshacer.`, 'Usar')) usar(true); })));
+    det.append(campos, errF, lbl, h2(boton(`Usar en ${n.nombre}`, 'La losa de este nivel pasa a tener esta forma', () => usar(false), true), boton('Usar en todos los niveles', 'Todas las losas con esta forma (después se cambian de a una o con un loft)', async () => { if (await confirmar('Forma en todos los niveles', `Las losas de los ${p.niveles.length} niveles pasan a ser «${FORMAS_LOSA[dc.forma].nombre}» (se reemplazan las que tengan)${p.lofts?.length ? '; los lofts se quitan (si no, volverían a generar sus losas)' : ''}. Se puede deshacer.`, 'Usar')) usar(true); })));
     // a mano
     det.append(nota('2 · O dibujala a mano: tocá los vértices en la planta, uno por uno, y cerrala tocando el primero.'));
     const ort = document.createElement('input'); ort.type = 'checkbox'; ort.checked = dc.orto; ort.addEventListener('change', () => { dc.orto = ort.checked; });
