@@ -3,7 +3,7 @@ import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/abert
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
-import { fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
+import { copiarLosaARango, fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { alinear90, enderezarSilueta } from '../engine/ortogonal';
 import { tangenteEntreArcos } from '../engine/tangente';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
@@ -1193,6 +1193,7 @@ export function montarPlanta(cont: HTMLElement) {
         mensaje(`Losa de ${n.nombre} copiada a los ${estado.proyecto.niveles.length} niveles; las carpinterías quedaron como estaban${q ? ` (${q === 1 ? 'se quitó el loft' : `se quitaron ${q} lofts`})` : ''}.`);
       }, 'La misma losa en todos los pisos (con su B y L para el viento); la carpintería no cambia'),
       boton('Quitar silueta', () => estado.cambiar(() => { estado.proyecto.niveles[iNivel].silueta = null; }), 'Vuelve a la del nivel de arriba o al rectángulo B × L.')),
+      filaRango(),
       // 5 · B y L para el viento: la caja (el ancho que enfrenta el viento) o, en una planta curva, el rectángulo de igual área
       sub('5 · B y L para el viento'),
       ...seccionAnchoViento(),
@@ -1215,6 +1216,38 @@ export function montarPlanta(cont: HTMLElement) {
       // los avisos de una losa generada van siempre arriba: lo que se edite a mano se pierde
       ...avisoLoft, ...avisoPerfil, ...(bSoltar.length ? [h2(...bSoltar)] : []),
       h2(bCad), pests, ...contenido);
+  }
+  /** copiar la losa del nivel a un rango de pisos (del 5º al 12º, por ejemplo): dos listas con los niveles y un botón */
+  function filaRango(): HTMLElement {
+    const p0 = estado.proyecto, n0 = p0.niveles[iNivel], sil0 = n0.silueta;
+    const fila = document.createElement('div');
+    fila.className = 'fila-rango';
+    fila.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0';
+    const lista = (sel: number) => {
+      const s = document.createElement('select');
+      p0.niveles.forEach((nv, i) => s.append(Object.assign(document.createElement('option'), { value: String(i), textContent: `${nv.nombre} (${nv.cota.toFixed(2).replace('.', ',')} m)`, selected: i === sel })));
+      return s;
+    };
+    const desde = lista(iNivel), hasta = lista(iNivel);
+    desde.setAttribute('aria-label', 'Desde el nivel'); hasta.setAttribute('aria-label', 'Hasta el nivel');
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = 'Copiar al rango';
+    bt.title = 'La misma losa en los pisos del rango (incluidos los dos extremos), con su B y L para el viento; la carpintería no cambia y los lofts siguen en los demás pisos';
+    bt.addEventListener('click', () => {
+      if (!sil0) return;
+      const a = p0.niveles[+desde.value], c = p0.niveles[+hasta.value];
+      if (!a || !c) return;
+      let hechos: number[] = [], sueltos = 0;
+      estado.cambiar(pp => {
+        const conLoft = new Set<number>();
+        pp.niveles.forEach((_, i) => { if (loftDeNivel(pp, i)) conLoft.add(i); });
+        hechos = copiarLosaARango(pp, sil0, a.cota, c.cota);
+        sueltos = hechos.filter(i => conLoft.has(i)).length;
+      });
+      mensaje(`Losa de ${n0.nombre} copiada a ${hechos.length} ${hechos.length === 1 ? 'nivel' : 'niveles'} (de ${a.nombre} a ${c.nombre}), con su B y L; las carpinterías quedaron como estaban${sueltos ? `; ${sueltos === 1 ? 'un piso que generaba un loft quedó suelto' : `${sueltos} pisos que generaban un loft quedaron sueltos`}` : ''}.`);
+    });
+    if (!sil0) bt.setAttribute('disabled', '');
+    fila.append(Object.assign(document.createElement('span'), { textContent: 'Copiar de' }), desde, Object.assign(document.createElement('span'), { textContent: 'a' }), hasta, bt);
+    return fila;
   }
   /**
    * perfil de la torre (alzado): la planta de la losa base se escala, se gira y se corre con la altura. Un alzado chico

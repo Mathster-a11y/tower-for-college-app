@@ -36,3 +36,24 @@ describe('igualar no cambia la carpintería', () => {
     p.niveles.forEach((_, i) => expect(JSON.stringify(carpinteriaDeNivel(p, i)?.v ?? null)).toBe(antes[i]));
   });
 });
+
+describe('copiar la losa a un rango de pisos', () => {
+  it('cambia solo los niveles del rango (en cualquier orden), con su B y L; el loft no los pisa y la carpintería no cambia', async () => {
+    const { copiarLosaARango } = await import('./igualarLosas');
+    const p = ejemploPlanta34();
+    aplicarLofts(p);
+    const i5 = p.niveles.findIndex(n => n.nombre === '5º'), i12 = p.niveles.findIndex(n => n.nombre === '12º');
+    const carp = p.niveles.map((_, i) => JSON.stringify(carpinteriaDeNivel(p, i)?.v ?? null));
+    const antes = p.niveles.map(n => JSON.stringify(n.silueta));
+    const sil = [{ x: -15, y: -9 }, { x: 15, y: -9 }, { x: 15, y: 9 }, { x: -15, y: 9 }];
+    const hechos = copiarLosaARango(p, sil, p.niveles[i12].cota, p.niveles[i5].cota);
+    expect(hechos.length).toBe(Math.abs(i12 - i5) + 1);
+    aplicarLofts(p);
+    p.niveles.forEach((n, i) => {
+      if (hechos.includes(i)) { expect(n.silueta).toEqual(sil); expect(n.B).toBe(30); expect(n.L).toBe(18); }
+      else expect(JSON.stringify(n.silueta)).toBe(antes[i]);
+      expect(JSON.stringify(carpinteriaDeNivel(p, i)?.v ?? null)).toBe(carp[i]);
+    });
+    expect(p.lofts?.length ?? 0).toBeGreaterThan(0);
+  });
+});

@@ -11,6 +11,7 @@
  */
 import type { Proyecto } from './modelo';
 import { cajaSilueta, carpinteriaDeNivel, type Vertice } from './silueta';
+import { loftDeNivel } from './loft';
 
 const copia = (v: Vertice[]) => v.map(q => JSON.parse(JSON.stringify(q)) as Vertice);
 
@@ -53,4 +54,23 @@ export function losaDeCarpinteria(p: Proyecto, i: number, bl = true): boolean {
   // si era una losa generada por un loft, queda suelta (si no, el loft la volvería a pisar)
   if ((p.lofts ?? []).length) n.manual = true;
   return true;
+}
+
+/**
+ * la losa «sil» en los niveles de las cotas z0 a z1 (incluidas, en cualquier orden). No quita los lofts: los pisos del
+ * rango que generaba un loft quedan sueltos (si no, el loft los volvería a pisar) y el resto del loft sigue andando. La
+ * carpintería no cambia. Devuelve los índices de los niveles cambiados.
+ */
+export function copiarLosaARango(p: Proyecto, sil: Vertice[], z0: number, z1: number, bl = true): number[] {
+  fijarCarpinteria(p);
+  const lo = Math.min(z0, z1) - 1e-6, hi = Math.max(z0, z1) + 1e-6, c = cajaSilueta(sil), hechos: number[] = [];
+  p.niveles.forEach((n, i) => {
+    if (n.cota < lo || n.cota > hi) return;
+    const generado = !!loftDeNivel(p, i);
+    n.silueta = copia(sil);
+    if (bl) { n.B = +c.B.toFixed(2); n.L = +c.L.toFixed(2); }
+    if (generado) n.manual = true;
+    hechos.push(i);
+  });
+  return hechos;
 }
