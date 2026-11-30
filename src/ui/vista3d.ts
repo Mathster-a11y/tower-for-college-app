@@ -570,7 +570,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
    */
   function agregarBarandas() {
     const p = estado.proyecto;
-    const matV = new THREE.MeshStandardMaterial({ color: 0xa9d3da, transparent: true, opacity: 0.32, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+    const matV = new THREE.MeshStandardMaterial({ color: 0xbfe0e6, transparent: true, opacity: 0.16, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
     const matM = new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--baranda', '#a77a2c')), roughness: 0.4, metalness: 0.55 });
     /** una barra de sección cuadrada de lado 2r de a a b (sus triángulos en «pos») */
     const barra = (pos: number[], a: THREE.Vector3, b: THREE.Vector3, r: number) => {

@@ -13,6 +13,8 @@ export type TipoBaranda = 'vidrio' | 'metalica';
 export interface Barandas {
   /** lados del contorno de la losa con baranda (índice del vértice donde empieza cada lado) */
   lados: number[];
+  /** todo el contorno, aunque cambie de cantidad de lados (un loft, un perfil): «lados» no se mira */
+  todo?: boolean | null;
   /** alto sobre el piso terminado (m); vacío = 1,00 */
   alto?: number | null;
   /** vidrio con pasamanos o metálica con parantes y barrotes; vacío = vidrio */
@@ -43,7 +45,7 @@ export function ladoMasCercano(v: Vertice[], q: Punto): { k: number; d: number }
 }
 
 /** los lados válidos para un contorno de n vértices, sin repetir y en orden */
-export const ladosValidos = (b: Barandas | null | undefined, n: number) => [...new Set((b?.lados ?? []).filter(k => Number.isInteger(k) && k >= 0 && k < n))].sort((x, y) => x - y);
+export const ladosValidos = (b: Barandas | null | undefined, n: number) => (b?.todo ? Array.from({ length: n }, (_, k) => k) : [...new Set((b?.lados ?? []).filter(k => Number.isInteger(k) && k >= 0 && k < n))].sort((x, y) => x - y));
 
 /**
  * los tramos de baranda del nivel como polilíneas (lados seguidos se juntan en una, así el parante de la esquina no se
@@ -79,8 +81,10 @@ export function largoBarandas(p: Proyecto, i: number): number {
 }
 
 /** pone o saca la baranda del lado k en el nivel; devuelve si quedó puesta */
-export function alternarLado(n: Nivel, k: number): boolean {
+export function alternarLado(n: Nivel, k: number, nLados?: number): boolean {
   const b = n.barandas ?? { lados: [] };
+  // con «todo el contorno», primero se escriben sus lados (para sacar uno)
+  if (b.todo) { b.lados = Array.from({ length: nLados ?? Math.max(0, ...b.lados) + 1 }, (_, j) => j); delete b.todo; }
   const i = b.lados.indexOf(k);
   if (i >= 0) b.lados.splice(i, 1); else b.lados.push(k);
   b.lados.sort((x, y) => x - y);
@@ -90,8 +94,8 @@ export function alternarLado(n: Nivel, k: number): boolean {
 
 /** todo el contorno con baranda (o ninguno) */
 export function barandaEnTodo(p: Proyecto, i: number, poner: boolean) {
-  const n = p.niveles[i], v = plantaDeNivel(p, i).silueta;
-  n.barandas = poner ? { ...(n.barandas ?? {}), lados: v.map((_, k) => k) } : null;
+  const n = p.niveles[i];
+  n.barandas = poner ? { ...(n.barandas ?? {}), lados: [], todo: true } : null;
 }
 
 /**
@@ -108,6 +112,7 @@ export function copiarBarandasARango(p: Proyecto, i: number, z0: number, z1: num
   p.niveles.forEach((n, j) => {
     if (j === i || n.cota < lo || n.cota > hi) return;
     const v = plantaDeNivel(p, j).silueta;
+    if (src.barandas?.todo) { n.barandas = { lados: [], todo: true, alto: src.barandas.alto ?? null, tipo: src.barandas.tipo ?? null }; c++; return; }
     const nuevos = v.length === vs.length ? [...lados] : [...new Set(medios.map(m => ladoMasCercano(v, m)).filter(r => r.d < 2).map(r => r.k))].sort((x, y) => x - y);
     n.barandas = nuevos.length ? { lados: nuevos, alto: src.barandas?.alto ?? null, tipo: src.barandas?.tipo ?? null } : null;
     c++;

@@ -100,6 +100,7 @@ export function leerProyecto(x: unknown): Lectura {
         if (!esObj(b) || !Array.isArray(b.lados) || !b.lados.every(k => Number.isInteger(k) && (k as number) >= 0)) error(`${quien} («${n.nombre}»): las barandas están dañadas (los lados tienen que ser números enteros).`);
         else {
           if (!nulo(b.alto) && !(num(b.alto) && (b.alto as number) > 0 && (b.alto as number) <= 3)) error(`${quien} («${n.nombre}»): el alto de la baranda tiene que ser un número entre 0 y 3 m.`);
+          if (!nulo(b.todo) && typeof b.todo !== 'boolean') error(`${quien} («${n.nombre}»): «todo el contorno» de las barandas tiene que ser sí o no.`);
           if (!nulo(b.tipo) && b.tipo !== 'vidrio' && b.tipo !== 'metalica') error(`${quien} («${n.nombre}»): el tipo de baranda tiene que ser «vidrio» o «metalica».`);
         }
       }

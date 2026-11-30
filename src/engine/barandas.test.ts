@@ -57,3 +57,26 @@ describe('barandas en los lados elegidos de la losa', () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe('barandas en todo el contorno (torre de 34, pedido del usuario)', () => {
+  it('del 1º al 31º en todo el perímetro, aunque el loft cambie los lados; sin barandas en la azotea, PB ni subsuelos', async () => {
+    const { aplicarLofts } = await import('./loft');
+    const { plantaDeNivel } = await import('./silueta');
+    const p = ejemploPlanta34();
+    aplicarLofts(p);
+    const top = Math.max(...p.niveles.map(n => n.cota));
+    p.niveles.forEach((n, i) => {
+      if (n.cota > 0 && n.cota < top) {
+        expect(n.barandas?.todo, n.nombre).toBe(true);
+        const t = tramosBaranda(plantaDeNivel(p, i).silueta, n.barandas);
+        expect(t).toHaveLength(1); expect(t[0].cerrado).toBe(true);
+        expect(largoBarandas(p, i)).toBeGreaterThan(100);
+      } else expect(n.barandas ?? null, n.nombre).toBeNull();
+    });
+  });
+  it('con todo el contorno, sacar un lado deja los demás', () => {
+    const n = { nombre: 'x', cota: 3, barandas: { lados: [], todo: true } } as Nivel;
+    expect(alternarLado(n, 2, 4)).toBe(false);
+    expect(n.barandas).toEqual({ lados: [0, 1, 3] });
+  });
+});

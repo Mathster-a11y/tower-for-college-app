@@ -1258,7 +1258,7 @@ export function montarPlanta(cont: HTMLElement) {
   /** barandas en los lados elegidos del borde de la losa de este nivel (solo dibujo) */
   function seccionBarandas(): HTMLElement[] {
     const p0 = estado.proyecto, n0 = p0.niveles[iNivel];
-    const b = n0.barandas, nLados = b?.lados.length ?? 0, f2 = (x: number) => x.toFixed(2).replace('.', ',');
+    const b = n0.barandas, nLados = b?.todo ? plantaDeNivel(p0, iNivel).silueta.length : b?.lados.length ?? 0, f2 = (x: number) => x.toFixed(2).replace('.', ',');
     const bt = (t: string, ti: string, f: () => void, pres?: boolean) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = t; x.title = ti; if (pres !== undefined) x.setAttribute('aria-pressed', String(pres)); x.addEventListener('click', f); return x; };
     const elegir = bt(modoBaranda ? 'Terminar' : 'Elegir bordes en la planta', 'Cada toque en un borde de la losa le pone o le saca la baranda a ese lado (una recta o un arco entero)', () => {
       modoBaranda = !modoBaranda; if (modoBaranda) modoTangente = false;
@@ -2891,7 +2891,7 @@ export function montarPlanta(cont: HTMLElement) {
     if (k < 0 || d * escala > 14) return;
     ev.stopPropagation(); ev.preventDefault();
     let puesta = false;
-    estado.cambiar(pp => { puesta = alternarLado(pp.niveles[iNivel], k); });
+    estado.cambiar(pp => { puesta = alternarLado(pp.niveles[iNivel], k, v.length); });
     mensaje(`${puesta ? 'Baranda puesta' : 'Baranda sacada'} en el lado ${k + 1} de ${estado.proyecto.niveles[iNivel].nombre}. Tocá otros bordes o «Terminar».`);
   }, true);
   const pedirDibujo = () => { if (!cuadroPedido) cuadroPedido = requestAnimationFrame(() => { cuadroPedido = 0; dibujar(); }); };
@@ -3008,7 +3008,7 @@ export function montarPlanta(cont: HTMLElement) {
     {
       const camino = (ps: { x: number; y: number }[], cerrado: boolean) => ps.map((q, j) => `${j ? 'L' : 'M'}${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join('') + (cerrado ? 'Z' : '');
       if (modoBaranda && modo === 'silueta' && !editaCarp) {
-        const con = new Set(nivel?.barandas?.lados ?? []);
+        const con = new Set(nivel?.barandas?.todo ? pl.silueta.map((_, k) => k) : nivel?.barandas?.lados ?? []);
         pl.silueta.forEach((_, k) => { if (!con.has(k)) svg.appendChild(el('path', { d: camino(puntosDeLado(pl.silueta, k), false), class: 'baranda-libre' })); });
       }
       tramosBaranda(pl.silueta, nivel?.barandas).forEach(t => svg.appendChild(el('path', { d: camino(t.puntos, t.cerrado), class: 'baranda' + (nivel?.barandas?.tipo === 'metalica' ? ' metalica' : '') })));
