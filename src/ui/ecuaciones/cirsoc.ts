@@ -35,7 +35,7 @@ export function grafoCirsoc(p0: Proyecto, metodo: 'cirsoc' | 'fem', s: SelCirsoc
   const dw = (r: RC) => r.w[dir];
   const ex = EXPOSICIONES[r0.w.exposicion];
   const V0 = r0.w.V;
-  const tabiques = !fem && /1\.9-5/.test(r0.w[dir].metodoFrecuencia);
+  const tabiques = !fem && /^na = 117,3/.test(r0.w[dir].metodoFrecuencia);   // la fórmula; con Rayleigh, el n1 va como dato
   const verif = (r: RC) => r.c.cirsoc?.verif.find(x => x.dir === dir && x.nombre === s.pieza) ?? r.c.cirsoc?.verif.find(x => x.dir === dir);
   const muro = (r: RC) => { const v = verif(r); return v?.muros.find(m => m.id === s.muro) ?? v?.muros[0]; };
   const rg = (r: RC) => (A ? r.c.cirsoc?.corr.rotoA : r.c.cirsoc?.corr.rotoB);

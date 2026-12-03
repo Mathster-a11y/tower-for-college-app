@@ -12,7 +12,7 @@
  */
 import type { PlanillaDatos } from '../planilla';
 import { EXPOSICIONES, KN_POR_T, type Viento102 } from '../cargas/cirsoc102';
-import { losasDeNivel, tipoDe, type Proyecto, type Muro } from '../modelo';
+import { dInterior, losasDeNivel, tipoDe, type Proyecto, type Muro } from '../modelo';
 import { sueloCirsoc } from '../fundaciones';
 import { pesoExoFundacion, type ExoDireccion } from '../exoReglamento';
 import type { PiezaEquivalente } from '../mapping';
@@ -117,6 +117,20 @@ export function partesPorCaso(rg: RotoGuia, nombre: string, B: number, Qdir: num
 }
 
 /**
+ * Una pieza hecha solo de columnas (tubo circular macizo, o un rectángulo con largo ≤ 2,5 veces el espesor) no es un
+ * tabique: no se verifica con el diagrama de interacción del tabique (14.x, 11.10). Antes entraban las columnas de la
+ * torre de 34 y salían «no verifica» con ρ = 4 %, en 1,2 D + 0,5 W y sin momento.
+ */
+export function esSoloColumnas(pz: PiezaEquivalente, porId: Map<string, Muro>): boolean {
+  const ms = pz.muros.map(id => porId.get(id)).filter((m): m is Muro => !!m);
+  return ms.length > 0 && ms.every(m => {
+    const t = tipoDe(m);
+    if (t === 'tubo-circ') return dInterior(m) === 0;
+    return t === 'tabique' && !m.aberturas?.length && m.largo <= 2.5 * m.espesor;
+  });
+}
+
+/**
  * Verificación CIRSOC 201 de todas las piezas de una dirección, en PB, muro por muro como la guía (almas a
  * flexocompresión con su parte del momento, alas con la fuerza del par), con todas las combinaciones del 101-25 y los
  * cuatro casos de carga del viento.
@@ -145,7 +159,7 @@ export function verificarDireccion201(p: Proyecto, piezas: PiezaEquivalente[], r
   };
   const torsores = nucleos.map(n => ({ n, T: torsorFem?.(n.nombre) ?? torsorGuia(n.Jeq) }));
   const corteTorsion = (id: string, ci: number) => torsores.reduce((s, x) => s + cortePorTorsion(x.n, id, dir, x.T[ci] ?? 0), 0);
-  return piezas.filter(pz => pz.dir === dir && pz.filaHoja !== null).map(pz => {
+  return piezas.filter(pz => pz.dir === dir && pz.filaHoja !== null && !esSoloColumnas(pz, porId)).map(pz => {
     const muros = pz.muros.map(id => porId.get(id)).filter((m): m is Muro => !!m);
     const { partes, J } = partesDePieza(muros, dir);
     const base = verificarPieza(pz.nombre, dir, muros, 1, alt, 300).muros;      // pesos de cada parte (D y L)
@@ -217,7 +231,7 @@ export function controlesCirsoc(p: Proyecto, base: Control[], valores: PlanillaR
   for (const d of [w.A, w.B]) {
     out.push({ grupo: 'Viento', nombre: `Frecuencia n1, viento ${d.dir}`, criterio: 'n1 ≥ 1 Hz: rígido (G = 0,85); si no, Gf', fuente: 'CIRSOC 102-25, art. 1.9',
       planilla: null, guia: d.n1, unidad: 'Hz', estado: d.rigido ? 'verifica' : 'atención',
-      nota: `${d.metodoFrecuencia}; ${d.rigido ? 'rígido' : `flexible: Gf = ${nf(d.Gusado, 3)}`}.${d.aproximadaValida ? '' : ' La fórmula aproximada no vale para esta torre (h ≥ 4·Lef): hace falta n1 de un análisis.'}` });
+      nota: `${d.metodoFrecuencia}; ${d.rigido ? 'rígido' : `flexible: Gf = ${nf(d.Gusado, 3)}`}.${d.aproximadaValida || !/1\.9-5, tabiques\)$/.test(d.metodoFrecuencia) ? '' : ' La fórmula aproximada no vale para esta torre (h ≥ 90 m o h ≥ 4·Lef): hace falta n1 de un análisis.'}` });
     out.push({ grupo: 'Viento', nombre: `Carga mínima, viento ${d.dir}`, criterio: 'W ≥ 0,75 kN/m² · área de la pared', fuente: 'CIRSOC 102-25, art. 2.1.5',
       planilla: null, guia: d.W, unidad: 't', estado: 'verifica', nota: d.mandaMinimo ? 'Manda la mínima: las fuerzas se escalaron.' : `mínima ${nf(d.Wmin, 1)} t` });
   }

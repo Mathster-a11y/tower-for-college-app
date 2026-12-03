@@ -63,7 +63,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     ['calc', 'Celda gris: fórmula.'],
     ['res', 'Celda verde: resultado de un paso.'],
     ['s', 'Hojas'],
-    ['', '1 Viento 102-25: V de la ciudad y la categoría de riesgo, Kz (exposición B, C o D), qz, frecuencia n1 (fórmula 1.9-5 de los tabiques), G = 0,85 si n1 ≥ 1 Hz o Gf (flexible), Cp de sotavento según L/B, fuerza de cada nivel, carga mínima (0,75 kN/m²), los cuatro casos de carga y el viento de servicio.'],
+    ['', '1 Viento 102-25: V de la ciudad y la categoría de riesgo, Kz (exposición B, C o D), qz, frecuencia n1 (fórmula 1.9-5 de los tabiques; fuera de su rango, Rayleigh), G = 0,85 si n1 ≥ 1 Hz o Gf (flexible), Cp de sotavento según L/B, fuerza de cada nivel, carga mínima (0,75 kN/m²), los cuatro casos de carga y el viento de servicio.'],
     ['', '2 Cargas y vuelco: D y L (101-25), combinaciones y vuelco con 0,9 D + 1,0 W.'],
     ['', '3 Secciones: el J de cada pieza con sus rectángulos (como la guía) y el eje de inercia.'],
     ['', '4 Reparto por caso: lo que toma cada pieza en los cuatro casos de la Fig. 2.4-8 (traslación y rotación de la guía, con la torsión de cada caso).'],
@@ -203,7 +203,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
   }
 
   // ============================================================================================ 1 Viento 102-25
-  const vi = L.hoja(HR.viento, [34, 12, 12, 9, 7, 7, 8, 8, 8, 10, 10, 10, 10, 10, 11, 10, 10, 10, 10, 11, 10]);
+  const vi = L.hoja(HR.viento, [34, 12, 12, 9, 7, 7, 8, 8, 8, 10, 10, 10, 10, 10, 11, 10, 10, 10, 10, 11, 10, 11, 13]);
   vi.encabezado('Paso 1 · Viento según CIRSOC 102-25 (procedimiento direccional, capítulo 2)', 'Kz = 2,41·(z/zg)^(2/α) con z ≥ 5 m (Tabla 1.13-1) · qz = 0,613·Kz·Kzt·Kd·Ke·V² [N/m²] (1.13-1) · presión neta = qz·G·0,8 − qh·G·Cp sotavento (la presión interna se anula) · fuerza = presión × ancho × altura de influencia. La frecuencia decide G: 0,85 si n1 ≥ 1 Hz (rígido) o Gf (flexible, 1.9-10).', 21);
   const VI = hojaRef(HR.viento);
   const fP = (r: number, rot: string, form: string, e: Estilo, u: string, nombre: string | null, nota = '') => {
@@ -221,7 +221,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
   // tabla de niveles
   const rT = 21;
   vi.seccion(rT, 'Nivel por nivel (z: altura sobre PB)', 21);
-  vi.cabecera(rT + 1, 1, ['Nivel', 'Cota (m)', 'B (m)', 'L (m)', '¿Sobre PB?', 'z (m)', 'Altura de influencia (m)', 'Kz', 'qz (N/m²)', 'Viento A: presión neta (N/m²)', 'W A sin mínimo (t)', 'W A (t)', 'Q A, debajo del nivel (t)', 'M A en el nivel (tm)', 'Viento B: presión neta (N/m²)', 'W B sin mínimo (t)', 'W B (t)', 'Q B (t)', 'M B (tm)', 'auxiliar: cota ≥ 0', 'auxiliar: cota > PB']);
+  vi.cabecera(rT + 1, 1, ['Nivel', 'Cota (m)', 'B (m)', 'L (m)', '¿Sobre PB?', 'z (m)', 'Altura de influencia (m)', 'Kz', 'qz (N/m²)', 'Viento A: presión neta (N/m²)', 'W A sin mínimo (t)', 'W A (t)', 'Q A, debajo del nivel (t)', 'M A en el nivel (tm)', 'Viento B: presión neta (N/m²)', 'W B sin mínimo (t)', 'W B (t)', 'Q B (t)', 'M B (tm)', 'auxiliar: cota ≥ 0', 'auxiliar: cota > PB', 'Rayleigh: peso de las losas W (t)', 'Rayleigh: Σ Wj·a²·(3b−a)/6 (t·m³)']);
   const rv = (i: number) => rT + 2 + i, rv0 = rv(0), rv1 = rv(N - 1);
   for (let i = 0; i < N; i++) {
     const r = rv(i), a = r - 1;
@@ -242,9 +242,13 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     }
     vi.f(20, r, `IF(B${r}>=0,B${r},1E+9)`, num('0.00'));
     vi.f(21, r, `IF(B${r}>zPB,B${r},1E+9)`, num('0.00'));
+    // Rayleigh (cuando la 1.9-5 no vale): el peso de las losas del nivel, en horizontal, y la deformada de la ménsula
+    // empotrada en PB por E·J: δ = S / (E·J), con a = mín(zi, zj) y b = máx(zi, zj)
+    vi.f(22, r, `IF(E${r}=1,Dlosa*C${r}*D${r}*INDEX(niv_pisos,${i + 1}),0)`, num('0.00'));
+    vi.f(23, r, `IF(E${r}=1,SUMPRODUCT(v_Wl,((F${r}+v_z-ABS(F${r}-v_z))/2)^2*(3*(F${r}+v_z+ABS(F${r}-v_z))/2-(F${r}+v_z-ABS(F${r}-v_z))/2))/6,0)`, num('0.0'));
   }
   const col = (c: number) => `${rc(c, rv0)}:${rc(c, rv1)}`;
-  nombrar('v_cota', vi, col(2)); nombrar('v_B', vi, col(3)); nombrar('v_L', vi, col(4)); nombrar('v_sobre', vi, col(5)); nombrar('v_z', vi, col(6)); nombrar('v_hInf', vi, col(7));
+  nombrar('v_Wl', vi, col(22)); nombrar('v_S', vi, col(23)); nombrar('v_cota', vi, col(2)); nombrar('v_B', vi, col(3)); nombrar('v_L', vi, col(4)); nombrar('v_sobre', vi, col(5)); nombrar('v_z', vi, col(6)); nombrar('v_hInf', vi, col(7));
   nombrar('v_WA', vi, col(11)); nombrar('v_QA', vi, col(13)); nombrar('v_MA', vi, col(14)); nombrar('v_WB', vi, col(16)); nombrar('v_QB', vi, col(18)); nombrar('v_MB', vi, col(19));
   // cotas, alturas y planta
   const rz = rv1 + 2;
@@ -289,7 +293,8 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     ['¿Vale la fórmula aproximada? (h < 90 m y h < 4·Lef)', 'IF(AND(h_PB<90,h_PB<4*Lef_{d}),"SÍ","NO: hace falta un análisis")', 'nombre:', 'g', ''],
     ['Cw', '100/(B_PB*L_PB)*SUM({term})', 'nombre:Cw', '0.000', ''],
     ['na = 117,3·√Cw / h (1.9-5)', '117.3*SQRT(Cw_{d})/h_PB', 'nombre:na', '0.000', 'Hz'],
-    ['n1 usada', 'IF(AND(frecMetodo="manual",nManual>0),nManual,IF(frecMetodo="otros",22.86/h_PB,na_{d}))', 'nombre:frec', '0.000', 'Hz'],
+    ['n1 por Rayleigh: √(g · E·ΣJ · Σ W·S / Σ W·S²) / 2π (ménsula en PB)', 'IF(AND(SJ_{d}>0,SUMPRODUCT(v_Wl,v_S^2)>0),SQRT(9.80665*E_h*SJ_{d}*SUMPRODUCT(v_Wl,v_S)/SUMPRODUCT(v_Wl,v_S^2))/(2*PI()),0)', 'nombre:nRay', '0.000', 'Hz'],
+    ['n1 usada (si la 1.9-5 no vale: Rayleigh)', 'IF(AND(frecMetodo="manual",nManual>0),nManual,IF(frecMetodo="otros",22.86/h_PB,IF(OR(AND(h_PB<90,h_PB<4*Lef_{d}),nRay_{d}<=0),na_{d},nRay_{d})))', 'nombre:frec', '0.000', 'Hz'],
     ['z̄ = máx(0,6 h; zmín)', 'MAX(0.6*h_PB,zminE)', 'nombre:zBar', '0.00', 'm'],
     ['Iz = c·(10/z̄)^(1/6) (1.9-7)', 'cE*(10/zBar_{d})^(1/6)', 'nombre:Iz', '0.0000', ''],
     ['Lz = ℓ·(z̄/10)^ε̄ (1.9-9)', 'lE*(zBar_{d}/10)^eBarE', 'nombre:Lz', '0.00', 'm'],
@@ -727,7 +732,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     dn.f(25, r, `IF(AND(N${r}>0,G${r}/N${r}<4),"SÍ","no")`, { papel: 'calc', centrar: true });
     dn.f(26, r, VER(`AND(N${r}>0,R${r}<=U${r})`), { papel: 'calc', centrar: true });
     const a = d.aberturas[i], k = vistosD.get(a.muro) ?? 0; vistosD.set(a.muro, k + 1);
-    clave(`dint_${a.muro}_${k}`, dn, `V${r}`); clave(`dintAvs_${a.muro}_${k}`, dn, `W${r}`);
+    clave(`dint_${a.muro}_${k}`, dn, `V${r}`); clave(`dintAvs_${a.muro}_${k}`, dn, `W${r}`); clave(`dintAvsMin_${a.muro}_${k}`, dn, `X${r}`);
   });
   if (filasD.length) dn.verificaciones.push(`Z${filasD[0]}:Z${filasD[filasD.length - 1]}`);
   else dn.put(1, 5, 'El proyecto no tiene tabiques con aberturas.', 'nota');

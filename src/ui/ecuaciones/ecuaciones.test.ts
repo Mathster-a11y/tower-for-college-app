@@ -100,7 +100,9 @@ describe('guía de cálculo: CIRSOC y FEM', () => {
     const g = grafoCirsoc(p, 'cirsoc', { dir: 'A', pieza: 'T1', muro: '' }), r = g.calcular(g.datos());
     const v = (cap: string, id: string) => g.capitulos.find(x => x.id === cap)!.nodos.find(x => x.id === id)!.valor(r)!;
     console.log('Q', v('viento', 'Q'), 'n1', v('viento', 'n1'), 'G', v('viento', 'G'), 'FS', v('estabilidad', 'FS'), 'rho', v('flexo', 'rho'), 'p1', v('roto', 'p1'));
-    expect(v('viento', 'Q')).toBeCloseTo(422.1, 0);
+    // n1 por Rayleigh (0,36 Hz: la 1.9-5 no vale con h = 4·Lef); con la fórmula daba 0,13 Hz y Q = 422,1 t
+    expect(v('viento', 'n1')).toBeCloseTo(0.3615, 3);
+    expect(v('viento', 'Q')).toBeCloseTo(318.7, 0);
   });
 });
 

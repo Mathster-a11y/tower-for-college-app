@@ -113,10 +113,10 @@ export function libroGuia(d: DatosGuia, p?: Proyecto): { libro: LibroK; claves: 
   const D_ = hojaRef(HG.datos);
 
   // ============================================================================================ 2 Viento (se arma antes que 1 Diseño: Diseño lee sus cotas)
-  const vi = L.hoja(HG.viento, [14, 9, 9, 9, 7, 8, 11, 8, 9, 11, 11, 11, 11, 11, 11, 3, 10, 10]);
+  const vi = L.hoja(HG.viento, [14, 9, 9, 9, 7, 8, 11, 8, 9, 11, 11, 11, 11, 11, 11, 3, 10, 10, 11, 11]);
   vi.encabezado('Paso 2 · Viento (CIRSOC 102-2005, como la guía)', 'Kz = 2,01·(z/zg)^(2/α), con z ≥ 5 m · qz = 0,613·Kzt·Kd·V²·I·Kz [N/m²] · presión de diseño = qz·G·Cp barlovento − qh·G·Cp sotavento (qh: la de la azotea) · fuerza de cada nivel = altura de influencia × ancho × presión. PB y los subsuelos no reciben viento (la franja de PB va a la fundación, hoja 3).', 15);
   vi.fijar = { fila: 6, col: 2 };
-  vi.cabecera(5, 1, ['Nivel', 'Cota (m)', 'B (m)', 'L (m)', '¿Sobre PB?', 'Altura de influencia (m)', 'z para Kz (m)', 'Kz', 'qz (N/m²)', 'p barlovento (N/m²)', 'p sotavento (N/m²)', 'Presión neta (t/m²)', 'W viento A (t)', 'W viento B (t)', 'auxiliar: cota ≥ 0', '', 'auxiliar: cota > 0', 'auxiliar: cota > PB']);
+  vi.cabecera(5, 1, ['Nivel', 'Cota (m)', 'B (m)', 'L (m)', '¿Sobre PB?', 'Altura de influencia (m)', 'z para Kz (m)', 'Kz', 'qz (N/m²)', 'p barlovento (N/m²)', 'p sotavento (N/m²)', 'Presión neta (t/m²)', 'W viento A (t)', 'W viento B (t)', 'auxiliar: cota ≥ 0', '', 'auxiliar: cota > 0', 'auxiliar: cota > PB', 'p sotavento B (N/m²)', 'Presión neta B (t/m²)']);
   const rv = (i: number) => 6 + i, rv1 = rv(N - 1);
   for (let i = 0; i < N; i++) {
     const r = rv(i);
@@ -134,18 +134,20 @@ export function libroGuia(d: DatosGuia, p?: Proyecto): { libro: LibroK; claves: 
     vi.f(11, r, `IF(E${r}=1,qh*Graf*Cps,0)`, num('0.00'));
     vi.f(12, r, `(J${r}-K${r})/10000`, num('0.0000'));
     vi.f(13, r, `F${r}*C${r}*L${r}`, res('0.000'));
-    vi.f(14, r, `F${r}*D${r}*L${r}`, res('0.000'));
+    vi.f(14, r, `F${r}*D${r}*T${r}`, res('0.000'));
+    vi.f(19, r, `IF(E${r}=1,qh*Graf*CpsB,0)`, num('0.00'));
+    vi.f(20, r, `(J${r}-S${r})/10000`, num('0.0000'));
     vi.f(15, r, `IF(B${r}>=0,B${r},1E+9)`, num('0.00'));
     vi.f(17, r, `IF(B${r}>0,B${r},1E+9)`, num('0.00'));
     vi.f(18, r, `IF(B${r}>zPB,B${r},1E+9)`, num('0.00'));
-    clave(`W_A_${i}`, vi, rc(13, r)); clave(`W_B_${i}`, vi, rc(14, r)); clave(`p_${i}`, vi, rc(12, r));
+    clave(`W_A_${i}`, vi, rc(13, r)); clave(`W_B_${i}`, vi, rc(14, r)); clave(`p_${i}`, vi, rc(12, r)); clave(`pB_${i}`, vi, rc(20, r));
   }
   const rvT = rv1 + 1;
   vi.put(12, rvT, 'Σ (sobre PB)', 'textoB'); vi.f(13, rvT, `SUM(M${rv(0)}:M${rv1})`, res('0.00')); vi.f(14, rvT, `SUM(N${rv(0)}:N${rv1})`, res('0.00'));
   nombrar('WA_suma', vi, rc(13, rvT)); nombrar('WB_suma', vi, rc(14, rvT));
   clave('WA', vi, rc(13, rvT)); clave('WB', vi, rc(14, rvT));
   nombrar('qh', vi, rc(9, rv(0)));
-  nombrar('v_cota', vi, `B${rv(0)}:B${rv1}`); nombrar('v_p', vi, `L${rv(0)}:L${rv1}`); nombrar('v_B', vi, `C${rv(0)}:C${rv1}`); nombrar('v_L', vi, `D${rv(0)}:D${rv1}`);
+  nombrar('v_cota', vi, `B${rv(0)}:B${rv1}`); nombrar('v_p', vi, `L${rv(0)}:L${rv1}`); nombrar('v_pB', vi, `T${rv(0)}:T${rv1}`); nombrar('v_B', vi, `C${rv(0)}:C${rv1}`); nombrar('v_L', vi, `D${rv(0)}:D${rv1}`);
   // cotas de referencia
   const rz = rvT + 2;
   vi.seccion(rz, 'Cotas de referencia', 15);
@@ -154,6 +156,12 @@ export function libroGuia(d: DatosGuia, p?: Proyecto): { libro: LibroK; claves: 
   zfila(2, 'zPB: cota de PB (m)', `MIN(O${rv(0)}:O${rv1})`, 'zPB', 'la menor cota que no es negativa');
   zfila(3, 'zFund: cota de la fundación (m)', `MIN(B${rv(0)}:B${rv1})`, 'zFund', 'la más baja');
   zfila(4, 'Cota más baja sobre el terreno (m)', `MIN(Q${rv(0)}:Q${rv1})`, 'zMinTerreno', 'para la carga de abajo de la flecha');
+  // Cp de sotavento del viento B: la planta vista desde el B (L/B = B/L de PB), Fig. 3 del CIRSOC 102; el del A es el dato
+  vi.put(1, rz + 5, 'Cp sotavento del viento B (Fig. 3)', 'textoB'); vi.combinar(1, rz + 5, 3, rz + 5);
+  const lbB = 'SUMPRODUCT((v_cota=zPB)*v_B)/SUMPRODUCT((v_cota=zPB)*v_L)';
+  const refCpsB = vi.f(4, rz + 5, `IF(${lbB}<=1,-0.5,IF(${lbB}<=2,-0.5+(${lbB}-1)*0.2,IF(${lbB}<=4,-0.3+(${lbB}-2)/2*0.1,-0.2)))`, res('0.000'));
+  vi.put(5, rz + 5, 'L/B con el viento B = B/L de PB (el del viento A es el dato de la hoja Datos)', 'nota');
+  nombrar('CpsB', vi, refCpsB); clave('CpsB', vi, refCpsB);
   vi.graficos.push({ tipo: 'dispersion', titulo: 'Presión neta en altura', ejeX: 'presión neta (t/m²)', ejeY: 'cota (m)', sinLeyenda: true,
     series: [{ nombre: 'presión neta', x: `${hojaRef(HG.viento)}$L$${rv(0)}:$L$${rv1}`, y: `${hojaRef(HG.viento)}$B$${rv(0)}:$B$${rv1}`, color: '2E75B6' }], desde: [20, 4], hasta: [28, 24] });
   vi.graficos.push({ tipo: 'dispersion', titulo: 'Fuerza de cada nivel', ejeX: 'W (t)', ejeY: 'cota (m)',
@@ -276,8 +284,8 @@ export function libroGuia(d: DatosGuia, p?: Proyecto): { libro: LibroK; claves: 
   ri.cabecera(21, 1, ['', 'Viento A', 'Unidad', 'Viento B']);
   const flRows: [string, string, string, string, Estilo][] = [
     ['Ancho que recibe el viento (en PB)', 'B_PB', 'm', 'L_PB', num('0.00')],
-    ['Presión neta arriba (azotea)', `${VI}L${rv(0)}`, 't/m²', `${VI}L${rv(0)}`, num('0.0000')],
-    ['Presión neta abajo (el nivel más bajo sobre el terreno)', 'SUMPRODUCT((v_cota=zMinTerreno)*v_p)', 't/m²', 'SUMPRODUCT((v_cota=zMinTerreno)*v_p)', num('0.0000')],
+    ['Presión neta arriba (azotea)', `${VI}L${rv(0)}`, 't/m²', `${VI}T${rv(0)}`, num('0.0000')],
+    ['Presión neta abajo (el nivel más bajo sobre el terreno)', 'SUMPRODUCT((v_cota=zMinTerreno)*v_p)', 't/m²', 'SUMPRODUCT((v_cota=zMinTerreno)*v_pB)', num('0.0000')],
     ['qv máx = presión arriba × ancho', 'B23*B22', 't/m', 'D23*D22', num('0.0000')],
     ['qv mín = presión abajo × ancho', 'B24*B22', 't/m', 'D24*D22', num('0.0000')],
     ['qv = (qv máx + qv mín) / 2', '(B25+B26)/2', 't/m', '(D25+D26)/2', num('0.0000')],

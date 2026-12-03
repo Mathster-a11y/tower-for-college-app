@@ -15,7 +15,9 @@
  * Unidades: m, N/m² para las presiones (como el reglamento) y t para las fuerzas (1 t = 9,80665 kN, exacto: no se
  * redondea a 10 como la planilla).
  */
-import { entraEnCalculo, rectangulos, tipoDe, type Proyecto } from '../modelo';
+import { entraEnCalculo, losasDeNivel, rectangulos, tipoDe, type Muro, type Proyecto } from '../modelo';
+import { partesDePieza } from '../flexocompresion';
+import { fcDe, moduloEc201 } from '../verificacion/cirsoc201';
 import { propiedades } from '../perfil';
 
 export const KN_POR_T = 9.80665;
@@ -181,8 +183,39 @@ function plantas(p: Proyecto) {
   return p.niveles.map(n => { B = n.B ?? B; L = n.L ?? L; return { ...n, B, L }; });
 }
 
-/** @param n1 frecuencias de un análisis (el modal del FEM), por dirección: mandan sobre los datos */
-export function viento102(p: Proyecto, n1?: { A: number; B: number }): Viento102 {
+/**
+ * Frecuencia n1 por el método de Rayleigh, con la misma ménsula de la deriva: empotrada en PB, E·J con el Ec del CIRSOC
+ * 201 (8.5.1) y el ΣJ de las piezas de la dirección (Steiner), y el peso de cada losa (D · B · L · pisos que junta el
+ * nivel) aplicado en horizontal: ω² = g · Σ W·δ / Σ W·δ². Es el «análisis» que pide el 1.9.2 cuando la fórmula aproximada
+ * no vale (h ≥ 90 m o h ≥ 4·Lef). En la torre de 34 da 0,30 Hz (A) y 0,22 Hz (B); el modal del FEM, 0,29 y 0,22 Hz.
+ */
+export function frecuenciaRayleigh(p: Proyecto, dir: 'A' | 'B', SJdato?: number): { n1: number; SJ: number } {
+  const pl = plantas(p);
+  const iPB = pl.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
+  const zPB = pl[iPB]?.cota ?? 0, zFund = pl[pl.length - 1]?.cota ?? zPB, zTop = pl[0]?.cota ?? zPB;
+  // ΣJ: los muros de cada pieza de la dirección juntos (Steiner); un muro sin pieza, solo
+  const grupos = new Map<string, Muro[]>();
+  for (const m of p.muros.filter(m => entraEnCalculo(m, zFund, zTop) && !m.soloGravedad)) {
+    const k = (dir === 'A' ? m.piezaA : m.piezaB) || `·${m.id}`;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k)!.push(m);
+  }
+  // el ΣJ de la rototraslación si se lo pasan (el mismo que usan la deriva y el libro renovado)
+  const SJ = SJdato != null && SJdato > 0 ? SJdato : [...grupos.values()].reduce((x, ms) => x + partesDePieza(ms, dir).J, 0);
+  const EJ = moduloEc201(fcDe(p.hormigon || 'H30')) * SJ;
+  const D = p.cirsoc101?.D ?? 0.7;                                    // t/m² (como el 101-25 de la app)
+  const pisos = pl.slice(0, Math.max(0, iPB)).map(n => ({ z: n.cota - zPB, W: D * n.B * n.L * losasDeNivel(n) })).filter(x => x.z > 0);
+  if (!(EJ > 0) || !pisos.length) return { n1: NaN, SJ };
+  const delta = pisos.map(a => pisos.reduce((s, b) => { const lo = Math.min(a.z, b.z), hi = Math.max(a.z, b.z); return s + (b.W * lo * lo * (3 * hi - lo)) / 6; }, 0) / EJ);
+  const num = pisos.reduce((s, x, i) => s + x.W * delta[i], 0), den = pisos.reduce((s, x, i) => s + x.W * delta[i] ** 2, 0);
+  return { n1: den > 0 ? Math.sqrt((9.80665 * num) / den) / (2 * Math.PI) : NaN, SJ };
+}
+
+/**
+ * @param n1 frecuencias de un análisis (el modal del FEM), por dirección: mandan sobre los datos
+ * @param SJ ΣJ de cada dirección (el de la rototraslación) para Rayleigh, cuando la fórmula 1.9-5 no vale
+ */
+export function viento102(p: Proyecto, n1?: { A: number; B: number }, SJ?: { A: number; B: number }): Viento102 {
   const n1Fem = n1;
   const d = datos102De(p);
   const cat = d.categoria, exp = d.exposicion;
@@ -222,6 +255,11 @@ export function viento102(p: Proyecto, n1?: { A: number; B: number }): Viento102
         .map(r => ({ A: r.A, D: A ? r.ay : r.ax, h: r.hi }));
       const t = naTabiques(h, BPB * LPB, muros);
       n1 = t.na; Cw = t.Cw; metodo = 'na = 117,3 · √Cw / h (1.9-5, tabiques)';
+      // fuera de su rango (h ≥ 90 m o h ≥ 4·Lef) la 1.9-5 no vale: el n1 sale de un análisis (Rayleigh con la ménsula)
+      if (!aproximadaValida) {
+        const r = frecuenciaRayleigh(p, dir, SJ?.[dir]);
+        if (r.n1 > 0) { n1 = r.n1; metodo = `n1 por Rayleigh (la 1.9-5 no vale para h = ${h.toFixed(1).replace('.', ',')} m: daría ${t.na.toFixed(3).replace('.', ',')} Hz)`; }
+      }
     }
     const raf = rafaga(h, B, L, exp, V, n1, d.beta);
     const rigido = n1 >= 1;

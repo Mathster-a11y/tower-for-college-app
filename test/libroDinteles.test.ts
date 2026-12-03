@@ -58,7 +58,8 @@ describe('hoja de dinteles', () => {
       expect(x, m.id).toBeTruthy();
       expect(Math.abs(val(`dint_${m.id}_${k}`) - x.guia!)).toBeLessThan(1e-9 * Math.max(1, x.guia!));
       const avs = /estribos ([\d,]+) cm²\/m/.exec(x.nota ?? '');
-      expect(val(`dintAvs_${m.id}_${k}`).toFixed(2).replace('.', ',')).toBe(avs ? avs[1] : '0,00'); n++;
+      // la app da los estribos que van: los necesarios o, si son menos, los mínimos (11-13)
+      expect(Math.max(val(`dintAvs_${m.id}_${k}`), val(`dintAvsMin_${m.id}_${k}`)).toFixed(2).replace('.', ',')).toBe(avs ? avs[1] : '0,00'); n++;
     });
     expect(n).toBe(3);
     // el tabique calado entra con su corte débil al reparto y entero a la frecuencia, como la app

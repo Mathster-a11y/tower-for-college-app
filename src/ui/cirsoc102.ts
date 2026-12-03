@@ -72,7 +72,7 @@ export function panelCirsoc102(c: H) {
   if (top) fo.append(
     formula('Coeficiente de exposición (Tabla 1.13-1)', `${v('K', 'z')}${op('=')}2,41 · (${n(top.z, 1)} / ${n(EXPOSICIONES[w.exposicion].zg, 0)})<sup>2/${String(EXPOSICIONES[w.exposicion].alfa).replace('.', ',')}</sup>${op('=')}${r(top.Kz, 3)}`, 'z ≥ 5 m; exposición ' + w.exposicion),
     formula('Presión dinámica (1.13-1)', `${v('q', 'z')}${op('=')}0,613 · ${v('K', 'z')} · ${v('K', 'zt')} · ${v('K', 'd')} · ${v('K', 'e')} · ${v('V')}²${op('=')}0,613 · ${n(top.Kz, 3)} · ${n(w.Kzt, 2)} · ${n(w.Kd, 2)} · ${n(w.Ke, 3)} · ${n(w.V, 1)}²${op('=')}${r(top.qz, 0, 'N/m²')}`, 'sin factor de importancia: la categoría ya está en V'),
-    formula('Frecuencia', dir.Cw !== undefined ? `${v('n', '1')}${op('=')}117,3 · √${v('C', 'w')} / ${v('h')}${op('=')}117,3 · √${n(dir.Cw, 4)} / ${n(w.h, 1)}${op('=')}${r(dir.n1, 2, 'Hz')}` : `${v('n', '1')}${op('=')}${r(dir.n1, 2, 'Hz')}`,
+    formula('Frecuencia', dir.Cw !== undefined && /^na = 117,3/.test(dir.metodoFrecuencia) ? `${v('n', '1')}${op('=')}117,3 · √${v('C', 'w')} / ${v('h')}${op('=')}117,3 · √${n(dir.Cw, 4)} / ${n(w.h, 1)}${op('=')}${r(dir.n1, 2, 'Hz')}` : `${v('n', '1')}${op('=')}${r(dir.n1, 2, 'Hz')}`,
       `${dir.metodoFrecuencia}. Comparar: 22,86/h = ${fmt(dir.n1Otros, 2)} Hz; la guía (102-2005) = ${fmt(dir.n1Guia2005, 2)} Hz`),
     formula(dir.rigido ? 'Factor de ráfaga (rígido)' : 'Factor de ráfaga (flexible, 1.9-10)', dir.rigido ? `${v('G')}${op('=')}0,85` :
       `${v('G', 'f')}${op('=')}0,925 · (1 + 1,7·${v('I', 'z')}·√(${v('g', 'Q')}²${v('Q')}² + ${v('g', 'R')}²${v('R')}²)) / (1 + 1,7·${v('g', 'v')}·${v('I', 'z')})${op('=')}${r(dir.Gusado, 3)}`,

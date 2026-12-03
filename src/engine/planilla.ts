@@ -103,7 +103,11 @@ const pow = (b: number, e: number) => (b < 0 && !Number.isInteger(e) ? NaN : Mat
 const maxOf = (a: number[]) => (a.some(Number.isNaN) ? NaN : Math.max(...a));
 
 // ------------------------------------------------------------------ hoja «viento»
-export interface VientoRes { Kz: number[]; qz: number[]; qh: number; P: number[]; Q: number[]; R: number[]; S: number[]; }
+export interface VientoRes {
+  Kz: number[]; qz: number[]; qh: number; P: number[]; Q: number[]; R: number[]; S: number[];
+  /** método Guía: sotavento y presión neta del viento B, con su Cp según L/B (la planilla tiene uno solo, el del A) */
+  QB?: number[]; SB?: number[]; CpsB?: number;
+}
 
 export interface Opciones {
   /** CIRSOC 102, Tabla 5, nota 2: debajo de 5 m, Kz con z = 5 m (la planilla usa la altura real) */
@@ -165,6 +169,8 @@ export interface MNyQRes {
   G65: number; G66: number; G67: number; G68: number; G69: number; G70: number;
   N82: number; N83: number; N84: number; N85: number; N86: number; N87: number; N89: number; N90: number;
   H99: number; I99: number; J99: number; K99: number; L99: number; M99: number; N99: number;
+  /** método Guía: la presión neta del viento B en cada fila (con N y O ya calculados con ella) */
+  GB?: number[];
 }
 
 export function calcMNyQ(v: Viento, vr: VientoRes, d: MNyQDatos): MNyQRes {
