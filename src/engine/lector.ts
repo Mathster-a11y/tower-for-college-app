@@ -211,7 +211,7 @@ export function leerProyecto(x: unknown): Lectura {
     if (!esObj(c)) error('La configuración del cálculo está dañada.');
     else {
       if (!nulo(c.metodo) && !IDS_METODO.includes(c.metodo as IdMetodo)) error(`Método de cálculo desconocido («${String(c.metodo)}»).`);
-      if (!nulo(c.version) && c.version !== 'actual' && c.version !== 'nuevo') error(`Versión de la planilla desconocida («${String(c.version)}»).`);
+      if (!nulo(c.version) && c.version !== 'actual' && c.version !== 'nuevo' && c.version !== 'corregida') error(`Versión de la planilla desconocida («${String(c.version)}»).`);
       if (!nulo(c.armado) && c.armado !== 'catedra' && c.armado !== 'app') error(`Armado de piezas desconocido («${String(c.armado)}»).`);
       if (!nulo(c.formulas) && typeof c.formulas !== 'string') error('La versión de las fórmulas tiene que ser texto.');
       if (!nulo(c.verificacion) && c.verificacion !== 'simple' && c.verificacion !== 'completa') error('La verificación tiene que ser «simple» o «completa».');

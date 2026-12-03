@@ -57,7 +57,7 @@ export function montarVistaPlanilla() {
   const nombre = h('span', { class: 'vp-nombre' });
   const estadoTxt = h('span', { class: 'vp-estado' }, 'Calculando…');
   const selMotor = h('select', { 'aria-label': 'Planilla' }) as HTMLSelectElement;
-  [['igual', 'la del proyecto'], ['nuevo', 'cátedra 2025'], ['actual', 'anterior']].forEach(([v, t]) => selMotor.append(new Option(t, v)));
+  [['igual', 'la del proyecto'], ['nuevo', 'cátedra 2025'], ['corregida', '2025 corregida'], ['actual', 'anterior']].forEach(([v, t]) => selMotor.append(new Option(t, v)));
   selMotor.value = elegido;
   selMotor.addEventListener('change', () => { elegido = selMotor.value as Motor | 'igual'; guardar(); void rehacer(); });
   const chkRes = h('input', { type: 'checkbox' }) as HTMLInputElement; chkRes.checked = resaltar;
@@ -144,7 +144,7 @@ export function montarVistaPlanilla() {
 
   // cálculo: la torre guardada, con el motor y el método de la app (o la planilla elegida acá)
   const plantillas: Partial<Record<Motor, ArrayBuffer>> = {};
-  const plantilla = async (m: Motor) => (plantillas[m] ??= await (await fetch(m === 'nuevo' ? plantilla2025URL : plantillaURL)).arrayBuffer());
+  const plantilla = async (m: Motor) => (plantillas[m] ??= await (await fetch(m === 'nuevo' || m === 'corregida' ? plantilla2025URL : plantillaURL)).arrayBuffer());
   const armar = () => {
     // la configuración sale del proyecto guardado (no de una preferencia del navegador)
     const p = leerGuardado(), c = configMotor(configDe(p)), motor: Motor = elegido === 'igual' ? c.motor : elegido;
@@ -163,7 +163,7 @@ export function montarVistaPlanilla() {
       hojas = hs.filter(x => x.celdas.size);
       if (nuevaLista) dibujarPestanas();
       dibujarHoja();
-      nombre.textContent = `${p.nombre || 'Proyecto'} · ${motor === 'nuevo' ? 'planilla de la cátedra 2025' : 'planilla anterior'}${metodo === 'planilla' ? ' · método planilla' : ''}`;
+      nombre.textContent = `${p.nombre || 'Proyecto'} · ${motor === 'nuevo' ? 'planilla de la cátedra 2025' : motor === 'corregida' ? 'planilla 2025 corregida' : 'planilla anterior'}${metodo === 'planilla' ? ' · método planilla' : ''}`;
       estadoTxt.textContent = `Actualizada ${new Date().toLocaleTimeString('es-AR')}`;
       estadoTxt.classList.remove('vp-mal');
     } catch (e) {

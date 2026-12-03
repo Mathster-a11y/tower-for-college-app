@@ -16,7 +16,7 @@
  *    flexocompresión con el módulo correcto (columna «Guía») y avisa.
  */
 import { FLEX_D_FIJO, FLEX_FILA_NUEVO, RANURA_FILA_NUEVO, TIPO_FILA_PARALELOS, calcFilaJ, type FilaJ, type PlanillaDatos, type TipoFila } from './planilla';
-import { config } from './config';
+import { config, es2025 } from './config';
 import { areaMuro, dInterior, entraEnCalculo, NOMBRE_CLASE, rectangulos, tipoDe, type ClasePieza, type Muro, type Proyecto } from './modelo';
 import { acople, propiedades, rectanguloEquivalente } from './perfil';
 import { detectarJuntas, huellasLimpias, propiedadesPoligonos } from './juntas';
@@ -605,7 +605,7 @@ function ordenFilas(tipo: 'simétrica' | 'asimétrica' | 'circular', paralelos: 
 function asignarFilas(piezas: PiezaEquivalente[], paralelos: boolean, avisos: string[]): FilaJ[] {
   // planilla 2025: con más de 20 piezas se agregan filas al final de cada bloque (la planilla anterior admite 20)
   const conFila = piezas.filter(p => Object.keys(p.fila).length).length;
-  const extra = config.motor === 'nuevo' ? Math.max(0, conFila - 20) : 0;
+  const extra = es2025(config.motor) ? Math.max(0, conFila - 20) : 0;
   const filas: (FilaJ | null)[] = new Array(20 + extra).fill(null);
   if (extra) avisos.push(`Viento ${paralelos ? 'A' : 'B'}: ${conFila} piezas; la planilla 2025 trae 20 filas, así que al exportar se ${extra === 1 ? 'agrega 1 fila' : `agregan ${extra} filas`} al final de «J Tabiques ${paralelos ? 'paralelos' : 'ortogonales'}», de los dos bloques de rototraslación${paralelos ? ' y de «Flex comp PB paralelos»' : ''}, con las mismas fórmulas, y las sumas las incluyen.`);
   const masFilas = Array.from({ length: extra }, (_, k) => 20 + k);

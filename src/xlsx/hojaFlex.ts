@@ -16,7 +16,7 @@
  */
 import type { Asignacion, PiezaEquivalente } from '../engine/mapping';
 import type { Proyecto } from '../engine/modelo';
-import type { Motor } from '../engine/config';
+import { es2025, type Motor } from '../engine/config';
 import { filaExcelJ } from '../engine/planilla';
 import { FUENTE_EXCEL } from '../ui/tipografia';
 
@@ -129,7 +129,7 @@ export const tipoFlexDe = (pz: PiezaEquivalente | undefined): TipoFlex =>
  * las asimétricas y los pórticos dos columnas antes que las otras tres hojas J.
  */
 function columnasJ(dir: 'A' | 'B', motor: Motor) {
-  const corto = dir === 'B' && motor === 'nuevo';
+  const corto = dir === 'B' && es2025(motor);
   return {
     hoja: dir === 'A' ? 'J Tabiques paralelos' : 'J Tabiques ortogonales',
     /** asimétrica: alto del ala superior, largo del alma izquierda, alto del ala inferior, distancia al eje neutro, ancho del ala superior y del alma */

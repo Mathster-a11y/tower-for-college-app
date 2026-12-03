@@ -13,7 +13,7 @@
  *  - rototraslación: filas 5 a 50 → índice 0 a 45 (5–24 paralelas, 28–29 atajo, 31–50 perpendiculares)
  */
 
-import { config, type Motor } from './config';
+import { config, es2025, type Motor } from './config';
 
 export const N_FILAS = 54;
 export const N_PIEZAS = 20;
@@ -33,7 +33,7 @@ export const RANURA_FILA_NUEVO: number[] = [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 
  */
 export const FLEX_FILA_NUEVO: number[] = [0, 1, 2, 3, 4, 5, 10, 11, 12, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27];
 /** fila del Excel de la hoja J donde va la pieza de la ranura i (viento A: «paralelos»; B: «ortogonales») */
-export const filaExcelJ = (dir: 'A' | 'B', i: number, motor: Motor = config.motor) => (dir === 'A' && motor === 'nuevo' ? ranuraFilaNuevo(i) : i) + 4;
+export const filaExcelJ = (dir: 'A' | 'B', i: number, motor: Motor = config.motor) => (dir === 'A' && es2025(motor) ? ranuraFilaNuevo(i) : i) + 4;
 /** índice (fila − 4) de la hoja J paralelos de la ranura i; desde la 21ª, las filas agregadas a partir de la 32 */
 export const ranuraFilaNuevo = (i: number) => (i < 20 ? RANURA_FILA_NUEVO[i] : N_FILAS_PAR_NUEVO + i - 20);
 /** índice (fila − 4) de la hoja J paralelos que lee la fila 4+i de Flex (las agregadas leen la de su pieza) */
@@ -98,6 +98,8 @@ export interface PlanillaDatos {
 const div = (a: number, b: number) => (b === 0 || !isFinite(b) || !isFinite(a) ? NaN : a / b);
 const n0 = (x: number | null | undefined) => (x === null || x === undefined ? 0 : x);
 const sum = (a: number[]) => a.reduce((s, x) => s + x, 0);
+/** CIRSOC 102, Fig. 3: Cp de la pared a sotavento según L/B (0–1: −0,5; 2: −0,3; ≥ 4: −0,2; lineal entre medio) */
+export const cpSotaventoFig3 = (x: number) => (x <= 1 ? -0.5 : x <= 2 ? -0.5 + (x - 1) * 0.2 : x <= 4 ? -0.3 + ((x - 2) / 2) * 0.1 : -0.2);
 /** potencia como Excel: base negativa con exponente no entero da #NUM! */
 const pow = (b: number, e: number) => (b < 0 && !Number.isInteger(e) ? NaN : Math.pow(b, e));
 const maxOf = (a: number[]) => (a.some(Number.isNaN) ? NaN : Math.max(...a));
@@ -137,7 +139,8 @@ export function calcViento(v: Viento, op: Opciones = {}): VientoRes {
   for (let i = 0; i < nF; i++) {
     if (i <= fPB) {
       const z0 = n0(v.Z[i]);
-      const z = op.kzMin5 && z0 > 0 ? Math.max(z0, 5) : z0;
+      // corregida: Kz con z ≥ 5 m (CIRSOC 102, Tabla 5), como el método Guía
+      const z = (op.kzMin5 || (op.motor ?? config.motor) === 'corregida') && z0 > 0 ? Math.max(z0, 5) : z0;
       Kz[i] = 2.01 * pow(z / v.zg, 2 / v.alfa);
       qz[i] = 0.613 * v.Kzt * v.Kd * v.V ** 2 * v.I * Kz[i];
     } else {
@@ -146,7 +149,7 @@ export function calcViento(v: Viento, op: Opciones = {}): VientoRes {
     }
   }
   const qh = maxOf(qz.slice(0, fPB + 1));
-  const nuevo = (op.motor ?? config.motor) === 'nuevo';
+  const nuevo = es2025(op.motor ?? config.motor);
   for (let i = 0; i < nF; i++) {
     if (i <= fPB) {
       P[i] = qz[i] * v.G * v.Cpb;
@@ -173,7 +176,7 @@ export interface MNyQRes {
   GB?: number[];
 }
 
-export function calcMNyQ(v: Viento, vr: VientoRes, d: MNyQDatos): MNyQRes {
+export function calcMNyQ(v: Viento, vr: VientoRes, d: MNyQDatos, GB?: number[]): MNyQRes {
   const B: number[] = [], C: number[] = [], D: number[] = [], E: number[] = [], F: number[] = [], G: number[] = [];
   const H: number[] = [], I: number[] = [], J: number[] = [], K: number[] = [], L: number[] = [], M: number[] = [];
   const N: number[] = [], O: number[] = [];
@@ -193,7 +196,7 @@ export function calcMNyQ(v: Viento, vr: VientoRes, d: MNyQDatos): MNyQRes {
     K[k] = E[k] * F[k];
     L[k] = K[k] * 0.7;
     M[k] = k === 0 ? 0 : M[k - 1] + L[k];
-    N[k] = k === 0 ? 0 : D[k - 1] * F[k - 1] * G[k - 1] + N[k - 1];
+    N[k] = k === 0 ? 0 : D[k - 1] * F[k - 1] * (GB ? (k - 1 <= fPB ? GB[k - 1] : 0) : G[k - 1]) + N[k - 1];
     O[k] = k === 0 ? 0 : O[k - 1] + N[k] * C[k];
   }
   const H61 = sum(H), J61 = J[nF - 1], M61 = M[nF - 1], O61 = O[nF - 1];
@@ -214,6 +217,8 @@ export interface FilaJRes {
   D: number; I: number; M: number; N: number; O: number; P: number; Q: number; R: number; U: number; V: number;
   Y: number; AC: number; AG: number; AJ: number; AK: number; AL: number; AM: number; AN: number;
   AS: number; AW: number; AX: number; AY: number;
+  /** área y W del pórtico y el W «total» de la pieza (BD; corregida: el único W que lee Flex comp) */
+  BB?: number; AZ?: number; BD?: number;
 }
 export interface HojaJRes {
   filas: FilaJRes[]; AY24: number; N24: number; AM24: number;
@@ -221,7 +226,7 @@ export interface HojaJRes {
   filas28?: FilaJRes[];
 }
 
-export function calcFilaJ(f: FilaJ, ortogonales: boolean, ultimaFila: boolean, nuevo = false): FilaJRes {
+export function calcFilaJ(f: FilaJ, ortogonales: boolean, ultimaFila: boolean, nuevo = false, corr = false): FilaJRes {
   const g = (k: keyof FilaJ) => n0(f[k] as number | undefined);
   const B = g('B'), C = g('C'), F = g('F'), G = g('G'), J = g('J'), K = g('K'), S = g('S'), T = g('T');
   const W = g('W'), X = g('X'), Z = g('Z'), AB = g('AB'), AE = g('AE'), AF = g('AF'), AH = g('AH'), AI = g('AI');
@@ -232,8 +237,8 @@ export function calcFilaJ(f: FilaJ, ortogonales: boolean, ultimaFila: boolean, n
   const Ll = C / 2 + K / 2;
   const M = (J * K ** 3) / 12 + J * K * Ll * Ll;
   const U = (3.14159 * (S ** 4 - T ** 4)) / 64;
-  const N = D + I + M + (ortogonales && ultimaFila ? U : 0); // N23 de «ortogonales» suma también U
-  const O = f.O0 ? 0 : B * C + F * G + J * K + Math.PI * (S / 2) ** 2 - Math.PI * (T / 2) ** 2 + W * X + Z * AB + AE * AF;
+  const N = D + I + M + (ortogonales && ultimaFila && !corr ? U : 0); // N23 de «ortogonales» suma también U (corregida: no)
+  const O = f.O0 ? 0 : B * C + F * G + J * K + Math.PI * (S / 2) ** 2 - Math.PI * (T / 2) ** 2 + W * X + Z * AB + AE * AF + (corr ? AH * AI : 0);
   const P = C + G + K;
   const Q = div(N, C / 2 + G / 2 + K / 2);
   const R = ortogonales ? ((B * C) / 2) * (C / 4) ** 2 + F * G * (C / 2 + G / 2) ** 2 : ((B * C) / 2) * (C / 4) + F * G * (C / 2 + G / 2);
@@ -247,18 +252,22 @@ export function calcFilaJ(f: FilaJ, ortogonales: boolean, ultimaFila: boolean, n
   const AG = (AE * AF ** 3) / 12 + AE * AF * (AF / 2 + X - AK) ** 2;
   const AJ = (AH * AI ** 3) / 12 + AH * AI * (X + AB + AI / 2 - AK) ** 2;
   const AM = Y + AC + AG + AJ;
-  const AN = div(AM, X / 2 + AB / 2 + AI / 2);
+  // corregida: W con la fibra más alejada del eje neutro (el menor de los dos)
+  const AN = corr ? div(AM, Math.max(AK, X + AB + AI - AK)) : div(AM, X / 2 + AB / 2 + AI / 2);
   const AR = AQ / 2 - AP / 2;
   const AS = (AO * AP ** 3) / 12 + AO * AP * AR ** 2;
   const AV = AQ / 2 - AU / 2;
   const AW = (AT * AU ** 3) / 12 + AT * AU * AV ** 2;
   const AX = AS + AW;
   const AY = N + U + AM + AX;
-  return { D, I, M, N, O, P, Q, R, U, V, Y, AC, AG, AJ, AK, AL, AM, AN, AS, AW, AX, AY };
+  const BB = AO * AP + AT * AU, AZ = div(AX * 2, AQ);
+  const ie = (x: number) => (isFinite(x) ? x : 0);                                  // IFERROR(x; 0)
+  const BD = corr ? ie(Q) + ie(V) + ie(AN) + ie(AZ) : undefined;
+  return { D, I, M, N, O, P, Q, R, U, V, Y, AC, AG, AJ, AK, AL, AM, AN, AS, AW, AX, AY, BB, AZ, BD };
 }
 
-export function calcHojaJ(filas: FilaJ[], ortogonales: boolean, nuevo = false): HojaJRes {
-  const res = filas.map((f, i) => calcFilaJ(f, ortogonales, i === N_PIEZAS - 1, nuevo));
+export function calcHojaJ(filas: FilaJ[], ortogonales: boolean, nuevo = false, corr = false): HojaJRes {
+  const res = filas.map((f, i) => calcFilaJ(f, ortogonales, i === N_PIEZAS - 1, nuevo, corr));
   return { filas: res, AY24: sum(res.map(r => r.AY)), N24: sum(res.map(r => r.N)), AM24: sum(res.map(r => r.AM)) };
 }
 
@@ -272,8 +281,8 @@ export function filasParalelosNuevo(ranuras: FilaJ[]): FilaJ[] {
   ranuras.forEach((f, i) => { if (f) filas[ranuraFilaNuevo(i)] = { ...f, sinYAC: false, O0: false }; });
   return filas;
 }
-export function calcParalelosNuevo(ranuras: FilaJ[]): HojaJRes {
-  const res28 = filasParalelosNuevo(ranuras).map(f => calcFilaJ(f, false, false, true));
+export function calcParalelosNuevo(ranuras: FilaJ[], corr = false): HojaJRes {
+  const res28 = filasParalelosNuevo(ranuras).map(f => calcFilaJ(f, false, false, true, corr));
   return { filas: ranuras.map((_, i) => res28[ranuraFilaNuevo(i)]), filas28: res28,
     AY24: sum(res28.map(r => r.AY)), N24: sum(res28.map(r => r.N)), AM24: sum(res28.map(r => r.AM)) };
 }
@@ -282,9 +291,9 @@ export interface JMinimo { W: number; h: number; tabla: { hormigon: string; h400
 export const DIVISORES: [string, number, number, number][] = [
   ['H30', 68000, 54400, 45333], ['H47', 78000, 62400, 52000], ['H60', 81200, 64960, 54134], ['H80', 90200, 72160, 60134]];
 
-export function calcJMinimo(m: MNyQRes, ortogonales: boolean): JMinimo {
+export function calcJMinimo(m: MNyQRes, ortogonales: boolean, corr = false): JMinimo {
   const W = ortogonales ? div(m.G65 * m.F[45], m.E[45]) : m.H61;          // ortogonales: G65·F49/E49
-  const h = ortogonales ? m.G69 : maxOf(m.B.slice(0, 40));                  // paralelos: MAX(B4:B43)
+  const h = ortogonales ? m.G69 : maxOf(corr ? m.B : m.B.slice(0, 40));       // paralelos: MAX(B4:B43) (corregida: B4:B57)
   return { W, h, tabla: DIVISORES.map(([hormigon, a, b, c]) => ({ hormigon, h400: (W * h * h) / a, h500: (W * h * h) / b, h600: (W * h * h) / c })) };
 }
 
@@ -302,7 +311,7 @@ export interface RotoRes {
  * @param per J total de las piezas perpendiculares (AY de la otra hoja J)
  * @param caraMenor la hoja «cara menor» tiene rangos de suma distintos (B51, I51, L25)
  */
-export function calcRoto(par: number[], per: number[], H: (number | null)[], Q: number, Mv: number, caraMenor: boolean, nuevo = false, dos: [number, number] | null = null): RotoRes {
+export function calcRoto(par: number[], per: number[], H: (number | null)[], Q: number, Mv: number, caraMenor: boolean, nuevo = false, dos: [number, number] | null = null, corr = false): RotoRes {
   // planilla 2025: B51 e I51 de cara menor suman hasta la fila 50 y L25 de cara mayor hasta la 24
   const truncaMenor = caraMenor && !nuevo, truncaL25 = !caraMenor && !nuevo;
   // distribución de la hoja: nP filas de paralelas (5 a 24 con 20), la fila de sumas, dos filas vacías, el atajo de
@@ -339,7 +348,8 @@ export function calcRoto(par: number[], per: number[], H: (number | null)[], Q: 
     N[i] = -(J15 * L[i]) / M51;
     if (!isFinite(N[i])) N[i] = NaN;
   }
-  for (const i of ip) O[i] = G[i] + N[i];
+  // corregida: la fuerza de la rotación pasa a momento con el brazo de la resultante (F5 / D5 = Mv / Q)
+  for (const i of ip) O[i] = corr ? G[i] + (N[i] * Mv) / Q : G[i] + N[i];
   for (const i of [...atajo, ...io]) O[i] = N[i];
   const L25 = sum(L.slice(0, truncaL25 ? 15 : nP));                // mayor (actual): SUM(L5:L19)
   return { B, C, E, G, I, K, L, Mm, N, O, D5: Q, F5: Mv, B25, I25, J7, J15, J28, J38, B51, I51, M51, L25,
@@ -357,22 +367,24 @@ export const FLEX_D_FIJO = [9, 10, 11, 12, 13, 14, 15, 16];
 
 export interface FlexRes { B: number[]; D: number[]; E: number[]; H: number[]; I: number[]; J: number[]; K: number[]; L: number[]; M: number[]; Nn: number[]; O: number[]; P: number[]; W: number[]; }
 
-export function calcFlex(jpar: HojaJRes, rot: RotoRes, d: FilaFlex[]): FlexRes {
+export function calcFlex(jpar: HojaJRes, rot: RotoRes, d: FilaFlex[], corr = false): FlexRes {
   const r: FlexRes = { B: [], D: [], E: [], H: [], I: [], J: [], K: [], L: [], M: [], Nn: [], O: [], P: [], W: [] };
   for (let i = 0; i < jpar.filas.length; i++) {
     // planilla 2025: el área y el módulo salen de la fila de la hoja J que vincula Flex (FLEX_FILA_NUEVO);
     // las filas agregadas leen la fila de su propia pieza
-    const j = jpar.filas28 ? jpar.filas28[flexFilaNuevo(i)] : jpar.filas[i];
+    // corregida: la fila de la pieza (la misma que lee Rototrasl.), el W de la pieza (BD) y el área con los pies del pórtico
+    const j = jpar.filas28 ? jpar.filas28[corr ? ranuraFilaNuevo(i) : flexFilaNuevo(i)] : jpar.filas[i];
     const tipo = i < 20 ? TIPO_FILA_PARALELOS[i] : d[i]?.tipo ?? 'simétrica';
-    const W = tipo === 'asimétrica' ? j.AN : tipo === 'circular' ? j.V : j.Q;
-    const B = j.O, C = n0(d[i]?.C), F = n0(d[i]?.F), G = n0(d[i]?.G);
-    const D = FLEX_D_FIJO.includes(i) ? 0.01 : B * C, E = D * 2.4, H = E + F * G * 0.7, I = E + F * G * 0.9, J = rot.O[i];
+    const W = corr ? j.BD! : tipo === 'asimétrica' ? j.AN : tipo === 'circular' ? j.V : j.Q;
+    const B = corr ? j.O + j.BB! : j.O, C = n0(d[i]?.C), F = n0(d[i]?.F), G = n0(d[i]?.G);
+    const D = FLEX_D_FIJO.includes(i) && !corr ? 0.01 : B * C, E = D * 2.4, H = E + F * G * 0.7, I = E + F * G * 0.9, J = rot.O[i];
     r.B.push(B); r.D.push(D); r.E.push(E); r.H.push(H); r.I.push(I); r.J.push(J); r.W.push(W);
     r.K.push(div(J, H)); r.L.push(div(J, I));
     const M = div(W, B);
     r.M.push(M); r.Nn.push(M - div(J, H));
-    r.O.push((div(-H, B) - div(J, W)) * 0.1);
-    r.P.push((div(-I, B) + div(J, W)) * 0.1);
+    // corregida: compresión con la carga mayor (I) y tracción con la menor (H)
+    r.O.push((div(corr ? -I : -H, B) - div(J, W)) * 0.1);
+    r.P.push((div(corr ? -H : -I, B) + div(J, W)) * 0.1);
   }
   return r;
 }
@@ -390,19 +402,30 @@ export interface PlanillaRes {
 }
 
 export function calcularPlanilla(d: PlanillaDatos, op: Opciones = {}): PlanillaRes {
-  const motor = op.motor ?? config.motor, nuevo = motor === 'nuevo';
+  const motor = op.motor ?? config.motor, nuevo = es2025(motor), corr = motor === 'corregida';
   const viento = calcViento(d.viento, { ...op, motor });
-  const mnyq = calcMNyQ(d.viento, viento, d.mnyq);
-  const jpar = conJ(nuevo ? calcParalelosNuevo(d.jpar) : calcHojaJ(d.jpar, false), op.Jreal?.A);
-  const jort = conJ(calcHojaJ(d.jort, true, nuevo), op.Jreal?.B);
+  let mnyq = calcMNyQ(d.viento, viento, d.mnyq);
+  if (corr) {
+    // viento B con su Cp de sotavento (Fig. 3, L/B = E/F de PB: viento!U4) y N, O de M,NyQ con esa presión (viento!V)
+    const fPB = Math.max(N_FILAS, d.viento.Z.length) - 4;
+    const Ep = mnyq.E[fPB], Fp = mnyq.F[fPB];
+    const CpsB = Fp > 0 ? cpSotaventoFig3(Ep / Fp) : d.viento.Cps;
+    const QB = viento.qz.map((q, i) => (i <= fPB && q !== 0 ? viento.qh * d.viento.G * CpsB : 0));    // viento!U = N·J·$U$4
+    const SB = viento.P.map((p, i) => (i <= fPB ? (p - QB[i]) / 10000 : 0));
+    Object.assign(viento, { QB, SB, CpsB });
+    mnyq = calcMNyQ(d.viento, viento, d.mnyq, SB);
+    mnyq.GB = SB;
+  }
+  const jpar = conJ(nuevo ? calcParalelosNuevo(d.jpar, corr) : calcHojaJ(d.jpar, false), op.Jreal?.A);
+  const jort = conJ(calcHojaJ(d.jort, true, nuevo, corr), op.Jreal?.B);
   const AYp = jpar.filas.map(f => f.AY), AYo = jort.filas.map(f => f.AY);
   // cara mayor: D5 = M,NyQ!I55, F5 = M,NyQ!J55 (fila del 1º subsuelo); cara menor: N55 y O55
   // (la fila de debajo de PB: la 51 de la planilla; con filas libres, la que sigue a PB)
   const f1 = mnyq.B.length - 3;
-  const rotA = calcRoto(AYp, AYo, d.rotA.H, mnyq.I[f1], mnyq.J[f1], false, nuevo, d.rotA.par ?? null);
-  const rotB = calcRoto(AYo, AYp, d.rotB.H, mnyq.N[f1], mnyq.O[f1], true, nuevo, d.rotB.par ?? null);
-  const flex = calcFlex(jpar, rotA, d.flex);
+  const rotA = calcRoto(AYp, AYo, d.rotA.H, mnyq.I[f1], mnyq.J[f1], false, nuevo, d.rotA.par ?? null, corr);
+  const rotB = calcRoto(AYo, AYp, d.rotB.H, mnyq.N[f1], mnyq.O[f1], true, nuevo, d.rotB.par ?? null, corr);
+  const flex = calcFlex(jpar, rotA, d.flex, corr);
   // en la hoja de cara menor, «nuevo» solo cambia el rango de B51 e I51 (truncaL25 es de cara mayor)
   const rotBReal = nuevo ? undefined : calcRoto(AYo, AYp, d.rotB.H, mnyq.N[f1], mnyq.O[f1], true, true, d.rotB.par ?? null);
-  return { viento, mnyq, jpar, jort, jminA: calcJMinimo(mnyq, false), jminB: calcJMinimo(mnyq, true), rotA, rotB, flex, ...(rotBReal ? { rotBReal } : {}) };
+  return { viento, mnyq, jpar, jort, jminA: calcJMinimo(mnyq, false, corr), jminB: calcJMinimo(mnyq, true, corr), rotA, rotB, flex, ...(rotBReal ? { rotBReal } : {}) };
 }

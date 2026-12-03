@@ -3,7 +3,7 @@
  * del libro): lo usan la sincronización con Sheets y el diálogo de exportar.
  */
 import { filasParalelosNuevo, COLUMNA_ORTO_49, type PlanillaDatos, type PlanillaRes } from '../engine/planilla';
-import { config, type Motor } from '../engine/config';
+import { config, es2025, type Motor } from '../engine/config';
 import type { ValorCelda } from './xml';
 
 export const HOJAS = {
@@ -12,13 +12,13 @@ export const HOJAS = {
 };
 const COLS_J = ['B', 'C', 'F', 'G', 'J', 'K', 'S', 'T', 'W', 'X', 'Z', 'AB', 'AE', 'AF', 'AH', 'AI', 'AO', 'AP', 'AQ', 'AT', 'AU'] as const;
 /** letra de la columna en la planilla para una columna de la hoja J (los nombres del motor son los de la distribución original) */
-export const colJ = (orto: boolean, col: string, motor: Motor) => (orto && motor === 'nuevo' ? COLUMNA_ORTO_49[col] ?? col : col);
+export const colJ = (orto: boolean, col: string, motor: Motor) => (orto && es2025(motor) ? COLUMNA_ORTO_49[col] ?? col : col);
 
 const num = (x: number | null | undefined): ValorCelda => (x === null || x === undefined ? { vacia: true } : { num: x });
 
 /** Celdas que cambia la app, hoja por hoja (lo que se muestra al alumno antes de confirmar). */
 export function celdasAEscribir(d: PlanillaDatos, r: PlanillaRes, motor: Motor = config.motor): Record<string, Record<string, ValorCelda>> {
-  const nuevo = motor === 'nuevo';
+  const nuevo = es2025(motor);
   const c: Record<string, Record<string, ValorCelda>> = {};
   const v = (c[HOJAS.viento] = {} as Record<string, ValorCelda>);
   const s = d.viento;
