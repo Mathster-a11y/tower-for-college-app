@@ -26,7 +26,8 @@ export const HC = {
   rotA: 'Rototrasl. cara mayor', rotB: 'Rototrasl. cara menor', flex: 'Flex comp PB paralelos',
 } as const;
 
-export interface Correccion { error: number; hoja: string; celda: string; formula?: string; texto?: string }
+/** estiloDe: celda de la original cuyo formato copia (para las celdas nuevas, que si no quedan sin formato) */
+export interface Correccion { error: number; hoja: string; celda: string; formula?: string; texto?: string; estiloDe?: string }
 
 const q = (h: string) => `'${h}'`;
 /** fila de «J Tabiques paralelos» de la pieza i (la que lee «Rototrasl.»): 4 a 11 y 15 a 26 */
@@ -40,11 +41,19 @@ export function correcciones2025(): Correccion[] {
   // 14 · Kz con z ≥ 5 m (las filas sin cota siguen en 0)
   for (let r = 5; r <= 55; r++) f(14, HC.viento, `H${r}`, `2.01*POWER(IF(B${r}>0,MAX(B${r},5),0)/F${r},2/G${r})`);
   // 13 · Cp de sotavento del viento B y la presión neta del viento B
-  c.push({ error: 13, hoja: HC.viento, celda: 'U3', texto: 'CP succion B' });
-  c.push({ error: 13, hoja: HC.viento, celda: 'V3', texto: 'p conj B' });
+  // las dos columnas nuevas llevan el formato de sus pares del viento A: U como Q (sotavento) y V como S (acción conjunta)
+  const t = (celda: string, texto: string, estiloDe: string) => c.push({ error: 13, hoja: HC.viento, celda, texto, estiloDe });
+  t('U2', 'carga del viento de diseño (p) sotavento viento B (ext+int)', 'Q2');
+  t('V2', 'carga del viento de diseño (p) acción conjunta viento B', 'S2');
+  t('U3', 'CP succion B', 'Q3');
+  t('V3', 'p conj B', 'S3');
+  t('V4', 'ton/m2', 'S4');
   const lb = `${q(HC.mnyq)}!E54/${q(HC.mnyq)}!F54`;
-  f(13, HC.viento, 'U4', `IF(${q(HC.mnyq)}!F54>0,${cpFormula(lb)},L4)`);
-  for (let r = 5; r <= 55; r++) { f(13, HC.viento, `U${r}`, `N${r}*J${r}*$U$4`); f(13, HC.viento, `V${r}`, `(P${r}-U${r})/10000`); }
+  c.push({ error: 13, hoja: HC.viento, celda: 'U4', formula: `IF(${q(HC.mnyq)}!F54>0,${cpFormula(lb)},L4)`, estiloDe: 'L4' });
+  for (let r = 5; r <= 55; r++) {
+    c.push({ error: 13, hoja: HC.viento, celda: `U${r}`, formula: `N${r}*J${r}*$U$4`, estiloDe: `Q${r}` });
+    c.push({ error: 13, hoja: HC.viento, celda: `V${r}`, formula: `(P${r}-U${r})/10000`, estiloDe: `S${r}` });
+  }
   for (let r = 5; r <= 57; r++) f(13, HC.mnyq, `N${r}`, `D${r - 1}*F${r - 1}*viento!V${r}+N${r - 1}`);
   // 9 · área con el ala inferior y W con la fibra más alejada · 4 y 5 · un W por pieza (también pórticos)
   for (let r = 4; r <= 31; r++) {
@@ -71,6 +80,66 @@ export function correcciones2025(): Correccion[] {
     f(4, HC.flex, `M${r}`, `${J}!BD${jr}/B${r}`);                                          // 3, 4 y 5
     f(2, HC.flex, `O${r}`, `(-I${r}/B${r}-J${r}/${J}!BD${jr})*0.1`);                       // 2, 3 y 4
     f(2, HC.flex, `P${r}`, `(-H${r}/B${r}+J${r}/${J}!BD${jr})*0.1`);
+  }
+  return c;
+}
+
+/**
+ * Planilla anterior (2024, viento según CIRSOC 102-2005): los mismos errores que la 2025 salvo el 3 (sus hojas J, Rototrasl.
+ * y Flex comp usan las mismas filas), más los que la 2025 ya trae corregidos, y las mismas fórmulas cuando la 2025 los corrigió:
+ *   6  W del tubo J/D/2 y área 0 en O21:O23 (también en ortogonales) · 8 faltan Y11:Y12 y AC11:AC12
+ *   11 G55:G57 leen otro libro · 12 B51 e I51 de «Rototrasl. cara menor» suman hasta la fila 38
+ *   16 «viento»: la columna N (qh) da MAX de la fila para abajo (qz de la fila) y el sotavento Q usa $N$4 también en PB,
+ *      donde qz = 0 (la 2025: N = IF(M=0,0,$N$4) y Q = N·J·L)
+ *   17 «Rototrasl. cara mayor» L25 (control «SUMA = 0») suma hasta la fila 19
+ * Acá la hoja ortogonales tiene las mismas letras que la de paralelos (51 columnas) y el J mínimo está en J37.
+ */
+export function correccionesAnterior(): Correccion[] {
+  const c: Correccion[] = [];
+  const f = (error: number, hoja: string, celda: string, formula: string) => c.push({ error, hoja, celda, formula });
+  const M = q(HC.mnyq), J = q(HC.jpar);
+  // viento
+  for (let r = 5; r <= 55; r++) f(14, HC.viento, `H${r}`, `2.01*POWER(IF(B${r}>0,MAX(B${r},5),0)/F${r},2/G${r})`);
+  for (let r = 5; r <= 55; r++) { f(16, HC.viento, `N${r}`, `IF(M${r}=0,0,$N$4)`); f(16, HC.viento, `Q${r}`, `N${r}*J${r}*L${r}`); }
+  const t = (celda: string, texto: string, estiloDe: string) => c.push({ error: 13, hoja: HC.viento, celda, texto, estiloDe });
+  t('U2', 'carga del viento de diseño (p) sotavento viento B (ext+int)', 'Q2');
+  t('V2', 'carga del viento de diseño (p) acción conjunta viento B', 'S2');
+  t('U3', 'CP succion B', 'Q3');
+  t('V3', 'p conj B', 'S3');
+  t('V4', 'ton/m2', 'S4');
+  c.push({ error: 13, hoja: HC.viento, celda: 'U4', formula: `IF(${M}!F54>0,${cpFormula(`${M}!E54/${M}!F54`)},L4)`, estiloDe: 'L4' });
+  for (let r = 5; r <= 55; r++) {
+    c.push({ error: 13, hoja: HC.viento, celda: `U${r}`, formula: `N${r}*J${r}*$U$4`, estiloDe: `Q${r}` });
+    c.push({ error: 13, hoja: HC.viento, celda: `V${r}`, formula: `(P${r}-U${r})/10000`, estiloDe: `S${r}` });
+  }
+  // M,NyQ
+  for (let r = 55; r <= 57; r++) f(11, HC.mnyq, `G${r}`, `+viento!S${r + 1}`);
+  for (let r = 5; r <= 57; r++) f(13, HC.mnyq, `N${r}`, `D${r - 1}*F${r - 1}*viento!V${r}+N${r - 1}`);
+  // hojas J (las dos con las letras de paralelos)
+  for (const h of [HC.jpar, HC.jort]) for (let r = 4; r <= 23; r++) {
+    f(9, h, `O${r}`, `B${r}*C${r}+F${r}*G${r}+J${r}*K${r}+PI()*POWER(S${r}/2,2)-PI()*POWER(T${r}/2,2)+W${r}*X${r}+Z${r}*AB${r}+AE${r}*AF${r}+AH${r}*AI${r}`);
+    f(6, h, `V${r}`, `U${r}/(S${r}/2)`);
+    f(9, h, `AN${r}`, `AM${r}/MAX(AK${r},X${r}+AB${r}+AI${r}-AK${r})`);
+  }
+  for (const r of [11, 12]) {
+    f(8, HC.jpar, `Y${r}`, `W${r}*POWER(X${r},3)/12+W${r}*X${r}*POWER(AK${r}-X${r}/2,2)`);
+    f(8, HC.jpar, `AC${r}`, `Z${r}*POWER(AB${r},3)/12+Z${r}*AB${r}*POWER(AB${r}/2+X${r}-AK${r},2)`);
+  }
+  for (let r = 4; r <= 23; r++) f(4, HC.jpar, `BD${r}`, `IFERROR(Q${r},0)+IFERROR(V${r},0)+IFERROR(AN${r},0)+IFERROR(AZ${r},0)`);
+  f(15, HC.jpar, 'J37', `MAX(${M}!B4:B57)`);
+  f(10, HC.jort, 'N23', 'D23+I23+M23');
+  // Rototrasl.
+  for (const h of [HC.rotA, HC.rotB]) for (let r = 5; r <= 24; r++) f(1, h, `O${r}`, `G${r}+N${r}*$F$5/$D$5`);
+  f(17, HC.rotA, 'L25', 'SUM(L5:L24)');
+  f(12, HC.rotB, 'B51', 'SUM(B28:B50)');
+  f(12, HC.rotB, 'I51', 'SUM(I28:I50)');
+  // Flex comp: la fila r lee la fila r de la hoja J
+  for (let r = 4; r <= 23; r++) {
+    f(5, HC.flex, `B${r}`, `${J}!O${r}+${J}!BB${r}`);
+    if (r >= 13 && r <= 20) f(7, HC.flex, `D${r}`, `B${r}*C${r}`);
+    f(4, HC.flex, `M${r}`, `${J}!BD${r}/B${r}`);
+    f(2, HC.flex, `O${r}`, `(-I${r}/B${r}-J${r}/${J}!BD${r})*0.1`);
+    f(2, HC.flex, `P${r}`, `(-H${r}/B${r}+J${r}/${J}!BD${r})*0.1`);
   }
   return c;
 }
@@ -105,11 +174,20 @@ export interface Cambio extends Correccion { antes: string; despues: string }
  * Arma la planilla corregida a partir de la original 2025. Devuelve el archivo y el registro (celda, antes y después).
  * Borra los resultados guardados de las celdas cambiadas y pide recalcular al abrir.
  */
-export async function corregirPlanilla2025(original: ArrayBuffer | Uint8Array): Promise<{ bytes: Uint8Array; cambios: Cambio[] }> {
+export function corregirPlanilla2025(original: ArrayBuffer | Uint8Array): Promise<{ bytes: Uint8Array; cambios: Cambio[] }> {
+  return corregirPlanilla(original, correcciones2025());
+}
+
+/** La planilla anterior (CIRSOC 102-2005, src/assets/planilla_virgen.xlsx) corregida con correccionesAnterior(). */
+export function corregirPlanillaAnterior(original: ArrayBuffer | Uint8Array): Promise<{ bytes: Uint8Array; cambios: Cambio[] }> {
+  return corregirPlanilla(original, correccionesAnterior());
+}
+
+async function corregirPlanilla(original: ArrayBuffer | Uint8Array, correcciones: Correccion[]): Promise<{ bytes: Uint8Array; cambios: Cambio[] }> {
   const zip = await JSZip.loadAsync(original);
   const rutas = await rutasHojas(zip);
   const porHoja = new Map<string, Correccion[]>();
-  for (const x of correcciones2025()) { if (!porHoja.has(x.hoja)) porHoja.set(x.hoja, []); porHoja.get(x.hoja)!.push(x); }
+  for (const x of correcciones) { if (!porHoja.has(x.hoja)) porHoja.set(x.hoja, []); porHoja.get(x.hoja)!.push(x); }
   const cambios: Cambio[] = [];
   for (const [hoja, lista] of porHoja) {
     const ruta = rutas[hoja];
@@ -121,6 +199,10 @@ export async function corregirPlanilla2025(original: ArrayBuffer | Uint8Array): 
       const antes = leerFormula(xmlLeer, x.celda, new Map());
       const despues = x.formula !== undefined ? '=' + x.formula : x.texto ?? '';
       xml = escribirCelda(xml, x.celda, x.formula !== undefined ? { formula: x.formula } : { str: x.texto ?? '' });
+      if (x.estiloDe) {
+        const st = new RegExp(`<c r="${x.estiloDe}"(?=[\\s/>])([^>]*?)/?>`).exec(xmlLeer)?.[1].match(/\ss="(\d+)"/)?.[1];
+        if (st) xml = xml.replace(new RegExp(`<c r="${x.celda}"(?=[\\s/>])([^>]*?)(/?)>`), (_m, a: string, cierre: string) => `<c r="${x.celda}"${a.replace(/\ss="\d+"/, '')} s="${st}"${cierre}>`);
+      }
       cambios.push({ ...x, antes, despues });
     }
     zip.file(ruta, xml);

@@ -41,3 +41,18 @@ describe('planilla 2025 corregida', () => {
     }
   });
 });
+
+describe('planilla anterior (CIRSOC 102-2005) corregida', () => {
+  it('cambia solo las celdas de la lista, sin tocar la original, y las columnas nuevas llevan el formato de sus pares', async () => {
+    const { correccionesAnterior, corregirPlanillaAnterior } = await import('../src/xlsx/planillaCorregida');
+    const virgen = readFileSync('src/assets/planilla_virgen.xlsx'), copia = Buffer.from(virgen);
+    const { bytes, cambios } = await corregirPlanillaAnterior(copia);
+    expect(copia.equals(virgen)).toBe(true);
+    expect(cambios).toHaveLength(correccionesAnterior().length);
+    expect(cambios.find(c => c.hoja === HC.mnyq && c.celda === 'G55')!.antes).toContain('[1]viento');
+    const JSZip = (await import('jszip')).default;
+    const z = await JSZip.loadAsync(bytes), x = await z.file('xl/worksheets/sheet1.xml')!.async('string');
+    const s = (ref: string) => new RegExp(`<c r="${ref}"[^>]*?\\ss="(\\d+)"`).exec(x)?.[1];
+    expect(s('U5')).toBe(s('Q5')); expect(s('V5')).toBe(s('S5'));
+  });
+});
