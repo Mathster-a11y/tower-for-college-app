@@ -77,7 +77,24 @@ describe('método planilla (sección 7)', () => {
     const ms = [muro('s', 'X', 2, 3, 4), muro('a1', 'Y', 0.1, 1.5, 3, 0.25), muro('a2', 'Y', 0.1, -1, 2, 0.2), muro('d', 'Y', 3.9, 2, 2, 0.3)];
     const pz = perfilPlanilla('P', 'A', ms, {});
     expect(pz.molde).toBe('asimétrico');
-    expect(pz.fila).toMatchObject({ Z: 0.2, AB: 5, AE: 0.3, AF: 2 });
+    // a1 y d llegan hasta el eje del ala (y = 3, de 0,20): en el molde van con su largo libre, hasta la cara de abajo del
+    // ala (2,9), y el pedacito de esquina pasa al ala, que llega hasta la cara de afuera de cada alma
+    expect(pz.fila).toMatchObject({ Z: 0.2, AB: 4.9, AE: 0.3, AF: 1.9, W: 4.475 });
+  });
+  it('esquinas: un alma dibujada hasta la cara de afuera del ala entra con su largo libre (cajón de la torre de 34)', () => {
+    // cajón de 0,35: almas en x de 7,56 (cara a cara de afuera) y alas en y de 10,44 entre ellas, como T1 de la torre de 34
+    const ms = [muro('M1', 'X', -5.4, 9, 7.56, 0.35), muro('M3', 'X', -5.4, -1.79, 7.56, 0.35), muro('M2', 'Y', -1.8, 3.605, 10.44, 0.35), muro('M4', 'Y', -9, 3.605, 10.44, 0.35)];
+    const pz = perfilPlanilla('T1B', 'B', ms, {});
+    expect(pz.molde).toBe('simétrico');
+    expect(pz.fila).toMatchObject({ B: 0.7, C: 6.85, F: 11.14, J: 11.14 });
+    // el J del molde simétrico (alma B·C³/12 y las dos alas con Steiner a C/2 + G/2) da el de la sección real
+    // (Steiner: 119,99 m⁴), no los 139,6 m⁴ del largo dibujado
+    const jSim = (f: Record<string, number>) => (f.B * f.C ** 3) / 12 + (f.F * f.G ** 3) / 12 + (f.J * f.K ** 3) / 12 + f.F * f.G * (f.C / 2 + f.G / 2) ** 2 + f.J * f.K * (f.C / 2 + f.K / 2) ** 2;
+    expect(jSim(pz.fila as Record<string, number>)).toBeCloseTo(119.9, 0);
+    // la guía (Anexo, T6): alas de 5 × 0,20 a ±1,90 m y alma libre de 3,60 m dan los 8,003 m⁴ que usa la guía
+    // (es una C: el molde que le toca es el asimétrico; el J alrededor de su eje de simetría es el mismo con los dos)
+    const t6 = perfilPlanilla('T6', 'A', [muro('w', 'Y', 0, 0, 3.6), muro('s', 'X', -2.4, 1.9, 5), muro('i', 'X', -2.4, -1.9, 5)], {}, 'simétrico');
+    expect(jSim(t6.fila as Record<string, number>)).toBeCloseTo(8.003, 2);
   });
   it('doble T con el baricentro en el alma: simétrica, un solo grupo de almas', () => {
     const ms = [muro('a', 'Y', 0, 0, 3), muro('s', 'X', 0, 1.6, 2), muro('i', 'X', 0, -1.6, 2)];

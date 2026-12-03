@@ -134,7 +134,6 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
   ta.put(1, rb, 'k de cada barra (0 a 39)', 'subtitulo');
   for (let k = 0; k < NB; k++) ta.put(2 + k, rb, k, coef('0'));
   nombrar('barK', ta, `B${rb}:${rc(1 + NB, rb)}`);
-  const divRef = (i: number, c: number) => `${hojaRef(HR.tablas)}${rc(c, rDiv + 1 + i)}`;
 
   // ============================================================================================ Datos
   const da = L.hoja(HR.datos, [36, 16, 16, 16, 14, 13, 13, 12, 12, 12, 12, 13, 13, 11]);
@@ -673,9 +672,10 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
 
   // ============================================================================================ 8 Deriva
   const de = L.hoja(HR.deriva, [14, 9, 12, 12, 12, 12, 12, 14, 9, 12, 12, 12, 12, 12]);
-  de.encabezado('Paso 8 · Deriva con el viento de servicio (102-25, comentario C B.4.2)', 'La torre como ménsula empotrada en PB, con el momento del 102-25 de cada nivel, el Σ J de cada viento (hoja 3) y el E de la cátedra: θ = ∫ M/(E·J) dz y δ = ∫ θ dz (trapecios). El viento de servicio es (Va/V)² del de cálculo. Azotea ≤ h / límite y cada piso ≤ altura del piso / límite.', 12);
-  de.put(1, 4, 'E del hormigón (t/m²)', 'textoB'); de.combinar(1, 4, 3, 4);
-  const Eref = de.f(4, 4, `IF(fc>=${divRef(3, 3)},${divRef(3, 2)},IF(fc>=${divRef(2, 3)},${divRef(2, 2)},IF(fc>=${divRef(1, 3)},${divRef(1, 2)},${divRef(0, 2)})))*500/8`, num('0'));
+  de.encabezado('Paso 8 · Deriva con el viento de servicio (102-25, comentario C B.4.2)', 'La torre como ménsula empotrada en PB, con el momento del 102-25 de cada nivel, el Σ J de cada viento (hoja 3) y el Ec del CIRSOC 201 (4700·√f′c): θ = ∫ M/(E·J) dz y δ = ∫ θ dz (trapecios). El viento de servicio es (Va/V)² del de cálculo. Azotea ≤ h / límite y cada piso ≤ altura del piso / límite.', 12);
+  // Ec del CIRSOC 201, art. 8.5.1: 4700·√f′c (MPa) en t/m² (como la app; la tabla de la cátedra da un E 30 % mayor)
+  de.put(1, 4, 'Ec = 4700·√f′c (CIRSOC 201, 8.5.1), t/m²', 'textoB'); de.combinar(1, 4, 3, 4);
+  const Eref = de.f(4, 4, '4700*SQRT(fc)*1000000/Nt', num('0'));
   nombrar('E_h', de, Eref);
   const sobre = d.niveles.map((n, i) => ({ n, i })).filter(x => x.i < iPB).reverse();   // de abajo hacia arriba
   for (const [c0, dir] of [[1, 'A'], [8, 'B']] as const) {

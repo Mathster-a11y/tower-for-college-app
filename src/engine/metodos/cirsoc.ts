@@ -19,12 +19,13 @@ import type { PiezaEquivalente } from '../mapping';
 import type { RotoGuia } from '../correcciones';
 import { cortePorTorsion } from '../torsionNucleos';
 import { datosAlturaDe, partesDePieza, verificarPieza } from '../flexocompresion';
-import { corteDintel201, fcDe, verificarMuro201, type Solicitacion, type VerifMuro201 } from '../verificacion/cirsoc201';
+import { corteDintel201, fcDe, moduloEc201, verificarMuro201, type Solicitacion, type VerifMuro201 } from '../verificacion/cirsoc201';
 import { armarTabique, estaticoCorte, textoBarras } from './guia';
 import { combinaciones, datos101De, sobrecarga } from '../cargas/cirsoc101';
 import type { Control } from '../verificaciones';
 import type { PlanillaRes } from '../planilla';
 import { deformada, moduloHormigon, rigidez, type PuntoAltura } from '../diagramas';
+import { E_HORMIGON } from '../femEntrada';
 import type { NivelVerificacion } from './tipos';
 
 /** los datos de la planilla con la hoja de viento traducida al 102-25 */
@@ -241,7 +242,10 @@ export function controlesCirsoc(p: Proyecto, base: Control[], valores: PlanillaR
   // deriva de servicio: la deformada con el viento de servicio (Wa), contra h/límite y entrepiso/límite
   const lim = datos201De(p).limiteDeriva;
   const zPB = p.niveles.reduce((z, n) => (n.cota >= 0 ? n.cota : z), 0);
-  const E = moduloHormigon(p.hormigon || 'H30');
+  // el módulo del hormigón del CIRSOC 201, art. 8.5.1: Ec = 4700·√f′c (MPa), en t/m² (1 MPa = 101,97 t/m²); la planilla
+  // usa el de su tabla (3 400 000 t/m² para H30), un 30 % más rígido. El FEM resuelve con E_HORMIGON: su deformada
+  // se pasa a Ec con la proporción de los E (la flecha va con 1/E)
+  const fcE = fcDe(p.hormigon || 'H30'), E = moduloEc201(fcE), Eplanilla = moduloHormigon(p.hormigon || 'H30');
   for (const dir of ['A', 'B'] as const) {
     // la torre como ménsula empotrada en PB con el momento del 102-25 en cada nivel y el ΣJ de la dirección
     const d102 = w[dir];
@@ -252,7 +256,7 @@ export function controlesCirsoc(p: Proyecto, base: Control[], valores: PlanillaR
     const def = ex
       ? { puntos: ex.z.map((z, i) => ({ z, d: i === 0 ? 0 : ex.r.u[i - 1], nivel: p.niveles.find(n => Math.abs(n.cota - zPB - z) < 1e-6)?.nombre ?? 'PB' })), dTop: ex.r.u[ex.r.u.length - 1], h: ex.h }
       : fem
-      ? { puntos: fem.z.map((z, i) => ({ z, d: fem.d[i] / w.servicio.relacion, nivel: p.niveles.find(n => Math.abs(n.cota - zPB - z) < 1e-6)?.nombre ?? 'PB' })), dTop: fem.d[fem.d.length - 1] / w.servicio.relacion, h: fem.h }
+      ? { puntos: fem.z.map((z, i) => ({ z, d: (fem.d[i] / w.servicio.relacion) * (E_HORMIGON / E), nivel: p.niveles.find(n => Math.abs(n.cota - zPB - z) < 1e-6)?.nombre ?? 'PB' })), dTop: (fem.d[fem.d.length - 1] / w.servicio.relacion) * (E_HORMIGON / E), h: fem.h }
       : deformada(alt, W, E, J);
     const f = w.servicio.relacion;
     const pts = [...def.puntos].sort((a, b) => a.z - b.z);
@@ -261,7 +265,7 @@ export function controlesCirsoc(p: Proyecto, base: Control[], valores: PlanillaR
     const top = def.dTop * f;
     out.push({ grupo: 'Rigidez', nombre: `Deriva de servicio, viento ${dir}`, criterio: `azotea ≤ h/${lim} y cada piso ≤ entrepiso/${lim}`, fuente: `CIRSOC 102-25, comentario C B.4.2 (orientativo: 1/600 a 1/400)${exo ? '; torre con el exoesqueleto' : fem ? '; desplazamientos del modelo FEM, borde más desfavorable' : ''}`,
       planilla: null, guia: top, unidad: 'm', estado: est(top <= def.h / lim && peorPiso <= 1 / lim),
-      nota: `Viento de servicio de ${w.servicio.recurrencia} años (${nf(f * 100, 0)} % de la presión de cálculo). Azotea ${nf(top * 1000, 1)} mm (límite ${nf((def.h / lim) * 1000, 1)} mm); peor piso ${dondePiso}: 1/${peorPiso > 0 ? Math.round(1 / peorPiso) : '∞'}.` });
+      nota: `Viento de servicio de ${w.servicio.recurrencia} años (${nf(f * 100, 0)} % de la presión de cálculo)${ex ? '' : `; Ec = 4700·√f′c = ${nf(E, 0)} t/m² (CIRSOC 201, 8.5.1; la planilla usa ${nf(Eplanilla, 0)})`}. Azotea ${nf(top * 1000, 1)} mm (límite ${nf((def.h / lim) * 1000, 1)} mm); peor piso ${dondePiso}: 1/${peorPiso > 0 ? Math.round(1 / peorPiso) : '∞'}.` });
   }
   // dinteles por resistencia (201-2005, cap. 11): el resbalamiento de la guía, t = Qj·S/J, por la altura del piso, con el
   // corte de la pieza en el peor caso de carga y 1,0 W
