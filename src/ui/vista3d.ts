@@ -13,12 +13,14 @@ import { cambiosDeEspesor, entraEnCalculo, huecoEn, muroEn, rectangulos, tipoDe 
 import { enPlanta } from '../engine/perfil';
 import { desplazar, movimientoEn, type Rototraslacion3D } from '../engine/diagramas';
 import { plantaDeNivel } from '../engine/silueta';
+import { ALTO_BARANDA, tramosBaranda } from '../engine/barandas';
 import { circuloFino, discretizarCurva } from '../engine/curvas';
 import { prepararSecciones } from '../engine/loft';
 import { bandasFachada, calcularPaneleria } from '../engine/carpinteria';
 import { datosExo, momentoTabiques } from './exo';
 import { nivelesOutrigger } from '../engine/exo';
-import { diagridCircular, radiosFachada, type DiagridCircular } from '../engine/diagridCircular';
+import { diagridCircular, type DiagridCircular } from '../engine/diagridCircular';
+import { barrasMalla, cilindro, colorEsfuerzo, esfuerzosCircular, radioBarra } from './barras3d';
 import { fibrasDireccion, peorFibraPorMuro } from '../engine/fibras';
 import { prismasCalados, solidosEnAltura } from '../engine/aberturas';
 import { TENSION_ADM } from '../engine/verificaciones';
@@ -303,6 +305,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         prismas.push(losa);
       }
     });
+    // barandas en los lados elegidos del borde de cada losa (solo dibujo; sin la deformada, que mueve las losas)
+    if (estado.capas.losas && !roto) agregarBarandas();
     // fachada: una superficie que une la carpintería (o, si no hay, la losa) de cada nivel de PB a la azotea; muestra
     // el perfil, los lofts y las curvas como una piel continua (sin la deformada: ahí se mueven las losas)
     if (estado.capas.fachada && !roto) { const n0 = grupo.children.length; agregarFachada(); grupo.children.slice(n0).forEach(o => capa(o, 'Fachada', 'Fachada')); }
@@ -441,37 +445,15 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
    * peso de las losas que apoyan en él; es la lectura del cálculo con caras planas, repartida en la vuelta.
    */
   function agregarExoCircular(dc: DiagridCircular) {
-    const d = datosExo(estado.dir);
     const acero = new THREE.Color(css('--ink2', '#6b7480')), cT = new THREE.Color(css('--traccion', '#e24b4a')), cC = new THREE.Color(css('--compresion', '#378add'));
-    const eje = new THREE.Vector3(0, 1, 0);
-    const def = estado.proyecto.exo!;
-    const interp = (vs: number[], zs: number[], z: number) => { const k = zs.findIndex(q => q >= z - 1e-9); return k <= 0 ? vs[Math.max(0, k)] ?? 0 : vs[k - 1] + ((vs[k] - vs[k - 1]) * (z - zs[k - 1])) / (zs[k] - zs[k - 1] || 1); };
-    const Mexo = (z: number) => (d ? interp(d.r.Msin.map((m, k) => m - d.r.Mtab[k]), d.r.zs, z) : 0);
-    // peso que baja por el diagrid: la franja de losa de cada piso que apoya en él, de arriba hasta z
-    const franja = def.losas?.franja ?? 0, q = (def.losas?.qD ?? 0.7) + 0.5 * (def.losas?.qL ?? 0.2);
-    const radioEn = radiosFachada(estado.proyecto);
-    const pesos = estado.proyecto.niveles.filter(n => n.cota > 0).map(n => { const R = radioEn(n.cota); return { z: n.cota, P: franja > 0 ? Math.PI * (R * R - Math.max(0, R - franja) ** 2) * q : 0 }; });
-    const G = (z: number) => pesos.filter(x => x.z > z + 1e-6).reduce((a, x) => a + x.P, 0);
-    const nMax = { v: 1e-9 };
-    const esf = dc.barras.map(b => {
-      if (b.clase !== 'diagonal') return 0;
-      const zm = (b.a.z + b.b.z) / 2, R = radioEn(zm) || 1, L = Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y, b.b.z - b.a.z), sen = Math.abs(b.b.z - b.a.z) / (L || 1);
-      // viento A hacia +y: del lado y < 0 tracciona; viento B hacia +x: del lado x < 0
-      const s = estado.dir === 'A' ? -Math.sin(b.th) : -Math.cos(b.th);
-      const N = ((Mexo(zm) * s) / (dc.n * R) - G(zm) / (2 * dc.n)) / (sen || 1);
-      nMax.v = Math.max(nMax.v, Math.abs(N));
-      return N;
-    });
+    const def = estado.proyecto.exo!, { N, Nmax } = esfuerzosCircular(dc);
     const matAnillo = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
-    const rd = Math.max(0.15, Math.min(0.35, (def.diagonal?.b ?? 0.4) * 0.6)), ra = Math.max(0.12, Math.min(0.3, (def.viga?.b ?? 0.3) * 0.5));
     const cuenta = new Map<string, number>();
     dc.barras.forEach((b, i) => {
-      const A = new THREE.Vector3(b.a.x, b.a.z, -b.a.y), Bv = new THREE.Vector3(b.b.x, b.b.z, -b.b.y), L = A.distanceTo(Bv);
-      if (L < 1e-6) return;
-      const mat = b.clase === 'anillo' ? matAnillo : new THREE.MeshStandardMaterial({ color: acero.clone().lerp(esf[i] >= 0 ? cT : cC, 0.35 + 0.65 * Math.min(1, Math.abs(esf[i]) / nMax.v)), roughness: 0.45, metalness: 0.3 });
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(b.clase === 'anillo' ? ra : rd, b.clase === 'anillo' ? ra : rd, L, 6), mat);
-      m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
-      m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
+      const anillo = b.clase === 'anillo';
+      const mat = anillo ? matAnillo : new THREE.MeshStandardMaterial({ color: colorEsfuerzo(acero, cT, cC, N[i], Nmax), roughness: 0.45, metalness: 0.3 });
+      const m = cilindro(b.a, b.b, radioBarra(anillo ? 'anillo' : 'diagonal', anillo ? def.viga?.b : def.diagonal?.b), mat);
+      if (!m) return;
       nombrarBarra(m, b.clase, cuenta);
       grupo.add(m);
     });
@@ -482,26 +464,16 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
    * en azul, más intenso cuanto mayor |N|); los anillos y las barras que no trabajan con ese viento, en gris acero
    */
   function agregarExoMalla(): boolean {
-    const d = datosExo(estado.dir), g = d?.entrada.malla;
-    if (!d || !g) return false;
+    const bm = barrasMalla();
+    if (!bm) return false;
     const acero = new THREE.Color(css('--ink2', '#6b7480')), cT = new THREE.Color(css('--traccion', '#e24b4a')), cC = new THREE.Color(css('--compresion', '#378add'));
-    const eje = new THREE.Vector3(0, 1, 0), k = (a: { x: number; y: number; z: number }) => `${a.x.toFixed(4)},${a.y.toFixed(4)},${a.z.toFixed(3)}`;
-    const esf = new Map(d.r.caras[0].esfuerzos.filter(e => e.p3).map(e => [`${k(e.p3!.a)}|${k(e.p3!.b)}`, e.N]));
-    const Nmax = Math.max(1e-9, ...[...esf.values()].map(Math.abs));
-    const def = estado.proyecto.exo!;
-    const rd = Math.max(0.12, Math.min(0.35, (def.diagonal?.b ?? 0.4) * 0.6)), rc = Math.max(0.15, Math.min(0.4, (def.columna?.b ?? 0.5) * 0.6)), ra = Math.max(0.1, Math.min(0.3, (def.viga?.b ?? 0.3) * 0.5));
     const matGris = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
     const cuenta = new Map<string, number>();
-    g.barras.forEach(b => {
-      const a3 = g.nudos[b.a], b3 = g.nudos[b.b];
-      const A = new THREE.Vector3(a3.x, a3.z, -a3.y), Bv = new THREE.Vector3(b3.x, b3.z, -b3.y), L = A.distanceTo(Bv);
-      if (L < 1e-6) return;
-      const N = b.clase === 'anillo' ? undefined : esf.get(`${k(a3)}|${k(b3)}`);
-      const mat = N === undefined ? matGris : new THREE.MeshStandardMaterial({ color: acero.clone().lerp(N >= 0 ? cT : cC, 0.35 + 0.65 * Math.min(1, Math.abs(N) / Nmax)), roughness: 0.45, metalness: 0.3 });
-      const r = b.clase === 'anillo' ? ra : b.clase === 'columna' ? rc : rd;
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 6), mat);
-      m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
-      m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
+    bm.barras.forEach(b => {
+      if (b.quitada) return;
+      const mat = b.N === undefined ? matGris : new THREE.MeshStandardMaterial({ color: colorEsfuerzo(acero, cT, cC, b.N, bm.Nmax), roughness: 0.45, metalness: 0.3 });
+      const m = cilindro(b.a, b.b, radioBarra(b.clase, b.lado), mat);
+      if (!m) return;
       nombrarBarra(m, b.clase, cuenta);
       grupo.add(m);
     });
@@ -524,7 +496,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const matBajada = new THREE.MeshStandardMaterial({ color: acero, roughness: 0.45, metalness: 0.3 });
     const cilindros = new Map<number, THREE.CylinderGeometry>(), materiales = new Map<string, THREE.MeshStandardMaterial>();
     const cuenta = new Map<string, number>();
-    const cilindro = (r: number) => { let g = cilindros.get(r); if (!g) cilindros.set(r, (g = new THREE.CylinderGeometry(r, r, 1, 8))); return g; };
+    const cilindroU = (r: number) => { let g = cilindros.get(r); if (!g) cilindros.set(r, (g = new THREE.CylinderGeometry(r, r, 1, 8))); return g; };
     const materialBarra = (activa: boolean, signo: number, tono: number) => {
       const k = `${activa ? 1 : 0}|${signo}|${tono}`;
       let m = materiales.get(k);
@@ -557,7 +529,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         // (un cilindro de alto 1 por radio, estirado, y un material por color: con miles de barras, uno por barra era lo
         //  que más tardaba en armar el 3D; el color va en 32 tonos por signo, que a la vista son continuos)
         const tono = activa ? Math.round(32 * Math.min(1, Math.abs(e.N) / Nmax)) : 0, signo = e.N >= 0 ? 1 : -1;
-        const m = new THREE.Mesh(cilindro(radio[e.clase]), materialBarra(activa, signo, tono));
+        const m = new THREE.Mesh(cilindroU(+radioBarra(e.clase, e.sec?.b).toFixed(3)), materialBarra(activa, signo, tono));
         m.scale.y = L;
         m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
         m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
@@ -592,6 +564,68 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     }
   }
 
+  /**
+   * barandas (barandas.ts): en cada tramo elegido del borde de la losa, 4 cm hacia adentro. Vidrio: un paño corrido con
+   * pasamanos arriba. Metálica: pasamanos, dos barras y parantes cada 1,5 m. Cada tramo es un objeto (capa «Barandas»).
+   */
+  function agregarBarandas() {
+    const p = estado.proyecto;
+    const matV = new THREE.MeshStandardMaterial({ color: 0xbfe0e6, transparent: true, opacity: 0.16, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+    const matM = new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--baranda', '#a77a2c')), roughness: 0.4, metalness: 0.55 });
+    /** una barra de sección cuadrada de lado 2r de a a b (sus triángulos en «pos») */
+    const barra = (pos: number[], a: THREE.Vector3, b: THREE.Vector3, r: number) => {
+      const d = b.clone().sub(a); if (d.length() < 1e-6) return;
+      const u = Math.abs(d.y) > 0.9 * d.length() ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      const e1 = new THREE.Vector3().crossVectors(d, u).normalize().multiplyScalar(r), e2 = new THREE.Vector3().crossVectors(d, e1).normalize().multiplyScalar(r);
+      const esq = [e1.clone().add(e2), e1.clone().sub(e2), e1.clone().negate().sub(e2), e1.clone().negate().add(e2)];
+      for (let k = 0; k < 4; k++) {
+        const p0 = a.clone().add(esq[k]), p1 = a.clone().add(esq[(k + 1) % 4]), q0 = b.clone().add(esq[k]), q1 = b.clone().add(esq[(k + 1) % 4]);
+        pos.push(...p0.toArray(), ...p1.toArray(), ...q1.toArray(), ...p0.toArray(), ...q1.toArray(), ...q0.toArray());
+      }
+    };
+    const malla = (pos: number[], mat: THREE.Material, nombre: string, ruta: string[]) => {
+      if (!pos.length) return;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat); m.name = nombre; m.userData.ruta = ruta; capa(m, 'Barandas', nombre); grupo.add(m);
+    };
+    p.niveles.forEach((n, iN) => {
+      if (!n.barandas || n.sinLosa) return;
+      const v = plantaDeNivel(p, iN).silueta, H = n.barandas.alto ?? ALTO_BARANDA, metal = n.barandas.tipo === 'metalica';
+      const dN = { x: n.dx ?? 0, y: n.dy ?? 0 }, z = n.cota;
+      // sentido del contorno (para saber de qué lado es «adentro»)
+      const area = v.reduce((s2, a, k) => { const b = v[(k + 1) % v.length]; return s2 + a.x * b.y - b.x * a.y; }, 0), sg = area >= 0 ? 1 : -1;
+      tramosBaranda(v, n.barandas).forEach((t, k) => {
+        const ps = t.puntos, m = ps.length;
+        // cada punto, 4 cm hacia adentro (la normal media de sus dos lados)
+        const adentro = ps.map((q, j) => {
+          const a = ps[j === 0 ? (t.cerrado ? m - 1 : 0) : j - 1], b = ps[j === m - 1 ? (t.cerrado ? 0 : m - 1) : j + 1];
+          let dx = b.x - a.x, dy = b.y - a.y; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+          return { x: q.x - sg * dy * 0.04 + dN.x, y: q.y + sg * dx * 0.04 + dN.y };
+        });
+        const P = (q: { x: number; y: number }, h: number) => new THREE.Vector3(q.x, z + h, -q.y);
+        const seq = t.cerrado ? [...adentro, adentro[0]] : adentro;
+        const pv: number[] = [], pm: number[] = [];
+        for (let j = 0; j + 1 < seq.length; j++) {
+          const a = seq[j], b = seq[j + 1];
+          barra(pm, P(a, H), P(b, H), 0.025);                                    // pasamanos
+          if (metal) [0.45 * H, 0.1].forEach(h => barra(pm, P(a, h), P(b, h), 0.012));
+          else { const a0 = P(a, 0.03), b0 = P(b, 0.03), a1 = P(a, H - 0.04), b1 = P(b, H - 0.04); pv.push(...a0.toArray(), ...b0.toArray(), ...b1.toArray(), ...a0.toArray(), ...b1.toArray(), ...a1.toArray()); }
+        }
+        if (metal) {
+          // parantes cada 1,5 m a lo largo del tramo (y en las puntas)
+          let rec = 0, sig = 0;
+          for (let j = 0; j < seq.length; j++) {
+            if (j) rec += Math.hypot(seq[j].x - seq[j - 1].x, seq[j].y - seq[j - 1].y);
+            if (j === 0 || rec >= sig || (j === seq.length - 1 && !t.cerrado)) { barra(pm, P(seq[j], 0), P(seq[j], H), 0.02); sig = rec + 1.5; }
+          }
+        }
+        const nombre = `Baranda ${n.nombre}${k ? ` ${k + 1}` : ''}`, ruta = [`Nivel ${n.nombre}`];
+        malla(pm, matM, nombre + (metal ? '' : ' (pasamanos)'), ruta);
+        malla(pv, matV, nombre + ' (vidrio)', ruta);
+      });
+    });
+  }
+
   /** la piel de la torre: con la panelería (capa «Fachada») o, liviano, un vidrio tenue sin paños ni grilla */
   function agregarFachada(liviano = false) {
     const p = estado.proyecto;
@@ -608,6 +642,14 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const parte = (l: Parte[], pos: number[], ruta: string[], f: () => void) => { const ini = pos.length / 3; f(); if (pos.length / 3 > ini) l.push({ ruta, ini, fin: pos.length / 3 }); };
     const lineas = (lin: number[], color: string, opacidad: number) => { if (!lin.length) return; const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(lin, 3)); grupo.add(new THREE.LineSegments(gl, new THREE.LineBasicMaterial({ color: new THREE.Color(color), transparent: opacidad < 1, opacity: opacidad }))); };
     const v3 = (q: { x: number; y: number; z?: number }, z = q.z ?? 0) => { const c = corr(z); return [q.x + c.x, z, -(q.y + c.y)]; };
+    // donde la carpintería toca las losas, abajo y arriba de cada piso: una línea del color de la losa (así se lee dónde
+    // empieza y termina el vidrio de cada piso)
+    {
+      const enc: number[] = [], vistos = new Set<string>();
+      const anillo = (q: { x: number; y: number }[], z: number) => { const k = `${z.toFixed(3)}|${q.length}|${q[0]?.x.toFixed(3)}`; if (vistos.has(k)) return; vistos.add(k); for (let j = 0; j < q.length; j++) enc.push(...v3(q[j], z + 0.02), ...v3(q[(j + 1) % q.length], z + 0.02)); };
+      bandas.forEach(bd => { anillo(bd.a, bd.z0); anillo(bd.b, bd.z1); });
+      lineas(enc, css('--losa', '#0c8a73'), 0.85);
+    }
     if (liviano) {
       const pos: number[] = [], partes: Parte[] = [];
       bandas.forEach(bd => parte(partes, pos, [`Carpintería ${piso(bd.z0)}`], () => { const m = bd.a.length; for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); } }));
@@ -625,12 +667,40 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         parte(pa.opaco ? pOpa : pVid, dst, [ps, `Paño ${k}${pa.opaco ? ' (opaco)' : ''}`], () => { for (let i = 1; i + 1 < q.length; i++) dst.push(...v3(q[0]), ...v3(q[i]), ...v3(q[i + 1])); });
 
       });
-      r.montantes.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
-      // travesaños: en cada losa donde toca la piel, el antepecho, los intermedios y el remate (donde la losa no llega, la piel sigue de largo)
-      r.travesanos.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
+      const mc = p.paneleria.marco;
+      if (mc && mc.cara > 0 && mc.prof > 0) {
+        // marcos: cada montante, travesaño y parteluz es un perfil rectangular de «cara» × «prof», con la cara exterior en
+        // el plano del vidrio y la profundidad hacia adentro (la normal, hacia afuera desde el eje de la torre)
+        const pm: number[] = [], partesM: Parte[] = [];
+        const perfil = (a: { x: number; y: number; z?: number }, b: { x: number; y: number; z?: number }, cara: number) => {
+          const A = new THREE.Vector3(...v3(a)), B = new THREE.Vector3(...v3(b)), d = B.clone().sub(A), L = d.length();
+          if (L < 1e-4) return;
+          d.divideScalar(L);
+          const mid = A.clone().add(B).multiplyScalar(0.5), nh = new THREE.Vector3(mid.x, 0, mid.z);
+          if (nh.lengthSq() < 1e-9) nh.set(0, 0, 1);
+          // la normal (horizontal, hacia afuera) sin la parte a lo largo del perfil; el ancho, perpendicular a las dos
+          const n = nh.normalize().addScaledVector(d, -nh.dot(d)); if (n.lengthSq() < 1e-9) return; n.normalize();
+          const w = new THREE.Vector3().crossVectors(d, n).normalize().multiplyScalar(cara / 2);
+          const fuera = n.clone().multiplyScalar(0.01), dentro = n.clone().multiplyScalar(-(mc.prof - 0.01));
+          const esq = [w.clone().add(fuera), w.clone().negate().add(fuera), w.clone().negate().add(dentro), w.clone().add(dentro)];
+          for (let k = 0; k < 4; k++) {
+            const p0 = A.clone().add(esq[k]), p1 = A.clone().add(esq[(k + 1) % 4]), q0 = B.clone().add(esq[k]), q1 = B.clone().add(esq[(k + 1) % 4]);
+            pm.push(...p0.toArray(), ...p1.toArray(), ...q1.toArray(), ...p0.toArray(), ...q1.toArray(), ...q0.toArray());
+          }
+        };
+        parte(partesM, pm, ['Marcos', 'Montantes'], () => r.montantes.forEach(([a, b]) => perfil(a, b, mc.cara)));
+        parte(partesM, pm, ['Marcos', 'Travesaños'], () => r.travesanos.forEach(([a, b]) => perfil(a, b, mc.cara)));
+        parte(partesM, pm, ['Marcos', 'Parteluces'], () => r.secundarios.forEach(([a, b]) => perfil(a, b, mc.cara * 0.6)));
+        malla(pm, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--marco', '#4b525a')), roughness: 0.45, metalness: 0.6 }), partesM);
+      } else {
+        r.montantes.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
+        // travesaños: en cada losa donde toca la piel, el antepecho, los intermedios y el remate (donde la losa no llega, la piel sigue de largo)
+        r.travesanos.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
+        r.secundarios.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
+      }
       malla(vid, vidrio, pVid);
       malla(opa, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), transparent: true, opacity: 0.6, roughness: 0.8, side: THREE.DoubleSide }), pOpa);
-      lineas(lin, css('--ink', '#1f2328'), 0.55);
+      if (lin.length) lineas(lin, css('--ink', '#1f2328'), 0.55);
       return;
     }
     const pos: number[] = [], lin: number[] = [], partes: Parte[] = [];
@@ -899,7 +969,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     // ráfaga: la deformada va y vuelve entre la torre quieta y la exageración elegida
     if (roto && estado.roto3d.animar) { animando = true; mover(fMax * (0.5 - 0.5 * Math.cos(((performance.now() - t0) / 2600) * 2 * Math.PI))); }
     else if (animando) { animando = false; mover(fMax); }
-    const movio = controles.update();
+    if (anim) pasoAnim();
+    const movio = controles.update() || !!anim;
     const ahora = performance.now();
     if (!(movio || hayQueDibujar || animando || ahora - ultimoCuadro > 1000)) return;
     hayQueDibujar = false; ultimoCuadro = ahora;
@@ -930,7 +1001,38 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     cam.position.fromArray(c.pos); controles.target.fromArray(c.obj);
     cam.zoom = c.zoom > 0 ? c.zoom : 1; cam.updateProjectionMatrix(); controles.update(); pedirCuadro();
   }
-  /** hacia dónde mira la cámara (el cubo de navegación lo sigue) */
+  /**
+   * giro animado (esfera de vistas): de la cámara «c0» a la de ahora (ya encuadrada en la vista nueva) en 0,6 s, girando
+   * alrededor de la torre (la dirección va por el arco más corto) y acercándose o alejándose a la vez
+   */
+  type Cam = ReturnType<typeof camaraAhora>;
+  let anim: { t0: number; c0: Cam; c1: Cam } | null = null;
+  const DUR = 600;
+  function animarDesde(c0: Cam) {
+    const c1 = camaraAhora();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (c0.pos.every((x, i) => Math.abs(x - c1.pos[i]) < 1e-3) && c0.obj.every((x, i) => Math.abs(x - c1.obj[i]) < 1e-3)) return;
+    anim = { t0: performance.now(), c0, c1 };
+    pasoAnim();
+  }
+  function pasoAnim() {
+    if (!anim) return;
+    const t = Math.min(1, (performance.now() - anim.t0) / DUR), e = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+    const T0 = new THREE.Vector3().fromArray(anim.c0.obj), T1 = new THREE.Vector3().fromArray(anim.c1.obj);
+    const D0 = new THREE.Vector3().fromArray(anim.c0.pos).sub(T0), D1 = new THREE.Vector3().fromArray(anim.c1.pos).sub(T1);
+    const l0 = D0.length() || 1, l1 = D1.length() || 1, u0 = D0.clone().divideScalar(l0), u1 = D1.clone().divideScalar(l1);
+    const q = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(u0, u1), e);
+    const T = T0.lerp(T1, e);
+    controles.target.copy(T);
+    cam.position.copy(T).addScaledVector(u0.applyQuaternion(q), l0 + (l1 - l0) * e);
+    cam.zoom = anim.c0.zoom + (anim.c1.zoom - anim.c0.zoom) * e; cam.updateProjectionMatrix();
+    controles.update();
+    if (t >= 1) anim = null;
+    pedirCuadro();
+  }
+  // si la persona agarra la vista mientras gira, el giro se corta ahí
+  controles.addEventListener('start', () => { anim = null; });
+  /** hacia dónde mira la cámara (la esfera de vistas lo sigue) */
   const orientacion = () => cam.quaternion;
-  return { construir, encuadrar, tamaño, elegirEn, camaraAhora, ponerCamara, orientacion, alCambiarCamara: (f: () => void) => controles.addEventListener('change', f) };
+  return { construir, encuadrar, tamaño, elegirEn, camaraAhora, ponerCamara, animarDesde, orientacion, alCambiarCamara: (f: () => void) => controles.addEventListener('change', f) };
 }

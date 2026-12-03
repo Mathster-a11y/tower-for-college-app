@@ -77,6 +77,19 @@ export function unirPiezas(piezas: Punto[][]): Punto[][] {
   const vert = new Map<string, Punto>();
   piezas.forEach(q => q.forEach(p => vert.set(k(p), { x: Math.round(p.x * R) / R, y: Math.round(p.y * R) / R })));
   const vs = [...vert.values()];
+  // índice en grilla de los vértices: buscar los que caen sobre cada lado sin recorrerlos todos (con muchas piezas,
+  // recorrerlos todos por cada lado tardaba más de un segundo y congelaba la app en cada cambio)
+  const cv = caja(vs), lado = Math.max(1e-6, Math.max(cv.x1 - cv.x0, cv.y1 - cv.y0) / Math.max(1, Math.sqrt(vs.length)));
+  const celda = (x: number, y: number) => `${Math.floor((x - cv.x0) / lado)},${Math.floor((y - cv.y0) / lado)}`;
+  const grilla = new Map<string, Punto[]>();
+  vs.forEach(p => { const c = celda(p.x, p.y); (grilla.get(c) ?? grilla.set(c, []).get(c)!).push(p); });
+  const enCaja = (x0: number, y0: number, x1: number, y1: number): Punto[] => {
+    const i0 = Math.floor((x0 - cv.x0) / lado), i1 = Math.floor((x1 - cv.x0) / lado), j0 = Math.floor((y0 - cv.y0) / lado), j1 = Math.floor((y1 - cv.y0) / lado);
+    const r: Punto[] = [];
+    if ((i1 - i0 + 1) * (j1 - j0 + 1) > grilla.size) { grilla.forEach(l => l.forEach(p => { if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) r.push(p); })); return r; }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) grilla.get(`${i},${j}`)?.forEach(p => { if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) r.push(p); });
+    return r;
+  };
   const cuenta = new Map<string, { a: Punto; b: Punto; n: number }>();
   const agregar = (a: Punto, b: Punto) => {
     const ka = k(a), kb = k(b); if (ka === kb) return;
@@ -90,7 +103,7 @@ export function unirPiezas(piezas: Punto[][]): Punto[][] {
       const b = q[(i + 1) % q.length], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
       if (l2 < 1e-18) return;
       const x0 = Math.min(a.x, b.x) - EPS, x1 = Math.max(a.x, b.x) + EPS, y0 = Math.min(a.y, b.y) - EPS, y1 = Math.max(a.y, b.y) + EPS;
-      const sobre = vs.filter(p => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1)
+      const sobre = enCaja(x0, y0, x1, y1)
         .map(p => ({ p, t: ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2, d: Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) / Math.sqrt(l2) }))
         .filter(o => o.t > 1e-9 && o.t < 1 - 1e-9 && o.d < 1e-6).sort((u, w) => u.t - w.t);
       let prev = a;

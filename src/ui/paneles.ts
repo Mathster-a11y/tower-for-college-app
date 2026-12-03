@@ -5,6 +5,8 @@ import { conEspesor } from '../engine/juntas';
 import { dibujoPerfil } from './perfil';
 import { AUTOR, ANIO, HASTA, LICENCIA_NOMBRE, LICENCIA_URL, vigente } from '../autoria';
 import { estado, fmt, COLORES } from './estado';
+import { tarjeta } from './tarjeta';
+import { aplicarRenumerar, planRenumerar, textoPlan } from '../engine/renumerar';
 import { NOMBRE_CLASE, tipoDe, type ClasePieza, type Muro, type Nivel, type RolMolde, type TipoElemento } from '../engine/modelo';
 import { agrupar, armarPiezas, desagrupar, espejarGrupo, girarGrupo, seTocan } from '../engine/dibujo';
 import { TENSION_ADM } from '../engine/verificaciones';
@@ -415,6 +417,19 @@ export function panelMuros(c: H) {
 
 // ------------------------------------------------------------------ Piezas
 /** cambia el nombre de una pieza en todos sus muros (viento A: «Pieza A»; viento B: «Pieza B») */
+/** «Renumerar»: muestra qué cambia y, si se acepta, aplica (un solo paso de deshacer) */
+async function renumerarPiezas() {
+  const plan = planRenumerar(estado.proyecto);
+  const n = plan.piezasA.length + plan.piezasB.length + plan.muros.length;
+  if (!n) { await tarjeta({ tipo: 'info', titulo: 'Renumerar', texto: 'Los nombres ya están en orden: las piezas por J decreciente y los muros pieza por pieza.', botones: ['Entendido'] }); return; }
+  const r = await tarjeta({ tipo: 'pregunta', titulo: 'Renumerar piezas y muros',
+    texto: `Cambian ${plan.piezasA.length + plan.piezasB.length} nombres de pieza y ${plan.muros.length} de muro. Las piezas quedan por J decreciente (T1 la de más J; C las columnas) y cada pieza del viento B se llama como la del A con «B». Se actualizan las alas pegadas, las cotas, las juntas, las clases de pieza y los nombres de los grupos. Un Excel exportado antes queda con los nombres viejos. Se deshace con Ctrl+Z.`,
+    detalle: textoPlan(plan), botones: ['Renumerar', 'Cancelar'] });
+  if (r.boton !== 0) return;
+  estado.elegir(null);
+  estado.cambiar(p => aplicarRenumerar(p, plan));
+  avisoPanel(`Renumerado: ${plan.piezasA.length + plan.piezasB.length} piezas y ${plan.muros.length} muros con nombre nuevo.`);
+}
 function renombrarPieza(dir: 'A' | 'B', viejo: string, nuevo0: string) {
   const nuevo = nuevo0.trim(), clave = dir === 'A' ? 'piezaA' : 'piezaB';
   if (!nuevo || nuevo === viejo) { estado.avisarPanel(); return; }
@@ -451,6 +466,10 @@ function medidasPieza(nombre: string, dir: 'A' | 'B', ids: string[]): HTMLElemen
 export function panelPiezas(c: H) {
   const { asig, res } = estado.calculo;
   if (!asig) return;
+  // «Renumerar»: después de agregar o borrar elementos, los nombres vuelven a ser seguidos y siguen el orden de la hoja J
+  const bRen = h('button', { type: 'button', title: 'Vuelve a nombrar las piezas por J decreciente (T tabiques y núcleos, C columnas; en el viento B, la misma pieza con «B») y los muros pieza por pieza. Muestra la lista antes de aplicar; se deshace con Ctrl+Z.' }, 'Renumerar');
+  bRen.addEventListener('click', () => void renumerarPiezas());
+  c.append(h('div', { class: 'fila-acciones' }, bRen));
   c.append(h('p', { class: 'nota' }, 'Cada pieza se escribe en la hoja J de su dirección. «Clase» la elegís vos: automática (la app decide: simétrica si el baricentro cae sobre el eje de la pieza o dentro del material, como una doble T o un cajón; asimétrica si se corre hacia un lado, como una C, U o L), tabique singular, compuesta simétrica o asimétrica, tubo circular, pórtico o elemento especial (oblicuos, curvos, calados: rectángulo equivalente con su geometría en la hoja «Elementos especiales»). Sin tildar «J», la pieza no entra al cálculo del J en ese viento. Los muros calados van enteros (como la cátedra) salvo que en sus medidas elijas «corte». «N.º» es el número de pieza en la hoja (entre paréntesis, la fila del Excel).'));
   for (const dir of ['A', 'B'] as const) {
     c.append(h('h3', {}, dir === 'A' ? 'Viento A · J Tabiques paralelos' : 'Viento B · J Tabiques ortogonales'));

@@ -54,7 +54,7 @@ function completo(): Proyecto {
     uniones: { columna: 'articulada', base: 'articulada' }, viento: 'fachada', pesoPropio: false, pisoInicio: 2, mastil: { b: 1.2, e: 0.05 }, barras: { C3: { relA: true, sec: { b: 0.3, e: 0.0125 } }, D2: { quitar: true } }, nuevas: [{ clase: 'diagonal', a: [-9, 6], b: [9, 12] }] };
   p.perfilTorre = { puntos: [{ h: 0, fx: 1 }, { h: 0.5, fx: 1.1, fy: 0.9, dx: 1 }, { h: 1, fx: 0.7 }], suave: true, giro: 30 };
   p.carpinteriaRetiro = 0.3;
-  p.paneleria = { modulo: 1.5, antepecho: 0.9, intermedios: 1, regla: 'fijo', origen: 'inicio', desfase: 0.25, alabeoMax: 0.015, caras: [{ id: '270°·0°·8.0', tipo: 'opaca' }, { id: '0°·0°·10.0', modulo: 2 }] };
+  p.paneleria = { modulo: 1.5, antepecho: 0.9, intermedios: 1, regla: 'fijo', origen: 'inicio', desfase: 0.25, alabeoMax: 0.015, caras: [{ id: '270°·0°·8.0', tipo: 'opaca' }, { id: '0°·0°·10.0', modulo: 2 }], dintel: 0.45, parteluces: 2, marco: { cara: 0.06, prof: 0.15 } };
   p.niveles[2].carpManual = true; p.niveles[2].carpVoladizo = true;
   p.carpinteriaFija = true;
   p.envolvente = { planta: [{ x: -9, y: -7 }, { x: 9, y: -7, b: 0.3 }, { x: 9, y: 7 }, { x: -9, y: 7 }], perfil: { puntos: [{ h: 0, fx: 1 }, { h: 1, fx: 0.8 }] }, planos: [{ id: 'P1', eje: 'x', a: { w: -10, z: 30 }, b: { w: 10, z: 50 } }] };
@@ -157,6 +157,13 @@ describe('exoesqueleto y torre inclinada en las tablas', () => {
     const rc = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(comp))), ejemploGuia())!;
     expect(rc.proyecto.exo!.columna).toEqual({ b: 0.8, e: 0.03, relleno: 45 });
     expect(rc.proyecto.exo!.tramos).toEqual(comp.exo.tramos);
+    // qué contorno sigue el exo (el del exo y el de la malla) vuelve
+    const sig = ejemploGuia(); sig.exo = { ...outr.exo!, tipo: 'M', sigue: 'losas', malla: { patron: 'diagrid', nudos: 18, sigue: 'carpinteria' } };
+    const rs = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(sig))), ejemploGuia())!;
+    expect(rs.proyecto.exo!.sigue).toBe('losas');
+    const lad = ejemploGuia(); lad.exo = { ...sig.exo, lado: 'dentro' };
+    expect(proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(lad))), ejemploGuia())!.proyecto.exo!.lado).toBe('dentro');
+    expect(rs.proyecto.exo!.malla!.sigue).toBe('carpinteria');
     // ficha T: tubo en tubo, con su paso y la eficiencia de las alas
     const tt = ejemploGuia(); tt.exo = { ...outr.exo!, tipo: 'T', pasoCol: 2.5, alaTubo: 0.7 };
     const rt = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(tt))), ejemploGuia())!;

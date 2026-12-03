@@ -71,6 +71,8 @@ export interface Nivel {
    * La planta (muros y contornos) sigue en sus coordenadas; el nivel se corre como un todo (torre inclinada). Vacío = 0
    */
   dx?: number | null; dy?: number | null;
+  /** barandas en los lados elegidos del borde de la losa (solo dibujo; barandas.ts); vacío = sin barandas */
+  barandas?: import('./barandas').Barandas | null;
 }
 
 /** un tramo de espesor: desde la cota «desde» (m) hacia arriba, espesor «e» (m) */
@@ -109,6 +111,14 @@ export interface Muro {
    * referencia queda quieta y el muro crece hacia el otro lado.
    */
   refLado?: 1 | -1 | null;
+  /**
+   * extensiones (tabiques): cuánto sigue el muro más allá de su nudo, en la punta de menor x (o y) y en la otra (m, ≥ 0).
+   * El largo, el centro y todo el cálculo ya incluyen la extensión (es hormigón de verdad); el nudo, donde se encuentra
+   * con los demás muros, queda en la punta menos la extensión. Al cambiarla, el nudo no se mueve y el muro sigue de
+   * largo (contrafuerte): el muro que llegaba a esa punta pasa a cortarse contra su cara.
+   */
+  extIni?: number | null;
+  extFin?: number | null;
   /** cota donde arranca el muro (vacío = en la fundación) y donde termina (vacío = en la azotea) */
   zDesde?: number | null;
   zHasta?: number | null;

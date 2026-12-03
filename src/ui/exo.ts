@@ -8,7 +8,7 @@ import type { Control } from '../engine/verificaciones';
 import { h, seccion, kpi, chip, colorEstado, type H, type EstadoChip } from './comp';
 import { campo } from './paneles';
 import { tablaValores, type Tam } from './diagramas';
-import { compuesta301, FY_F24, MPA_T, type Cirsoc301Barra, type Seccion } from '../engine/exo';
+import { compuesta301, separacionEje, FY_F24, MPA_T, type Cirsoc301Barra, type Seccion } from '../engine/exo';
 import { anguloDiagonal, barridoModulo, torsionConExo, type FilaModulo, vientoDeCuarto, CATALOGO_TUBOS, propsBarra, dimensionarExo, esfuerzosEn, cerosDeM, UNIONES_POR_DEFECTO, EXO_POR_DEFECTO, pesoExo, TIPOS_EXO, propsSeccion, idBarra, nivelesOutrigger, columnasEfectivas, LOSA_QD, LOSA_QL, losaPorPiso, type EntradaExo, type EsfuerzoBarra, type ExoDef, type TipoExo } from '../engine/exo';
 import { plantaDeNivel } from '../engine/silueta';
 import type { Viento102 } from '../engine/cargas/cirsoc102';
@@ -352,8 +352,8 @@ export function panelExo(c: H) {
   cb.addEventListener('change', () => estado.cambiar(() => { p.exo = cb.checked ? structuredClone(EXO_POR_DEFECTO) : null; }));
   sw.append(cb, ' Agregar un exoesqueleto de acero en el perímetro de la torre');
   // dónde va: por fuera de la fachada (separación ≥ 0) o detrás de la piel (separación < 0, como los chevrones del Citicorp)
-  const adentro = !!def && def.separacion < 0;
-  c.append(h('p', { class: 'nota' }, `Una estructura de acero ${adentro ? `por dentro de la piel (${fmt(-def!.separacion, 2)} m detrás de la fachada)` : 'por fuera de la fachada'} que trabaja junto con los tabiques: las losas las atan y cada una toma el viento según su rigidez, como dos resortes en paralelo.`), sw);
+  const adentro = !!def && separacionEje(def) < 0;
+  c.append(h('p', { class: 'nota' }, `Una estructura de acero ${adentro ? `por dentro de la piel (${fmt(-separacionEje(def!), 2)} m detrás de la fachada)` : 'por fuera de la fachada'} que trabaja junto con los tabiques: las losas las atan y cada una toma el viento según su rigidez, como dos resortes en paralelo.`), sw);
   if (!def) return;
   if (!exoEnElCalculo()) c.append(h('p', { class: 'nota' }, `Método ${estado.config.metodo === 'guia' ? 'Guía' : estado.config.metodo === 'combinado' ? 'comparación' : 'Planilla'}: el método de la cátedra no tiene en cuenta el exoesqueleto. Acá es un estudio aparte: no cambia ningún resultado del método (tabiques, flexocompresión, resumen, desglose ni el Excel). Para que entre en el cálculo, elegí el método CIRSOC o FEM.`));
   if (def.notas?.length) {
@@ -406,8 +406,29 @@ export function panelExo(c: H) {
   const fo = h('div', { class: 'formulario' });
   campo(fo, 'Ficha', 'exo-tipo', def.tipo, v => set(x => { x.tipo = v as TipoExo; delete x.barras; delete x.nuevas; delete x.zonas; if (x.tipo === 'M') x.malla ??= { ...MALLA_POR_DEFECTO }; }), { lista: Object.keys(TIPOS_EXO), ayuda: `${TIPOS_EXO[def.tipo].nombre}: ${TIPOS_EXO[def.tipo].texto}` });
   const nu = (f: (x: ExoDef, v: number) => void) => (v: string) => { const x = parseFloat(v.replace(',', '.')); if (isFinite(x) && x > 0) set(e => f(e, x)); };
-  campo(fo, 'Separación', 'exo-sep', def.separacion, nu((x, v) => (x.separacion = v)), { tipo: 'number', unidad: 'm', ayuda: 'distancia de la fachada al eje de las columnas del exo' });
+  campo(fo, 'Separación', 'exo-sep', def.separacion, nu((x, v) => (x.separacion = v)), { tipo: 'number', unidad: 'm', ayuda: (def.tipo === 'M' || (def.tipo === 'A' && def.circular)) ? 'distancia de más desde el contorno que sigue el exo (negativa: hacia adentro); se suma a «por fuera / en el eje / por dentro»' : 'distancia de la fachada al eje de las columnas del exo' });
   if (def.tipo !== 'F') campo(fo, 'Módulo', 'exo-mod', def.modulo, nu((x, v) => { x.modulo = Math.round(v); delete x.barras; delete x.nuevas; }), { tipo: 'number', unidad: 'pisos', ayuda: 'alto de cada cruz, marco o diamante' });
+  // qué contorno sigue el exo (la malla y el diagrid circular): los dos botones juntos, en este cuadro, junto a la ficha y la separación
+  if (def.tipo === 'M' || (def.tipo === 'A' && def.circular)) {
+    const ahora: 'carpinteria' | 'losas' = def.sigue ?? (def.tipo === 'M' ? def.malla?.sigue ?? 'carpinteria' : 'losas');
+    const seg = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Qué contorno sigue el exo' });
+    ([['carpinteria', 'la carpintería', 'El vidrio de cada nivel (o la losa, si el nivel no tiene carpintería)'], ['losas', 'las losas (y su loft)', 'El borde de las losas de cada nivel: el loft que las une (Diseño → Losa), aunque haya carpintería']] as const).forEach(([v, t, ti]) => {
+      const b = h('button', { type: 'button', 'aria-pressed': String(ahora === v), title: ti }, t);
+      b.addEventListener('click', () => set(x => { x.sigue = v; if (x.malla) delete x.malla.sigue; }));
+      seg.append(b);
+    });
+    // dónde va respecto de ese contorno: por fuera, en el eje o por dentro (como la justificación de los muros)
+    const lado = def.lado ?? 'eje', b2 = Math.max(def.columna?.b ?? 0, def.diagonal?.b ?? 0) / 2;
+    const segL = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Dónde va el exo respecto del contorno' });
+    ([['fuera', 'por fuera', 'La cara interior de las barras toca el contorno: el exo queda afuera'], ['eje', 'en el eje', 'El eje de las barras va sobre el contorno'], ['dentro', 'por dentro', 'La cara exterior de las barras toca el contorno: el exo queda adentro']] as const).forEach(([v, t, ti]) => {
+      const b = h('button', { type: 'button', 'aria-pressed': String(lado === v), title: ti }, t);
+      b.addEventListener('click', () => set(x => { if (v === 'eje') delete x.lado; else x.lado = v; }));
+      segL.append(b);
+    });
+    const sE = separacionEje(def), cont = ahora === 'carpinteria' ? 'la carpintería de cada nivel' : 'el borde de las losas (el loft que las une)';
+    fo.append(h('div', { class: 'exo-sigue' }, h('span', { class: 'exo-sigue-rot' }, 'El exo sigue'), seg, segL,
+      h('p', { class: 'nota chica' }, `${def.tipo === 'M' ? 'La malla' : 'El diagrid'} se arma sobre ${cont}${lado === 'eje' ? ', con el eje de las barras' : lado === 'fuera' ? `, por fuera (medio lado de la barra, ${fmt(b2, 2)} m, hacia afuera)` : `, por dentro (medio lado de la barra, ${fmt(b2, 2)} m, hacia adentro)`}${def.separacion ? ` y la separación de ${fmt(def.separacion, 2)} m` : ''}: el eje de las barras queda a ${fmt(Math.abs(sE), 2)} m ${sE < -1e-9 ? 'por dentro del' : sE > 1e-9 ? 'por fuera del' : 'sobre el'} contorno.`)));
+  }
   if (def.tipo === 'M') camposMalla(fo, def, set);
   if (def.zonas?.length) fo.append(h('p', { class: 'nota aviso-loft nota-ancha' }, `Hay ${def.zonas.length} zonas en altura: cada una tiene su ficha y su módulo (se editan en «Diseño 3D», en el centro). La ficha y el módulo de acá valen para lo que no diga cada zona.`));
   // ficha A sobre una planta circular (como el Gherkin): nudos por anillo y anillos alternados (lo dibujan el 3D y la planta)
@@ -509,7 +530,7 @@ export function panelExo(c: H) {
     campo(fu, 'Franja de losa que toma el exo', 'exo-franja', L0.franja, nu((x, v) => { if (x.losas) x.losas.franja = v; }), { tipo: 'number', unidad: 'm', ayuda: 'desde la fachada hacia adentro; lo usual es la mitad de la luz entre la fachada y el núcleo (la otra mitad apoya en el núcleo). Arranca en un octavo del lado menor de la planta' });
     campo(fu, 'Peso de la losa (D)', 'exo-qd', L0.qD ?? LOSA_QD, nu((x, v) => { if (x.losas) x.losas.qD = v; }), { tipo: 'number', unidad: 't/m²', ayuda: 'el de la planilla: 0,7 t/m² (descargado)' });
     campo(fu, 'Sobrecarga (L)', 'exo-ql', L0.qL ?? LOSA_QL, v => { const y = parseFloat(v.replace(',', '.')); if (isFinite(y) && y >= 0) set(x => { if (x.losas) x.losas.qL = y; }); }, { tipo: 'number', unidad: 't/m²', ayuda: 'la planilla usa 0,9 t/m² cargado: 0,2 t/m² más que el peso' });
-    const B = pl.L + 2 * def.separacion, Lp = pl.B + 2 * def.separacion, q = (L0.qD ?? LOSA_QD) + (L0.qL ?? LOSA_QL);
+    const B = pl.L + 2 * separacionEje(def), Lp = pl.B + 2 * separacionEje(def), q = (L0.qD ?? LOSA_QD) + (L0.qL ?? LOSA_QL);
     const porPiso = losaPorPiso(q, L0.franja, B, Lp), planta = pl.B * pl.L * q;
     fu.append(h('p', { class: 'nota chica' }, `Cada piso le baja al exo hasta ${fmt(porPiso, 0)} t (${fmt(planta > 0 ? (porPiso / planta) * 100 : 0, 0)} % de la planta, con ${fmt(q, 1)} t/m²). Las columnas lo llevan a la base: con 1,2 D + 1,6 L y con el viento (1,2 D + 0,5 L + W) en el CIRSOC 301; el peso, además, le resta tracción a las columnas de barlovento. La planilla de la cátedra sigue cargando toda la losa en los tabiques: para su compresión queda del lado seguro, para su tracción no. En Diseño › Áreas se ve, piso por piso, qué parte de la losa baja por el exo y cuál por los muros.`));
   }
@@ -587,7 +608,7 @@ export function dibujoExo(d: DatosExo, tam: Tam): SVGSVGElement {
   const X = (s: number) => x0 + anchoAl / 2 + s * k, Y = (z: number) => y0 + alto - (z - z0) * k;
   svg.append(el('text', { x: 16, y: 28, class: 'ex-titulo' }, `${d.def.tipo === 'F' ? 'Plano de los brazos (por el núcleo)' : d.def.tipo === 'M' ? 'La malla vista por el viento' : 'Cara paralela al viento'} ${d.dir} · flujo de fuerzas (${TIPOS_EXO[d.def.tipo].nombre})`));
   // fachada de la torre (gris) detrás
-  const sTorre = d.ancho / 2 - d.def.separacion;
+  const sTorre = d.ancho / 2 - separacionEje(d.def);
   svg.append(el('rect', { x: X(-sTorre), y: Y(zT), width: 2 * sTorre * k, height: (zT - z0) * k, class: 'ex-torre' }));
   zs.forEach(z => svg.append(el('line', { x1: X(-sTorre), x2: X(sTorre), y1: Y(z), y2: Y(z), class: 'ex-losa' })));
   const Nmax = Math.max(...cara.esfuerzos.map(e => Math.abs(e.N)), 1e-9);
@@ -724,14 +745,14 @@ export function centroExo(c: H, tam: Tam) {
   // vista: el alzado de una cara (con los diagramas) o el diseñador 3D de las cuatro caras
   const segV = h('div', { class: 'seg', role: 'group', 'aria-label': 'Vista del exoesqueleto' });
   const esMalla = estado.proyecto.exo.tipo === 'M';
-  (esMalla ? [['alzado', 'La malla vista por el viento', 'La malla proyectada en el plano del viento: el flujo de fuerzas, los diagramas y el detalle de cada barra'], ['3d', 'Malla en 3D', 'La malla sobre la fachada real, girable, pintada con su esfuerzo, y la planta de cada anillo']] as const
+  (esMalla ? [['alzado', 'La malla vista por el viento', 'La malla proyectada en el plano del viento: el flujo de fuerzas, los diagramas y el detalle de cada barra'], ['3d', 'Malla en 3D', 'La malla sobre la fachada real en 3D (girar, acercar, elegir y sacar barras), pintada por clase o con su esfuerzo, y la planta de cada anillo']] as const
     : [['alzado', 'Alzado de una cara', 'El flujo de fuerzas, los diagramas y el detalle de cada barra'], ['3d', 'Diseño 3D', 'Las cuatro caras alrededor de las losas: zonas en altura, plantillas, pintar secciones y agregar barras tocando la torre']] as const).forEach(([v, t, ti]) => {
     const b = h('button', { type: 'button', 'aria-pressed': String(vistaExo === v), title: ti }, t);
     b.addEventListener('click', () => { vistaExo = v; estado.avisarPanel(); });
     segV.append(b);
   });
   c.append(h('div', { class: 'fila-acciones' }, segV));
-  if (vistaExo === '3d') { c.append(esMalla ? vistaMalla() : disenadorExo3D()); return; }
+  if (vistaExo === '3d') { c.append(disenadorExo3D(), ...(esMalla ? [vistaMalla(true)] : [])); return; }
   const d = datosExo();
   if (!d) { c.append(h('p', { class: 'error' }, exoActual().ultimoError ? `No se pudo calcular: ${exoActual().ultimoError}${/mecanismo/.test(exoActual().ultimoError) ? ' Revisá las uniones o las barras sacadas (Ctrl+Z vuelve atrás).' : ''}` : 'No se pudo calcular el exoesqueleto con estos datos (¿faltan niveles sobre PB?).')); return; }
   c.append(h('p', { class: 'nota' }, `${TIPOS_EXO[d.def.tipo].nombre}: ${TIPOS_EXO[d.def.tipo].texto} Tocá una barra para ver sus diagramas de N, Q y M y la tensión en su sección.`));

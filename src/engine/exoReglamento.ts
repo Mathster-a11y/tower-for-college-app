@@ -12,7 +12,7 @@ import type { PiezaEquivalente } from './mapping';
 import type { Viento102 } from './cargas/cirsoc102';
 import { datosAltura, moduloHormigon, rigidezPorNivel } from './diagramas';
 import { plantaDeNivel } from './silueta';
-import { calcularExo, conMalla, gammaExo, paraViento, pesoExo, propsSeccion, type EntradaExo, type ResultadoExo } from './exo';
+import { calcularExo, conMalla, separacionEje, gammaExo, paraViento, pesoExo, propsSeccion, type EntradaExo, type ResultadoExo } from './exo';
 import { mallaDe } from './exoMalla';
 
 export interface ExoDireccion {
@@ -45,16 +45,16 @@ export function exoConViento(p: Proyecto, valores: PlanillaRes, piezas: PiezaEqu
     const Jniv = rigidezPorNivel(p, piezas, dir, SJ[dir]).sort((a, b) => a.z - b.z);
     const EJ = (z: number) => E * (Jniv.find(q => q.z >= z - 1e-6)?.J ?? SJ[dir]);
     const A = dir === 'A';
-    const ancho = (A ? pl.L : pl.B) + 2 * def.separacion, t = def.tipo === 'F' ? Math.max(0.5, (def.nucleo ?? ancho / 3) / 2) : (A ? pl.B : pl.L) / 2 + def.separacion;
+    const ancho = (A ? pl.L : pl.B) + 2 * separacionEje(def), t = def.tipo === 'F' ? Math.max(0.5, (def.nucleo ?? ancho / 3) / 2) : (A ? pl.B : pl.L) / 2 + separacionEje(def);
     let anchos: number[] | undefined, ts: number[] | undefined;
     if (def.anchoVariable) {
       const plz = zs.map(z => { const i = p.niveles.findIndex(nv => Math.abs(nv.cota - z) < 1e-6); return plantaDeNivel(p, i >= 0 ? i : iPB); });
-      anchos = plz.map(q => (A ? q.L : q.B) + 2 * def.separacion);
-      ts = plz.map(q => (A ? q.B : q.L) / 2 + def.separacion);
+      anchos = plz.map(q => (A ? q.L : q.B) + 2 * separacionEje(def));
+      ts = plz.map(q => (A ? q.B : q.L) / 2 + separacionEje(def));
     }
     const c = zs.map(z => { const nv = nivEn(z); return (nv && (A ? nv.dy : nv.dx)) || 0; });
     const corr = c.some(x => Math.abs(x) > 1e-9) ? c : undefined;
-    const anchosPerp = def.tipo === 'F' ? zs.map(() => (A ? pl.B : pl.L) + 2 * def.separacion) : ts?.map(x => 2 * x);
+    const anchosPerp = def.tipo === 'F' ? zs.map(() => (A ? pl.B : pl.L) + 2 * separacionEje(def)) : ts?.map(x => 2 * x);
     // (las barras dibujadas a mano para un solo viento van solo en sus caras)
     // ficha M: la malla sobre la fachada real, una sola «cara»
     const malla = def.tipo === 'M' ? mallaDe(p, def, zs) : undefined;

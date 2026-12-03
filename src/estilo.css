@@ -24,6 +24,8 @@
   --accent: #1a6bbd; --accent-dark: #15559a; --tint: #dbe8f6; --danger: #c62828; --warn: #b8401a; --run-fill: #eaf6ec; --run-ink: #1a7a3a; --hand: #00747f;
   --traccion: #e24b4a; --compresion: #378add; --deformada: #1d9e75; --carga: #d85a30; --reaccion: #6a1b9a; --corte: #7f77dd; --carpinteria: #5b4a8b; --elegido: #ef9f27; --cero: #888888; --grilla: #e8e8e8;
   --r-diseno: #1a6bbd; --r-viento: #b8401a; --r-fuerzas: #3f51b5; --r-estabilidad: #00747f; --r-rigidez: #8a5f00; --r-rototrasl: #6a3d9a; --r-flexion: #ad1457; --r-resumen: #2e7d32; --r-ayuda: #455a64;
+  --losa: #0c8a73;   /* la losa en la planta (no es tracción ni compresión: ni rojo ni azul) */
+  --baranda: #a77a2c; /* barandas (planta y 3D): bronce, ni rojo ni azul */
   --ok: #1a7a3a; --ok-fill: #eaf6ec; --mal: #c62828; --mal-fill: #fbe9e9; --revisar: #8a5f00; --revisar-fill: #fbf1dc; --info-fill: #dbe8f6;
   --num: #a55500;
   /* fondos de franja: el color de rol fuerte en los dos aspectos (lleva texto blanco) */
@@ -41,6 +43,8 @@
     --accent: #4aa3ff; --accent-dark: #2f86e0; --tint: #203a57; --danger: #ff6b6b; --warn: #ff8a5c; --run-fill: #1d3326; --run-ink: #5fd47e; --hand: #3fc1c9;
     --traccion: #ff6b6b; --compresion: #5aa9ff; --deformada: #3dd9a4; --carga: #ff8a5c; --reaccion: #c38bff; --corte: #a9a3ff; --carpinteria: #c2b5f2; --elegido: #ffb547; --cero: #7d8b99; --grilla: #1f2d3a;
     --r-diseno: #4aa3ff; --r-viento: #ff8a5c; --r-fuerzas: #8c9eff; --r-estabilidad: #3fc1c9; --r-rigidez: #ffb547; --r-rototrasl: #c38bff; --r-flexion: #ff6fa8; --r-resumen: #5fd47e; --r-ayuda: #9aa8b6;
+    --losa: #3ed6b5;   /* la losa en la planta (no es tracción ni compresión: ni rojo ni azul) */
+    --baranda: #e0b25a;
     --ok: #5fd47e; --ok-fill: #1d3326; --mal: #ff6b6b; --mal-fill: #3a2026; --revisar: #ffb547; --revisar-fill: #3a2f18; --info-fill: #203a57;
     --num: #ffb547;
     color-scheme: dark;
@@ -54,6 +58,8 @@
   --accent: #4aa3ff; --accent-dark: #2f86e0; --tint: #203a57; --danger: #ff6b6b; --warn: #ff8a5c; --run-fill: #1d3326; --run-ink: #5fd47e; --hand: #3fc1c9;
   --traccion: #ff6b6b; --compresion: #5aa9ff; --deformada: #3dd9a4; --carga: #ff8a5c; --reaccion: #c38bff; --corte: #a9a3ff; --carpinteria: #c2b5f2; --elegido: #ffb547; --cero: #7d8b99; --grilla: #1f2d3a;
   --r-diseno: #4aa3ff; --r-viento: #ff8a5c; --r-fuerzas: #8c9eff; --r-estabilidad: #3fc1c9; --r-rigidez: #ffb547; --r-rototrasl: #c38bff; --r-flexion: #ff6fa8; --r-resumen: #5fd47e; --r-ayuda: #9aa8b6;
+  --losa: #3ed6b5;   /* la losa en la planta (no es tracción ni compresión: ni rojo ni azul) */
+  --baranda: #e0b25a;
   --ok: #5fd47e; --ok-fill: #1d3326; --mal: #ff6b6b; --mal-fill: #3a2026; --revisar: #ffb547; --revisar-fill: #3a2f18; --info-fill: #203a57;
   --num: #ffb547;
   color-scheme: dark;
@@ -203,6 +209,9 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 /* las casillas («Peso propio…», «Las losas apoyan…») ocupan su fila entera: si no, caen en una columna angosta y se pisan */
 .formulario > .campo-linea { grid-column: 1 / -1; font-weight: normal; margin-top: 0; align-items: flex-start; }
 .formulario > .campo-linea > input[type=checkbox] { margin-top: 2px; flex: none; }
+.formulario > .exo-sigue { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 2px 0; }
+.formulario > .exo-sigue .exo-sigue-rot { font-weight: 600; }
+.formulario > .exo-sigue .nota { flex: 1 1 100%; margin: 0; }
 .formulario .unidad { color: var(--ink2); font-size: 12px; min-width: 2.2em; }
 .formulario .ayuda { grid-column: 2 / 4; margin-top: -4px; font-size: 11.5px; color: var(--ink2); }
 /* un botón dentro del formulario ocupa la fila entera (si no, ensancha la columna de los rótulos) */
@@ -292,7 +301,9 @@ dialog .avisos { margin-top: 12px; }
 svg.planta { display: block; width: 100%; height: 100%; background: var(--lienzo); touch-action: none; }
 .planta .g1 { stroke: var(--grilla); stroke-width: .6; }
 .planta .g5 { stroke: var(--grilla); stroke-width: 1.3; }
-.planta .contorno { fill: none; stroke: color-mix(in srgb, var(--ink2) 45%, transparent); stroke-width: 1; stroke-dasharray: 6 4; }
+.planta .contorno { fill: color-mix(in srgb, var(--losa) 9%, transparent); stroke: var(--losa); stroke-width: 1.8; stroke-linejoin: round; pointer-events: none; }
+/* con las áreas de influencia a la vista, la losa no compite: solo una línea fina */
+.planta.con-areas .contorno:not(.editando) { fill: none; stroke: color-mix(in srgb, var(--losa) 55%, transparent); stroke-width: 1; }
 .planta .eje { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 8 5; opacity: .45; }
 .planta .inercia { stroke: var(--elegido); stroke-width: 2; }
 .planta .viento line { stroke: var(--carga); stroke-width: 2.5; }
@@ -512,15 +523,13 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .seg.vistas-visor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 12px; }
 .seg.vistas-visor > button { border-radius: 9px; }
 .visor3d { position: relative; }
-/* etapa «Vista 3D»: cubo de navegación (arriba a la derecha), escala del color por dato y muro elegido */
-.cubo-nav { position: absolute; top: 12px; right: 12px; width: 92px; display: grid; justify-items: center; gap: 6px; z-index: 3; }
-.cubo-nav .escena-cubo { width: 64px; height: 64px; display: grid; place-items: center; }
-.cubo-nav .cubo { --m: 32px; position: relative; width: 64px; height: 64px; transform-style: preserve-3d; }
-.cubo-nav .cara { position: absolute; inset: 0; display: grid; place-items: center; font: 600 11px var(--sans, system-ui); color: var(--ink); background: color-mix(in srgb, var(--panel) 92%, transparent); border: 1px solid var(--ink2); backface-visibility: hidden; padding: 0; border-radius: 2px; cursor: pointer; }
-.cubo-nav div.cara { cursor: default; color: var(--ink2); }
-.cubo-nav button.cara:hover, .cubo-nav button.cara:focus-visible { background: var(--accent); color: var(--panel); outline: none; }
-.cubo-nav .iso { font-size: 11px; padding: 2px 10px; min-height: 0; }
-@media (pointer: coarse) { .cubo-nav { width: 110px; } .cubo-nav .escena-cubo, .cubo-nav .cubo { width: 80px; height: 80px; } .cubo-nav .cubo { --m: 40px; } .cubo-nav .iso { padding: 8px 14px; } }
+/* etapa «Vista 3D»: esfera de vistas (arriba a la derecha; visor3d.ts). Sin rojo ni azul: son tracción y compresión */
+.esfera-nav { --esf: #3cbf5c; --esf-up: #e9edf1; --esf-a: #e2a72e; --esf-b: #9a5bc0; position: absolute; top: 10px; right: 10px; width: 60px; height: 60px; z-index: 3; touch-action: none; }
+.esfera-nav .esfera-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.esfera-nav .esfera-acc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .esfera-nav { --esf: #2fa64e; } }
+:root[data-theme="dark"] .esfera-nav { --esf: #2fa64e; }
+@media (pointer: coarse) { .esfera-nav { width: 76px; height: 76px; } }
 .leyenda-dato { display: grid; gap: 4px; font-size: 0.85em; }
 .leyenda-dato .escala-dato { height: 12px; border: 1px solid var(--edge); border-radius: 2px; }
 .leyenda-dato .extremos { display: flex; justify-content: space-between; color: var(--ink2); font-variant-numeric: tabular-nums; }
@@ -690,7 +699,7 @@ svg.planta.dibujando .muro { cursor: crosshair; }
 tr.sel td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .perfil .pf-guia { stroke: var(--hair); stroke-width: .8; }
 /* silueta del piso */
-.planta .contorno.editando { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; fill: color-mix(in srgb, var(--accent) 6%, transparent); cursor: copy; }
+.planta .contorno.editando { stroke: var(--losa); stroke-width: 2.4; stroke-dasharray: none; fill: color-mix(in srgb, var(--losa) 12%, transparent); cursor: copy; pointer-events: auto; }
 .planta .vertice { fill: var(--lienzo); stroke: var(--accent); stroke-width: 1.2; cursor: move; }
 .planta .vertice:hover { stroke-width: 6; stroke-opacity: .35; paint-order: stroke; }
 .planta .vertice:hover { fill: var(--accent); }
@@ -956,6 +965,7 @@ dialog.tarjeta[open] { display: grid; grid-template-columns: 28px minmax(0, 1fr)
 dialog.tarjeta .insignia { margin-top: 1px; }
 dialog.tarjeta .insignia.pregunta, dialog.tarjeta .insignia.info { background: var(--accent); }
 dialog.tarjeta h2 { font-size: 15px; font-weight: 700; margin: 2px 0 4px; }
+dialog.tarjeta .tarjeta-lista { max-height: 40vh; overflow: auto; margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--hair); border-radius: 8px; background: var(--field); font: 12px/1.5 var(--mono); white-space: pre; }
 dialog.tarjeta p { margin: 0; color: var(--ink); }
 dialog.tarjeta input { width: 100%; margin-top: 12px; }
 .tarjeta-botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
@@ -1800,7 +1810,7 @@ canvas.tunel2d.arrastrable { cursor: grab; }
 canvas.tunel2d.arrastrable:active { cursor: grabbing; }
 
 /* diseñador 3D del exoesqueleto (etapa 08) */
-.exo3d { display: flex; flex-direction: column; gap: 6px; }
+.exo3d { display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
 .exo3d-herr { flex-wrap: wrap; }
 .exo3d-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
 .exo3d-kpi { display: flex; flex-direction: column; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); font-size: 0.85em; min-width: 120px; }
@@ -2547,6 +2557,11 @@ dialog.tarjeta.tabla-perfil { width: min(760px, calc(100vw - 32px)); max-width: 
 .cartas-derecha > .calco-panel { position: relative !important; inset: auto !important; translate: none !important; transform: none !important; width: auto !important; height: auto !important; max-height: none !important; overflow: visible; padding: 8px 10px; }
 .cartas-derecha > .calco-panel.movible:not(.dock-planta *) { padding-top: 8px; }
 .bandeja-cartas > .calco-panel.movible { padding-top: 6px; }
+/* la carta compacta de una herramienta (Copiar, Mover…) va en fila y sin título: los botones, al final y en la línea */
+.colocar-panel.compacto > .carta-botones { order: 0; align-self: center; margin: 0; }
+/* carta de la losa: el selector Losa | Carpintería en su renglón, a todo el ancho y sin los botones de la carta encima */
+.silueta-panel > .seg[aria-label="Contorno a editar"] { display: flex; width: 100%; margin: 2px 0 4px; }
+.silueta-panel > .seg[aria-label="Contorno a editar"] > button { flex: 1 1 0; min-width: 0; }
 
 /* Desplegable del chip de estado: qué no verifica, qué hacer y adónde ir (avisosCalculo.ts) */
 .avisos-pop { position: fixed; z-index: 60; width: min(440px, calc(100vw - 16px)); max-height: min(70vh, 620px); overflow: auto; overscroll-behavior: contain; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 10px 32px rgba(0,0,0,.25); font-size: 12.5px; }
@@ -2563,3 +2578,25 @@ dialog.tarjeta.tabla-perfil { width: min(760px, calc(100vw - 32px)); max-width: 
 .avisos-calculo .av-sub { display: inline; }
 .avisos-calculo .av-todo { margin-top: 4px; font-size: 12px; border: 0; background: none; color: var(--accent); padding: 2px 0; cursor: pointer; }
 #estado-calculo { cursor: pointer; }
+
+/* Rigidez: cuadro «Rigidez relativa en planta» (etapas.ts) */
+.rigidez-relativa th[scope="row"] { text-align: left; font-weight: 600; }
+.rigidez-relativa td.sub { color: var(--ink2); font-size: 11.5px; }
+.rigidez-relativa tr.suma > * { border-top: 1.5px solid var(--ink2); font-weight: 600; }
+.rigidez-relativa thead th { text-align: center; }
+
+/* planta: el nudo de un muro extendido (extensiones.ts): lo que sigue de largo es la extensión */
+svg .nudo-ext { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 3 2; pointer-events: none; }
+
+/* barandas en los bordes de la losa (planta.ts, barandas.ts): un trazo bronce por fuera del contorno; con la herramienta
+   activa, los lados sin baranda van punteados para tocarlos */
+.planta path.baranda { fill: none; stroke: var(--baranda); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: .9; }
+.planta path.baranda.metalica { stroke-dasharray: 1 5; stroke-width: 5; }
+.planta path.baranda-libre { fill: none; stroke: var(--baranda); stroke-width: 2; stroke-dasharray: 5 5; opacity: .55; pointer-events: none; }
+
+/* diseñador 3D del exo: en un centro angosto, el lateral va debajo del lienzo (si no, la torre quedaba en una franja) */
+@container (max-width: 820px) {
+  .exo3d-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  .exo3d-lateral { max-height: none; }
+  .exo3d-lienzo { height: min(64vh, 640px); }
+}

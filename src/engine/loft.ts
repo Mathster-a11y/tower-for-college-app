@@ -119,23 +119,6 @@ export function prepararSecciones(siluetas: Vertice[][], maxPuntos = Infinity): 
   return cs.map(c => lista.map(u => enParametro(c, u)));
 }
 
-/** saca los puntos alineados (la silueta queda con pocos vértices: las esquinas y lo que dibuja las curvas) */
-function simplificar(p: Punto[], tol = 1e-4): Punto[] {
-  let q = p;
-  for (let it = 0; it < 4; it++) {
-    const out: Punto[] = [];
-    q.forEach((b, i) => {
-      const a = q[(i - 1 + q.length) % q.length], c = q[(i + 1) % q.length];
-      const l = Math.hypot(c.x - a.x, c.y - a.y);
-      const d = l > 1e-12 ? Math.abs((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / l : Math.hypot(b.x - a.x, b.y - a.y);
-      if (d > tol) out.push(b);
-    });
-    if (out.length === q.length || out.length < 3) break;
-    q = out;
-  }
-  return q;
-}
-
 /** silueta interpolada en la cota z entre las secciones (zs creciente) */
 export function interpolarSilueta(secs: Punto[][], zs: number[], z: number, tipo: 'recto' | 'suave' = 'recto', giro = 0): Vertice[] {
   const n = zs.length, m = secs[0].length;
@@ -162,7 +145,11 @@ export function interpolarSilueta(secs: Punto[][], zs: number[], z: number, tipo
   }
   // las curvas salen como arcos de verdad (no un polígono de cien lados): se ven suaves en la planta, el 3D y la fachada,
   // y la losa queda con pocos vértices para editar. Lo recto sigue recto y las esquinas, esquinas
-  return ajustarArcos(simplificar(res, 1e-9), TOL_ARCO).map(v => (v.b ? { x: +v.x.toFixed(4), y: +v.y.toFixed(4), b: +v.b.toFixed(6) } : { x: +v.x.toFixed(4), y: +v.y.toFixed(4) }));
+  // (con todos los puntos: si antes se sacaban los alineados, en un borde recto largo quedaban solo sus puntas y el
+  //  ajuste metía un arco por tres puntos lejanos, sin nada que lo controlara: la losa se inflaba hasta 0,9 m. El ajuste
+  //  ya junta los tramos rectos en un solo vértice; solo se sacan los puntos repetidos)
+  const sinRepetidos = res.filter((q, i) => { const a = res[(i - 1 + res.length) % res.length]; return Math.hypot(q.x - a.x, q.y - a.y) > 1e-9; });
+  return ajustarArcos(sinRepetidos, TOL_ARCO).map(v => (v.b ? { x: +v.x.toFixed(4), y: +v.y.toFixed(4), b: +v.b.toFixed(6) } : { x: +v.x.toFixed(4), y: +v.y.toFixed(4) }));
 }
 
 const igual = (a: number, b: number) => Math.abs(a - b) < 1e-6;

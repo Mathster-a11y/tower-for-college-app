@@ -5,7 +5,7 @@
  * Cada objeto recuerda lo que ya calculó: la etapa, el riel, el avance, los controles y el informe piden lo mismo
  * varias veces por cálculo, y con el CIRSOC 301 cada pedido resuelve todas las caras otra vez.
  */
-import { armarCara, conMalla, gammaExo, pesoExo, propsSeccion, seccionEn, type ClaseBarra, paraViento, calcularExo, cirsoc301, COMBOS_101_25, COMBOS_CURSO, COMBOS_OBLICUOS_101_25, COMBOS_OBLICUOS_CURSO, FY_F24, type Cirsoc301Barra, type EntradaExo, type ExoDef, type ResultadoExo } from './exo';
+import { armarCara, conMalla, separacionEje, gammaExo, pesoExo, propsSeccion, seccionEn, type ClaseBarra, paraViento, calcularExo, cirsoc301, COMBOS_101_25, COMBOS_CURSO, COMBOS_OBLICUOS_101_25, COMBOS_OBLICUOS_CURSO, FY_F24, type Cirsoc301Barra, type EntradaExo, type ExoDef, type ResultadoExo } from './exo';
 import { datosAltura, moduloHormigon, rigidez, rigidezPorNivel } from './diagramas';
 import { plantaDeNivel } from './silueta';
 import { exoConLosasJuntas } from './losasJuntas';
@@ -129,20 +129,20 @@ export class ExoDeCalculo {
     const p = this.p, iPB = p.niveles.reduce((k, x, i) => (x.cota >= 0 ? i : k), -1);
     const pl = plantaDeNivel(p, iPB), A = dir === 'A';
     // ficha F: los planos de los brazos pasan por las caras del núcleo (a ± medio núcleo), no por las fachadas
-    const ancho = (A ? pl.L : pl.B) + 2 * def.separacion, t = def.tipo === 'F' ? Math.max(0.5, (def.nucleo ?? ancho / 3) / 2) : (A ? pl.B : pl.L) / 2 + def.separacion;
+    const ancho = (A ? pl.L : pl.B) + 2 * separacionEje(def), t = def.tipo === 'F' ? Math.max(0.5, (def.nucleo ?? ancho / 3) / 2) : (A ? pl.B : pl.L) / 2 + separacionEje(def);
     // caras que siguen la planta de cada nivel (Hancock): ancho y posición de la cara en cada cota
     let anchos: number[] | undefined, ts: number[] | undefined;
     if (def.anchoVariable) {
       const plz = zs.map(z => { const i = p.niveles.findIndex(nv => Math.abs(nv.cota - z) < 1e-6); return plantaDeNivel(p, i >= 0 ? i : iPB); });
-      anchos = plz.map(q => (A ? q.L : q.B) + 2 * def.separacion);
-      ts = plz.map(q => (A ? q.B : q.L) / 2 + def.separacion);
+      anchos = plz.map(q => (A ? q.L : q.B) + 2 * separacionEje(def));
+      ts = plz.map(q => (A ? q.B : q.L) / 2 + separacionEje(def));
     }
     // torre inclinada o corrida: cada nivel corrido (dx, dy) respecto de PB; las caras lo siguen
     const nivEn = (z: number) => p.niveles.find(nv => Math.abs(nv.cota - z) < 1e-6);
     const corrido = (f: (nv: typeof p.niveles[number]) => number | null | undefined) => { const v = zs.map(z => { const nv = nivEn(z); return (nv && f(nv)) || 0; }); return v.some(x => Math.abs(x) > 1e-9) ? v : undefined; };
     const corr = corrido(nv => (A ? nv.dy : nv.dx)), tc = corrido(nv => (A ? nv.dx : nv.dy));
     // la cara perpendicular: la del cinturón en la ficha F (sus planos pasan por el núcleo)
-    const anchosPerp = def.tipo === 'F' ? zs.map(() => (A ? pl.B : pl.L) + 2 * def.separacion) : ts?.map(x => 2 * x);
+    const anchosPerp = def.tipo === 'F' ? zs.map(() => (A ? pl.B : pl.L) + 2 * separacionEje(def)) : ts?.map(x => 2 * x);
     return { ancho, t, anchos, ts, corr, tc, anchosPerp };
   }
 

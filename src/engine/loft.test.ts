@@ -98,3 +98,23 @@ describe('loft de losas', () => {
     expect(problemaLoft(p, p.lofts[0])).toMatch(/ya no existe/);
   });
 });
+
+describe('loft: la losa interpolada no se infla al pasar a arcos', () => {
+  it('torre de 34: en cada piso la caja con arcos es la de la forma interpolada (±3 cm)', async () => {
+    const { ejemploPlanta34 } = await import('./ejemplo34');
+    const { prepararSecciones: prep, interpolarSilueta: interp } = await import('./loft');
+    const { cajaSilueta: caja } = await import('./silueta');
+    const p = ejemploPlanta34();
+    const iPB = p.niveles.findIndex(n => n.cota === 0), iTop = 0;
+    const secs = prep([p.niveles[iPB].silueta!, p.niveles[iTop].silueta!] as never);
+    const H = p.niveles[iTop].cota;
+    for (let i = 1; i < iPB; i++) {
+      const z = p.niveles[i].cota, t = z / H;
+      const crudo = secs[0].map((a, k) => ({ x: a.x + (secs[1][k].x - a.x) * t, y: a.y + (secs[1][k].y - a.y) * t }));
+      const xs = crudo.map(q => q.x), ys = crudo.map(q => q.y);
+      const c = caja(interp(secs, [0, H], z));
+      expect(Math.abs(c.B - (Math.max(...xs) - Math.min(...xs)))).toBeLessThan(0.03);
+      expect(Math.abs(c.L - (Math.max(...ys) - Math.min(...ys)))).toBeLessThan(0.03);
+    }
+  });
+});

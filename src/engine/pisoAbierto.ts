@@ -13,7 +13,8 @@ export const TEXTO_PISO_ABIERTO = 'Piso abierto (carpintería «sin»): el vient
 /** el nivel i no tiene fachada: rige un tramo de carpintería «sin» y no tiene carpintería propia */
 export function esPisoAbierto(p: Proyecto, i: number): boolean {
   const n = p.niveles[i];
-  return !!n && tramoEn(p, n.cota)?.modo === 'sin' && !(n.carpinteria?.length);
+  // (un subsuelo sin carpintería está bajo tierra: no es un piso abierto, el viento no llega)
+  return !!n && n.cota >= -1e-6 && tramoEn(p, n.cota)?.modo === 'sin' && !(n.carpinteria?.length);
 }
 
 /**

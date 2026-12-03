@@ -95,6 +95,15 @@ export function leerProyecto(x: unknown): Lectura {
       for (const k of ['dx', 'dy'] as const) if (!nulo(n[k]) && !num(n[k])) error(`${quien} («${n.nombre}»): «${k}» (cuánto se corre el nivel) tiene que ser un número o quedar vacío.`);
       if (!nulo(n.sinLosa) && typeof n.sinLosa !== 'boolean') error(`${quien} («${n.nombre}»): «sinLosa» tiene que ser sí o no.`);
       for (const k of ['silueta', 'carpinteria'] as const) if (!nulo(n[k]) && !contornoValido(n[k], 0)) error(`${quien} («${n.nombre}»): la ${k === 'silueta' ? 'silueta' : 'carpintería'} está dañada.`);
+      if (!nulo(n.barandas)) {
+        const b = n.barandas;
+        if (!esObj(b) || !Array.isArray(b.lados) || !b.lados.every(k => Number.isInteger(k) && (k as number) >= 0)) error(`${quien} («${n.nombre}»): las barandas están dañadas (los lados tienen que ser números enteros).`);
+        else {
+          if (!nulo(b.alto) && !(num(b.alto) && (b.alto as number) > 0 && (b.alto as number) <= 3)) error(`${quien} («${n.nombre}»): el alto de la baranda tiene que ser un número entre 0 y 3 m.`);
+          if (!nulo(b.todo) && typeof b.todo !== 'boolean') error(`${quien} («${n.nombre}»): «todo el contorno» de las barandas tiene que ser sí o no.`);
+          if (!nulo(b.tipo) && b.tipo !== 'vidrio' && b.tipo !== 'metalica') error(`${quien} («${n.nombre}»): el tipo de baranda tiene que ser «vidrio» o «metalica».`);
+        }
+      }
     });
     if (!errores.length) {
       const ns = niveles as Nivel[];
@@ -132,6 +141,7 @@ export function leerProyecto(x: unknown): Lectura {
       if (!nulo(m.tipo) && !TIPOS.includes(m.tipo as string)) error(`${nom}: tipo de elemento desconocido («${String(m.tipo)}»).`);
       if (!nulo(m.ladoY) && !(num(m.ladoY) && m.ladoY > 0)) error(`${nom}: el lado en y tiene que ser mayor que 0.`);
       if (!nulo(m.refLado) && m.refLado !== 1 && m.refLado !== -1) error(`${nom}: la línea de referencia está dañada.`);
+      for (const k of ['extIni', 'extFin'] as const) if (!nulo(m[k]) && !(typeof m[k] === 'number' && (m[k] as number) >= 0 && (m[k] as number) < (m.largo as number))) error(`${nom}: la extensión «${k === 'extIni' ? 'inicio' : 'fin'}» tiene que ser un número entre 0 y el largo del muro.`);
       for (const k of ['zDesde', 'zHasta'] as const) if (!nulo(m[k]) && !num(m[k])) error(`${nom}: «${k}» tiene que ser un número o quedar vacío.`);
       if (num(m.zDesde) && num(m.zHasta) && m.zHasta <= m.zDesde) avisos.push(`${nom}: termina (${m.zHasta}) antes de empezar (${m.zDesde}); no está en ningún piso.`);
       for (const k of ['rolA', 'rolB'] as const) if (!nulo(m[k]) && !ROLES.includes(m[k] as string)) error(`${nom}: el papel en el molde («${String(m[k])}») no existe.`);

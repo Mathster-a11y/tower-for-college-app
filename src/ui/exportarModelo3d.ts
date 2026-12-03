@@ -7,16 +7,10 @@ import * as THREE from 'three';
 import { estado } from './estado';
 import { modelo3DVisible } from './vista3d';
 import { aDAE, aOBJ, type ObjetoModelo } from '../engine/modelo3d';
-import { tipoDe, type Muro } from '../engine/modelo';
+import { esColumna } from '../engine/renumerar';
 
 /** con más elementos que esto en una capa (las barras de un diagrid), se juntan por color: archivos livianos */
 const MAX_POR_CAPA = 300;
-
-/** un muro de la planta es columna si es de pórtico, un tubo circular macizo o un tabique corto (largo ≤ 4 espesores) */
-function esColumna(m: Muro): boolean {
-  const t = tipoDe(m);
-  return !!m.portico || (t === 'tubo-circ' && m.espesor >= m.largo / 2 - 1e-9) || (t === 'tabique' && m.largo <= 4 * m.espesor + 1e-9);
-}
 
 /**
  * Los objetos del 3D marcados con su capa, en metros y con z hacia arriba (la vista usa y hacia arriba y −y en z).

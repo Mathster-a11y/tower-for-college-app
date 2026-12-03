@@ -2,6 +2,7 @@
  * El cálculo de un proyecto con su método, sin nada de la interfaz: lo usan el estado de la app (en el momento o en
  * segundo plano, en un worker) y las pruebas. El resultado es solo datos (se puede copiar entre hilos).
  */
+import { controlAlaEfectiva } from './alaEfectiva';
 import { exoConViento } from './exoReglamento';
 import type { Proyecto } from './modelo';
 import { aPlanilla, type Asignacion } from './mapping';
@@ -79,7 +80,7 @@ function calcularConConfig(proyecto: Proyecto, c: ConfigCalculo): Calculo {
       ...verificarDireccion201(proyecto, asig.piezas, corrC.rotoB, 'B', w.B.QPB * fV('B'), w.B.MPB * fM('B'), w.A.B, w.A.QPB * fV('A'), esf('B'), tor('B'))];
     const base = controles(proyecto, asig.datos, res, corrC, proyecto.hormigon || 'H30', asig.piezas, asig.filaNivel, ex);
     return { asig, res, corr, revision: 0, config: c, valores: corrC.guia, cirsoc: { viento: w, corr: corrC, verif, exo: ex }, fem,
-      controles: controlesCirsoc(proyecto, base, corrC.guia, w, verif, asig.filaNivel, c.verificacion, SJ, fem?.deriva, ex ?? undefined) };
+      controles: [...controlesCirsoc(proyecto, base, corrC.guia, w, verif, asig.filaNivel, c.verificacion, SJ, fem?.deriva, ex ?? undefined), ...[controlAlaEfectiva(proyecto, asig)].filter((x): x is NonNullable<typeof x> => !!x)] };
   }
   return { asig, res, corr, controles: controles(proyecto, asig.datos, res, corr, proyecto.hormigon || 'H30', asig.piezas, asig.filaNivel), revision: 0,
     config: c, valores: c.metodo === 'guia' ? corr.guia : res };

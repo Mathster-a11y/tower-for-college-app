@@ -37,8 +37,11 @@ describe('distancia de una pieza al centro de la losa', () => {
     // el muro solo: M1 está a y = 9 (su baricentro), no en el de la pieza T1
     const m = distanciaAlCentro(p, 'M1', 'A', iPB, { centro: 'simetria', alcance: 'muro' })!;
     expect(m.muros).toEqual(['M1']); expect(m.dx).toBeCloseTo(-5.4, 6); expect(m.dy).toBeCloseTo(9, 6);
-    // con la losa de esta planta (esquinas redondeadas, no simétrica) O no cae en el origen
-    const l = distanciaAlCentro(p, 'M1', 'A', iPB, { centro: 'losa' })!;
+    // con la losa del 1º (esquinas redondeadas, no simétrica) O no cae en el origen; la de PB es un rectángulo centrado
+    const i1 = p.niveles.findIndex(n => n.nombre === '1º');
+    const l = distanciaAlCentro(p, 'M1', 'A', i1, { centro: 'losa' })!;
     expect(Math.hypot(l.O.x, l.O.y)).toBeGreaterThan(0.05);
+    const l0 = distanciaAlCentro(p, 'M1', 'A', iPB, { centro: 'losa' })!;
+    expect(Math.hypot(l0.O.x, l0.O.y)).toBeLessThan(1e-6);
   });
 });

@@ -102,6 +102,8 @@ class Estado {
   get guardadoFallo() { return this.guardado.fallo; }
   private readonly guardado = new Guardado(CLAVE);
   private readonly historial = new Historial();
+  /** se está abriendo otro proyecto (reemplazar) */
+  private abriendo = false;
   /** al arrancar: el proyecto guardado en el navegador estaba dañado (se abrió el ejemplo; el texto quedó aparte) */
   avisoInicio = '';
 
@@ -240,7 +242,8 @@ class Estado {
     if (f) f(this.proyecto);
     // grupos: lo bloqueado no cambia y las copias vinculadas siguen a la que se editó
     if (this.proyecto.grupos?.length) {
-      const previo = this.historial.actual ? JSON.parse(this.historial.actual) as Proyecto : null;
+      // (al abrir otro proyecto no se compara con el anterior: sus grupos pueden tener los mismos ids y no son copias)
+      const previo = this.historial.actual && !this.abriendo ? JSON.parse(this.historial.actual) as Proyecto : null;
       const n = protegerBloqueados(previo, this.proyecto);
       const nf = protegerFijos(previo, this.proyecto);
       const hechos = sincronizarComponentes(previo, this.proyecto);
@@ -312,7 +315,8 @@ class Estado {
     this.proyecto = nuevo;
     this.seleccion = null; this.contexto = null; this.grupoSel = null; this.multi = { m: [], g: [] };
     this.revision++;
-    this.cambiar();
+    this.abriendo = true;
+    try { this.cambiar(); } finally { this.abriendo = false; }
     if (this.pendiente) this.calcularAhora();
     return l.avisos;
   }

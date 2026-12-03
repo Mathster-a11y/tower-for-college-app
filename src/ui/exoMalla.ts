@@ -7,7 +7,7 @@ import { estado, fmt } from './estado';
 import { h, seccion, type H } from './comp';
 import { campo } from './paneles';
 import { datosExo, exoActual } from './exo';
-import { MALLA_POR_DEFECTO, NUDOS_MAX, PATRONES_MALLA, pisosFlojos, tramosParejos, type MallaDef, type PatronMalla } from '../engine/exoMalla';
+import { MALLA_POR_DEFECTO, NUDOS_MAX, PATRONES_MALLA, TOLERANCIA_CENIDA, pisosFlojos, tramosParejos, type MallaDef, type PatronMalla } from '../engine/exoMalla';
 import { calcularExo, conMalla, paraViento, seccionEn, type ExoDef } from '../engine/exo';
 import type { MallaHoja } from '../xlsx/hojasG';
 import type { FilaMalla } from '../engine/exoDeCalculo';
@@ -30,10 +30,10 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
     { tipo: 'number', ayuda: `en toda la vuelta, de 3 a ${NUDOS_MAX} (Gherkin: 18)` });
   campo(fo, 'Nudos por anillo arriba', 'exo-malla-narriba', m.nudosArriba ?? '', v => { const x = num(v); conMalla(y => { if (isFinite(x) && x >= 3) y.nudosArriba = Math.min(NUDOS_MAX, Math.round(x)); else delete y.nudosArriba; }); },
     { tipo: 'number', ayuda: 'densidad variable: de los nudos de abajo a estos en el último anillo; vacío: los mismos en toda la altura' });
-  campo(fo, 'La malla sigue', 'exo-malla-sigue', m.sigue === 'losas' ? 'el borde de las losas' : 'la carpintería', v => conMalla(y => { if (v.startsWith('el borde')) y.sigue = 'losas'; else delete y.sigue; }),
-    { lista: ['la carpintería', 'el borde de las losas'], ayuda: 'la carpintería: el vidrio de cada nivel (o la losa, si el nivel no tiene); el borde de las losas: el loft que une las losas, aunque haya carpintería' });
   campo(fo, 'Giro por módulo', 'exo-malla-giro', m.giro ?? 0, v => { const x = num(v); if (isFinite(x)) conMalla(y => { y.giro = x || undefined; }); },
     { tipo: 'number', unidad: '°', ayuda: 'torres que se retuercen; 0: sin giro' });
+  campo(fo, 'Arranque de los nudos', 'exo-malla-inicio', m.inicio ?? 0, v => { const x = num(v); if (isFinite(x)) conMalla(y => { y.inicio = ((x % 360) + 360) % 360 || undefined; }); },
+    { tipo: 'number', unidad: '°', ayuda: 'corre toda la malla a lo largo de la fachada (desde el eje x, antihorario): para que un nudo caiga en el medio de una cara o en una entrada; con nudos en las esquinas, arranca en la esquina más cerca' });
   campo(fo, 'Malla hasta la cota', 'exo-malla-hasta', m.hasta ?? '', v => { const x = num(v); conMalla(y => { y.hasta = isFinite(x) && x > 0 ? x : undefined; }); },
     { tipo: 'number', unidad: 'm', ayuda: 'vacío: hasta la azotea' });
   // secciones por altura: n tramos parejos, cortados en anillos (después «Dimensionar» ajusta cada uno)
@@ -64,18 +64,36 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
   cb.addEventListener('change', () => conMalla(x => { x.esquinas = cb.checked ? undefined : false; }));
   lab.append(cb, ' Nudos en las esquinas de la planta');
   fo.append(lab);
+  if (m.patron !== 'columnas' && m.patron !== 'warren' && m.patron !== 'espiral') {
+    const lm = h('label', { class: 'campo-linea malla-linea', title: 'Un anillo también a media altura de cada módulo: rombos de medio módulo de alto (diagonales más paradas). Sin él, cada rombo ocupa dos módulos y hay la mitad de anillos' });
+    const cm = h('input', { type: 'checkbox' }) as HTMLInputElement; cm.checked = m.anillosMedio !== false;
+    cm.addEventListener('change', () => conMalla(x => { x.anillosMedio = cm.checked ? undefined : false; }));
+    lm.append(cm, ' Anillo a media altura de cada módulo');
+    fo.append(lm);
+  }
   const la = h('label', { class: 'campo-linea malla-linea', title: 'Cada barra que cruza una losa tiene ahí un nudo atado a ella: recibe la losa y el viento de ese piso y pandea de piso a piso, como en el Gherkin y el Hearst. Sin esto, los pisos entre anillos los sostienen solo los tabiques' });
   const ca = h('input', { type: 'checkbox' }) as HTMLInputElement; ca.checked = m.arriostrada !== false;
   ca.addEventListener('change', () => conMalla(x => { x.arriostrada = ca.checked ? undefined : false; }));
   la.append(ca, ' Losas atadas a la malla en cada piso');
   fo.append(la);
+  // ceñida: para fachadas curvas, que la malla no se aparte (más nudos donde hace falta y nudos de piso sobre la fachada)
+  const lc = h('label', { class: 'campo-linea malla-linea', title: 'Para fachadas curvas: cada anillo lleva los nudos que hagan falta para que sus barras rectas no se aparten de la fachada más que la tolerancia, y donde una barra cruza una losa, el nudo va sobre la fachada de ese piso (la barra sigue la curva de piso en piso)' });
+  const cc = h('input', { type: 'checkbox' }) as HTMLInputElement; cc.checked = !!m.cenida;
+  cc.addEventListener('change', () => conMalla(x => { if (cc.checked) x.cenida = true; else { delete x.cenida; delete x.tolerancia; } }));
+  lc.append(cc, ' Ceñida a la fachada (curvas)');
+  fo.append(lc);
+  if (m.cenida) {
+    const g = datosExo('A')?.entrada.malla, nAn = g ? g.nudos.filter(q => q.anillo === 0).length : 0;
+    campo(fo, 'Separación máxima', 'exo-malla-tol', fmt((m.tolerancia ?? TOLERANCIA_CENIDA) * 100, 0), v => { const x = num(v) / 100; if (isFinite(x) && x >= 0.02) conMalla(y => { y.tolerancia = x; }); },
+      { tipo: 'number', unidad: 'cm', ayuda: `cuánto se puede apartar una barra de la fachada (por defecto ${fmt(TOLERANCIA_CENIDA * 100, 0)} cm)${nAn ? `; quedan ${nAn} nudos por anillo` : ''}${nAn >= NUDOS_MAX ? ' (el tope: para pegarse más, subí la separación o bajá el módulo)' : ''}` });
+  }
   fo.append(h('p', { class: 'nota chica nota-ancha' }, 'La malla sigue la fachada de cada nivel (la carpintería o, si no hay o se eligió así, el borde de la losa) corrida la separación hacia afuera: sirve para plantas redondas, elípticas, poligonales o curvas y para torres que se angostan o se corren. Se calcula entera con cada viento: es exacta con losas rígidas y una planta simétrica respecto del viento; con plantas asimétricas difiere menos del 1 % (el giro de la planta lo toma la rototraslación). Los anillos toman el empuje hacia afuera de las diagonales en sus nudos (como un zuncho: el peso, en una malla poligonal, abre los nudos) y se verifican con el CIRSOC 301 a tracción o compresión, con la sección de las vigas; el empuje a lo largo de la fachada lo toma la losa.'));
 }
 
 let giro = 30, anilloVisto = 0, soloViento = true, modoSacar = false;
 
 /** la vista «Malla en 3D»: la malla real girable y la planta de un anillo */
-export function vistaMalla(): HTMLElement {
+export function vistaMalla(conDiseñador = false): HTMLElement {
   const caja = h('div', { class: 'malla-vista' });
   const d = datosExo(estado.dir);
   const g = d?.entrada.malla;
@@ -94,7 +112,7 @@ export function vistaMalla(): HTMLElement {
   const seg = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Qué esfuerzo se pinta' });
   ([[true, 'Solo el viento', 'El trabajo de tubo: del lado de donde viene el viento las barras traccionan; del otro, comprimen'], [false, 'Viento, peso y losas', 'Lo que tiene cada barra con todas las cargas (el peso comprime casi toda la malla)']] as const).forEach(([v, t, ti]) => {
     const b = h('button', { type: 'button', 'aria-pressed': String(soloViento === v), title: ti }, t);
-    b.addEventListener('click', () => { soloViento = v; caja.replaceWith(vistaMalla()); });
+    b.addEventListener('click', () => { soloViento = v; caja.replaceWith(vistaMalla(conDiseñador)); });
     seg.append(b);
   });
   caja.append(h('div', { class: 'fila-acciones' }, seg), h('p', { class: 'nota' }, `${g.anillos.length} anillos · ${g.nudos.length - enPisos} nudos en los anillos (${Math.min(...porAnillo)}${Math.max(...porAnillo) !== Math.min(...porAnillo) ? `–${Math.max(...porAnillo)}` : ''} por anillo)${enPisos ? ` y ${enPisos} donde las barras cruzan las losas` : ''} · ${g.barras.length} barras · diagonales a ${fmt(angMedio, 0)}° de la horizontal en promedio (en un diagrid conviene entre 60° y 70°: Moon, 2007). Rojo: tracción; azul: compresión, con el viento ${estado.dir}${soloViento ? ' solo' : ', el peso y las losas'}; gris: anillos.`));
@@ -102,7 +120,9 @@ export function vistaMalla(): HTMLElement {
   const fila = h('div', { class: 'malla-fila' });
   const ax = h('div', { class: 'malla-ax' }), pl = h('div', { class: 'malla-pl' });
   const colD = h('div', {}, pl);
-  fila.append(ax, colD);
+  // con el diseñador 3D arriba (la malla real, girable, donde se eligen y se sacan barras), acá queda la planta del anillo
+  // y la deriva; sin él, también la malla en un dibujo girable
+  fila.append(...(conDiseñador ? [] : [ax]), colD);
   const rGiro = h('input', { type: 'range', min: '0', max: '360', step: '5', value: String(giro), 'aria-label': 'Girar la malla' }) as HTMLInputElement;
   rGiro.addEventListener('input', () => { giro = +rGiro.value; dibujarAx(); });
   const rAn = h('input', { type: 'range', min: '0', max: String(g.anillos.length - 1), step: '1', value: String(Math.min(anilloVisto, g.anillos.length - 1)), 'aria-label': 'Anillo que se ve en planta' }) as HTMLInputElement;
@@ -113,7 +133,8 @@ export function vistaMalla(): HTMLElement {
   const nSac = (g.quitadas ?? []).length;
   const bTodas = h('button', { type: 'button' }, `Devolver las ${nSac}`);
   bTodas.addEventListener('click', () => estado.cambiar(() => { const x = estado.proyecto.exo; if (x?.malla) { const m = { ...x.malla }; delete m.sacadas; x.malla = m; } }));
-  caja.append(fila, h('div', { class: 'fila-acciones malla-controles' }, h('label', {}, 'Girar ', rGiro), h('label', {}, 'Anillo en planta ', rAn), tAn),
+  if (conDiseñador) caja.append(fila, h('div', { class: 'fila-acciones malla-controles' }, h('label', {}, 'Anillo en planta ', rAn), tAn));
+  else caja.append(fila, h('div', { class: 'fila-acciones malla-controles' }, h('label', {}, 'Girar ', rGiro), h('label', {}, 'Anillo en planta ', rAn), tAn),
     h('div', { class: 'fila-acciones' }, h('div', { class: 'seg chico' }, bSacar), ...(nSac ? [bTodas, h('span', { class: 'nota chica' }, `${nSac} barra${nSac > 1 ? 's' : ''} sacada${nSac > 1 ? 's' : ''} a mano (si cambiás los nudos o el módulo, cambian de lugar y dejan de valer)`)] : [])));
 
   const W = 520, H = 560;

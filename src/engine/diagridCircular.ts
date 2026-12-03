@@ -6,7 +6,8 @@
  * (la fachada), interpolado entre niveles.
  */
 import type { Proyecto } from './modelo';
-import { plantaDeNivel } from './silueta';
+import { contornoAlViento, plantaDeNivel, puntosSilueta } from './silueta';
+import { separacionEje } from './exo';
 
 export interface P3 { x: number; y: number; z: number }
 export interface BarraCircular { a: P3; b: P3; clase: 'diagonal' | 'anillo'; anillo: number; th: number }
@@ -19,7 +20,10 @@ export function radioEn(p: Proyecto, z: number): number { return radiosFachada(p
  * el mismo proyecto (cada anillo y cada barra del diagrid) en lugar de recorrer todos los niveles en cada una
  */
 export function radiosFachada(p: Proyecto): (z: number) => number {
-  const niv = p.niveles.map((n, i) => ({ z: n.cota, r: Math.max(...plantaDeNivel(p, i).silueta.map(q => Math.hypot(q.x, q.y))) }))
+  // el borde de las losas (por defecto) o, si el exo sigue la carpintería, el vidrio de cada nivel
+  const carp = p.exo?.sigue === 'carpinteria';
+  const contorno = (i: number) => (carp ? puntosSilueta(contornoAlViento(p, i).v, 4) : plantaDeNivel(p, i).silueta);
+  const niv = p.niveles.map((n, i) => ({ z: n.cota, r: Math.max(...contorno(i).map(q => Math.hypot(q.x, q.y))) }))
     .filter(q => q.z >= 0).sort((a, b) => a.z - b.z);
   return (z: number) => {
     if (!niv.length) return 0;
@@ -39,7 +43,7 @@ export function diagridCircular(p: Proyecto): DiagridCircular | null {
   cortes.forEach((z, k) => { zs.push(z); if (k + 1 < cortes.length) zs.push((z + cortes[k + 1]) / 2); });
   const paso = (2 * Math.PI) / n;
   const radio = radiosFachada(p);
-  const anillos = zs.map((z, r) => ({ z, R: radio(z) + (def.separacion ?? 0), th: Array.from({ length: n }, (_, i) => (i + (r % 2) * 0.5) * paso) }));
+  const anillos = zs.map((z, r) => ({ z, R: radio(z) + separacionEje(def), th: Array.from({ length: n }, (_, i) => (i + (r % 2) * 0.5) * paso) }));
   const punto = (r: number, th: number): P3 => ({ x: anillos[r].R * Math.cos(th), y: anillos[r].R * Math.sin(th), z: anillos[r].z });
   const barras: BarraCircular[] = [];
   anillos.forEach((an, r) => an.th.forEach((th, i) => {

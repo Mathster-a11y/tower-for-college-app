@@ -89,18 +89,45 @@ export function medidasNiveles(p: Proyecto): { n: Nivel; z: number; B: number; L
   const zPB = zPBde(p);
   return p.niveles.map(n => { B = n.B ?? B; L = n.L ?? L; return { n, z: n.cota - zPB, B, L, dx: n.dx ?? 0, dy: n.dy ?? 0 }; });
 }
-/** el perfil que corresponde a los niveles como están (polilínea, un punto por cada cambio) */
+/**
+ * el perfil que corresponde a los niveles como están (polilínea). Un salto de medida de un piso al siguiente (más de
+ * 1 m) es un escalón (dos puntos a la misma cota); un cambio chico, como el de un loft, es una pendiente (un punto por
+ * piso). Después se sacan los puntos que caen en línea con sus vecinos (±2 cm): antes había dos puntos en cada piso que
+ * cambiaba aunque fuera un centímetro, y con un loft las manijas quedaban encimadas a lo alto de toda la torre.
+ */
 export function perfilDesdeNiveles(p: Proyecto): PerfilTorre {
   const ms = medidasNiveles(p).filter(m => m.z >= -1e-9).sort((a, b) => a.z - b.z);
+  const SALTO = 1, TOL = 0.02;
+  const simplificar = (q: PuntoPerfil[]): PuntoPerfil[] => {
+    if (q.length <= 2) return q;
+    // Douglas-Peucker en (x, z), sin tocar los escalones (dos puntos a la misma cota)
+    const marca = new Array(q.length).fill(false); marca[0] = marca[q.length - 1] = true;
+    q.forEach((a, i) => { if ((q[i + 1] && Math.abs(q[i + 1].z - a.z) < 1e-9) || (q[i - 1] && Math.abs(q[i - 1].z - a.z) < 1e-9)) marca[i] = true; });
+    const dp = (i: number, j: number) => {
+      let k = -1, dmax = TOL;
+      for (let t = i + 1; t < j; t++) {
+        const a = q[i], b = q[j], c = q[t], L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const d = Math.abs((b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x)) / L;
+        if (d > dmax) { dmax = d; k = t; }
+      }
+      if (k >= 0) { marca[k] = true; dp(i, k); dp(k, j); }
+    };
+    let i0 = 0;
+    for (let i = 1; i < q.length; i++) if (marca[i]) { dp(i0, i); i0 = i; }
+    return q.filter((_, i) => marca[i]);
+  };
   const vista = (ancho: (m: typeof ms[number]) => number, corr: (m: typeof ms[number]) => number): VistaPerfil => {
     const izq: PuntoPerfil[] = [], der: PuntoPerfil[] = [];
     ms.forEach((m, k) => {
       const prev = ms[k - 1], a = ancho(m), c = corr(m);
-      // un cambio de medida en un nivel: escalón (el punto de abajo con la medida vieja)
-      if (prev && (Math.abs(ancho(prev) - a) > 1e-6 || Math.abs(corr(prev) - c) > 1e-6)) { izq.push({ z: m.z, x: corr(prev) - ancho(prev) / 2 }); der.push({ z: m.z, x: corr(prev) + ancho(prev) / 2 }); }
-      if (k === 0 || k === ms.length - 1 || (prev && (Math.abs(ancho(prev) - a) > 1e-6 || Math.abs(corr(prev) - c) > 1e-6))) { izq.push({ z: m.z, x: c - a / 2 }); der.push({ z: m.z, x: c + a / 2 }); }
+      // un salto de medida en un nivel: escalón (el punto de abajo con la medida vieja)
+      if (prev && (Math.abs(ancho(prev) - a) > SALTO || Math.abs(corr(prev) - c) > SALTO)) { izq.push({ z: m.z, x: corr(prev) - ancho(prev) / 2 }); der.push({ z: m.z, x: corr(prev) + ancho(prev) / 2 }); }
+      izq.push({ z: m.z, x: c - a / 2 }); der.push({ z: m.z, x: c + a / 2 });
     });
-    return { izq, der };
+    // los dos lados con los mismos puntos (z) para que se muevan juntos: se simplifica cada uno y se queda la unión
+    const zi = new Set(simplificar(izq).map(q => q.z)), zd = new Set(simplificar(der).map(q => q.z));
+    const dejar = (q: PuntoPerfil[]) => q.filter((a, i) => zi.has(a.z) || zd.has(a.z) || (q[i + 1] && Math.abs(q[i + 1].z - a.z) < 1e-9) || (q[i - 1] && Math.abs(q[i - 1].z - a.z) < 1e-9));
+    return { izq: dejar(izq), der: dejar(der) };
   };
   return { modo: 'polilinea', tension: 0, sesgo: 0, A: vista(m => m.B, m => m.dx), B: vista(m => m.L, m => m.dy) };
 }

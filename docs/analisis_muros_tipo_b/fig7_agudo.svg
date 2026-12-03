@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 420" width="980" height="420">
+<defs><pattern id="rayado" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#e8890c" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="7" stroke="#e8890c" stroke-width="2.4"/></pattern>
+<marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6670"/></marker></defs>
+<rect width="980" height="420" fill="#ffffff"/>
+<text x="24" y="32" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2933">Figura 7 · Ángulo agudo (15°): la esquina de afuera se dispara; con límite, se corta en bisel</text>
+<clipPath id="r13"><rect x="24" y="60" width="440" height="290"/></clipPath><g clip-path="url(#r13)">
+<polygon points="57.51,249.00 455.20,249.00 455.20,213.80 324.89,213.80" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="324.89,213.80 450.76,180.07 441.65,146.07 57.51,249.00" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<line x1="191.20" y1="231.40" x2="455.20" y2="231.40" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="191.20" y1="231.40" x2="446.20" y2="163.07" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<circle cx="57.51" cy="249.00" r="5" fill="#e8890c" stroke="#fff" stroke-width="1.5"/>
+<text x="59.51" y="273.00" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#e8890c" text-anchor="start" font-weight="600">esquina de afuera a 1,53 m detrás del nudo</text>
+<circle cx="191.20" cy="231.40" r="4" fill="#7b4fa0" stroke="#fff" stroke-width="1.5"/>
+</g>
+<text x="34" y="378" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">Sin límite</text>
+<text x="34" y="398" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">las caras de afuera se cortan lejísimos: hormigón que no existe</text>
+<clipPath id="r14"><rect x="510" y="60" width="440" height="290"/></clipPath><g clip-path="url(#r14)">
+<polygon points="642.30,235.99 644.01,249.00 941.20,249.00 941.20,213.80 810.89,213.80 642.30,235.99" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="640.59,222.99 642.30,235.99 810.89,213.80 936.76,180.07 927.65,146.07 640.59,222.99" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<line x1="677.20" y1="231.40" x2="941.20" y2="231.40" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="677.20" y1="231.40" x2="932.20" y2="163.07" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="636.56" y1="192.37" x2="648.04" y2="279.62" stroke="#e8890c" stroke-width="1.6" stroke-dasharray="4 3" stroke-linecap="round"/>
+<circle cx="677.20" cy="231.40" r="4" fill="#7b4fa0" stroke="#fff" stroke-width="1.5"/>
+<text x="588.04" y="301.62" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#e8890c" text-anchor="start" font-weight="600">bisel a 1 espesor del nudo</text>
+</g>
+<text x="520" y="378" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">Con límite (bisel a 1 × espesor)</text>
+<text x="520" y="398" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">y aviso; es el «miter limit» de Clipper2 y de los programas de CAD</text>
+</svg>

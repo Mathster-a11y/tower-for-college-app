@@ -143,6 +143,38 @@ describe('malla sobre la fachada: patrones, densidad y barras sacadas', () => {
     expect(g.barras.some(b => b.clase === 'diagonal')).toBe(true);
     expect(d.r.caras[0].Jeq).toBeLessThan(ex.datos('A', p.exo!)!.r.caras[0].Jeq);
   });
+  it('patrones nuevos: columnas y una diagonal (zigzag) y diagrid con columnas; se calculan con rigidez razonable', () => {
+    const { p, def, zs } = gherkinM();
+    p.calculo = { ...(p.calculo ?? {}), metodo: 'cirsoc' } as typeof p.calculo;
+    const ex = new ExoDeCalculo(p, calcularProyecto(p), 'cirsoc');
+    const cuenta = (g: MallaGeo, c: string) => new Set(g.barras.filter(b => b.clase === c).map(b => b.clave)).size;
+    const cruz = mallaDe(p, { ...def, malla: { patron: 'columnas', nudos: 18 } }, zs), zig = mallaDe(p, { ...def, malla: { patron: 'warren', nudos: 18 } }, zs);
+    // zigzag: las mismas columnas y la mitad de diagonales que con cruces
+    expect(cuenta(zig, 'columna')).toBe(cuenta(cruz, 'columna'));
+    expect(cuenta(zig, 'diagonal')).toBe(cuenta(cruz, 'diagonal') / 2);
+    const dc = mallaDe(p, { ...def, malla: { patron: 'diagridColumnas', nudos: 18 } }, zs), dg = mallaDe(p, def, zs);
+    expect(cuenta(dc, 'diagonal')).toBe(cuenta(dg, 'diagonal'));
+    expect(cuenta(dc, 'columna')).toBeGreaterThan(0);
+    // las columnas suben derecho: misma posición en la vuelta, dos anillos más arriba
+    dc.barras.filter(b => b.clase === 'columna' && dc.nudos[b.a].anillo >= 0 && dc.nudos[b.b].anillo >= 0).forEach(b => {
+      const A = dc.nudos[b.a], B = dc.nudos[b.b];
+      expect(Math.abs(B.anillo - A.anillo)).toBe(2);
+    });
+    const J = (m: ExoDef['malla']) => { const d = ex.datos('A', { ...p.exo!, malla: m }); expect(d, ex.ultimoError).not.toBeNull(); return d!.r.caras[0].Jeq; };
+    const jCruz = J({ patron: 'columnas', nudos: 18 }), jZig = J({ patron: 'warren', nudos: 18 }), jDg = J({ patron: 'diagrid', nudos: 18 }), jDc = J({ patron: 'diagridColumnas', nudos: 18 });
+    expect(jZig).toBeGreaterThan(0); expect(jZig).toBeLessThan(jCruz);
+    expect(jDc).toBeGreaterThanOrEqual(jDg * 0.999);
+  });
+  it('arranque de los nudos y anillo a media altura', () => {
+    const { p, def, zs } = gherkinM();
+    const sinEsq = { ...def, malla: { patron: 'diagrid' as const, nudos: 18, esquinas: false } };
+    const a = mallaDe(p, sinEsq, zs), b = mallaDe(p, { ...sinEsq, malla: { ...sinEsq.malla, inicio: 10 } }, zs);
+    const ang = (g: MallaGeo) => Math.atan2(g.nudos[0].y - g.cy, g.nudos[0].x - g.cx) * 180 / Math.PI;
+    expect(Math.abs(ang(b) - ang(a) - 10)).toBeLessThan(1.5);
+    const conMedio = anillosMalla(def, zs), sinMedio = anillosMalla({ ...def, malla: { ...def.malla!, anillosMedio: false } }, zs);
+    expect(sinMedio.length).toBeLessThan(conMedio.length);
+    expect(sinMedio.every(k => conMedio.includes(k))).toBe(true);
+  });
   it('densidad variable: de 24 nudos abajo a 12 arriba', () => {
     const { p, def, zs } = gherkinM();
     const g = mallaDe(p, { ...def, malla: { ...def.malla!, nudos: 24, nudosArriba: 12 } }, zs);
@@ -404,5 +436,79 @@ describe('malla sobre la fachada: en el cálculo de la app', () => {
     // de 160 m para arriba, ningún piso con más de 1,5 veces la deriva media
     const media = u[u.length - 1] / (zs[zs.length - 1] - zs[0]);
     u.forEach((x, i) => { if (zs[i + 1] > 160) expect((x - u[i - 1]) / (zs[i + 1] - zs[i])).toBeLessThan(1.5 * media); });
+  });
+});
+
+describe('dónde va el exo respecto del contorno (por fuera, en el eje, por dentro)', () => {
+  it('el eje de las barras se corre medio lado de la barra más gruesa; solo en la malla y el diagrid circular', async () => {
+    const { separacionEje } = await import('./exo');
+    const { ejemploGherkin } = await import('./ejemplosExo');
+    const { radiosFachada, diagridCircular } = await import('./diagridCircular');
+    const p = ejemploGherkin(), d = p.exo!, b = Math.max(d.columna.b, d.diagonal.b) / 2;
+    expect(separacionEje({ ...d, lado: 'eje' })).toBeCloseTo(d.separacion, 12);
+    expect(separacionEje({ ...d, lado: 'fuera' })).toBeCloseTo(d.separacion + b, 12);
+    expect(separacionEje({ ...d, lado: 'dentro' })).toBeCloseTo(d.separacion - b, 12);
+    // las fichas de caras planas no lo usan
+    expect(separacionEje({ ...d, tipo: 'B', lado: 'fuera' })).toBe(d.separacion);
+    // el diagrid circular: el radio de sus anillos se corre lo mismo
+    const R = (lado: 'fuera' | 'dentro' | undefined) => { const q = ejemploGherkin(); q.exo!.lado = lado; return diagridCircular(q)!.anillos[0].R; };
+    expect(R('fuera') - R(undefined)).toBeCloseTo(b, 9);
+    expect(R(undefined) - R('dentro')).toBeCloseTo(b, 9);
+    expect(radiosFachada(p)(10)).toBeGreaterThan(0);
+  });
+});
+
+describe('malla ceñida a la fachada (pedido del usuario, 30/11)', () => {
+  it('en el Gherkin, con 8 nudos pedidos, pone los que hacen falta para no apartarse más de 15 cm, y calcula', async () => {
+    const { apartamiento, TOLERANCIA_CENIDA } = await import('./exoMalla');
+    const { p, def, zs } = gherkinM();
+    const suelta = mallaDe(p, { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true } }, zs);
+    const cenida = mallaDe(p, { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true, cenida: true } }, zs);
+    const porAnillo = (g: MallaGeo) => g.nudos.filter(q => q.anillo === 0).length;
+    expect(porAnillo(suelta)).toBe(8);
+    expect(porAnillo(cenida)).toBeGreaterThan(8);
+    // cada anillo de la ceñida queda a menos de la tolerancia de la fachada (el contorno de su piso)
+    const g = cenida;
+    g.anillos.forEach((k, r) => {
+      const ns = g.nudos.filter(q => q.anillo === r).sort((a, b) => a.t - b.t);
+      const i = p.niveles.findIndex(n => Math.abs(n.cota - zs[k]) < 1e-6);
+      expect(i).toBeGreaterThanOrEqual(0);
+      // (el contorno: los nudos reales sobre la fachada; la cuerda más larga entre dos nudos se aparta poco)
+      const R = Math.max(...ns.map(q => Math.hypot(q.x - g.cx, q.y - g.cy)));
+      const lado = Math.max(...ns.map((q, j) => Math.hypot(ns[(j + 1) % ns.length].x - q.x, ns[(j + 1) % ns.length].y - q.y)));
+      expect(R - Math.sqrt(Math.max(0, R * R - (lado / 2) ** 2))).toBeLessThan(TOLERANCIA_CENIDA + 0.02);
+    });
+    expect(apartamiento([{ x: 0, y: 0 }, { x: 1, y: 0 }], [{ x: 0, y: 0 }, { x: 1, y: 0 }])).toBeCloseTo(0, 9);
+    // los nudos de los pisos entre anillos van sobre la fachada: más afuera que sobre la recta (que corta la curva)
+    const g8 = mallaDe(p, { ...def, malla: { patron: 'diagrid', nudos: 18, esquinas: true, cenida: true, tolerancia: 5 } }, zs);
+    const r8 = mallaDe(p, { ...def, malla: { patron: 'diagrid', nudos: 18, esquinas: true } }, zs);
+    const radioMedio = (gg: MallaGeo) => { const q = gg.nudos.filter(x => x.anillo < 0); return q.reduce((a, x) => a + Math.hypot(x.x - gg.cx, x.y - gg.cy), 0) / q.length; };
+    expect(g8.nudos.filter(x => x.anillo < 0).length).toBe(r8.nudos.filter(x => x.anillo < 0).length);
+    expect(radioMedio(g8)).toBeGreaterThan(radioMedio(r8) + 0.01);
+    // y se calcula (el modelo usa los nudos reales), un poco más rígida que la suelta del mismo pedido
+    p.calculo = { ...(p.calculo ?? {}), metodo: 'cirsoc' } as typeof p.calculo;
+    const ex = new ExoDeCalculo(p, calcularProyecto(p), 'cirsoc');
+    const dC = ex.datos('A', { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true, cenida: true } });
+    const dS = ex.datos('A', { ...def, malla: { patron: 'diagrid', nudos: 8, esquinas: true } });
+    expect(dC, ex.ultimoError).not.toBeNull();
+    expect(dC!.r.caras[0].Jeq).toBeGreaterThan(dS!.r.caras[0].Jeq);
+  });
+});
+
+describe('malla en espiral (columnas y una diagonal por paño, siempre en el mismo sentido)', () => {
+  it('una diagonal por columna en cada anillo, sin anillos a media altura, y se calcula', () => {
+    const { p, def, zs } = gherkinM();
+    const d2: ExoDef = { ...def, malla: { patron: 'espiral', nudos: 12, esquinas: true } };
+    const g = mallaDe(p, { ...d2, malla: { ...d2.malla!, arriostrada: false } }, zs);
+    const cols = g.barras.filter(b => b.clase === 'columna').length, diags = g.barras.filter(b => b.clase === 'diagonal').length;
+    expect(diags).toBe(cols);
+    // todas giran para el mismo lado: el nudo de arriba está «después» en la vuelta
+    const sentido = g.barras.filter(b => b.clase === 'diagonal').map(b => { const A = g.nudos[b.a], B = g.nudos[b.b]; const [lo, hi] = A.z < B.z ? [A, B] : [B, A]; return ((((hi.t - lo.t) % 1) + 1) % 1) < 0.5 ? 1 : -1; });
+    expect(new Set(sentido).size).toBe(1);
+    p.calculo = { ...(p.calculo ?? {}), metodo: 'cirsoc' } as typeof p.calculo;
+    const ex = new ExoDeCalculo(p, calcularProyecto(p), 'cirsoc');
+    const d = ex.datos('A', d2);
+    expect(d, ex.ultimoError).not.toBeNull();
+    expect(d!.r.caras[0].Jeq).toBeGreaterThan(0);
   });
 });

@@ -1,6 +1,12 @@
 /** Editor de la planta de PB en SVG: grilla, contorno, ejes, muros coloreados por su papel; arrastrar para mover. */
 import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/aberturas';
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
+import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
+import { seguirUniones } from '../engine/seguirUniones';
+import { ALTO_BARANDA, alternarLado, barandaEnTodo, copiarBarandasARango, ladoMasCercano, largoBarandas, puntosDeLado, tramosBaranda } from '../engine/barandas';
+import { copiarLosaARango, fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
+import { alinear90, enderezarSilueta } from '../engine/ortogonal';
+import { tangenteEntreArcos } from '../engine/tangente';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
 import { jMuros, sacarDePieza, separarPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
@@ -11,7 +17,7 @@ import { esCirc, partes, PARTES, piezaTipo, problemaMedidas, rehacerPieza, TIPOS
 import { aMetros, contornoDesdeCAD, factorUnidad, imanCAD, leerDXFCompleto, murosDesdeCAD, nodosCAD, type Entidad } from '../engine/cad';
 import { carpinteriaDeNivel } from '../engine/silueta';
 import { esquinasEnNiveles, psiRedondeo } from '../engine/esquinas';
-import { bandasFachada, calcularPaneleria, moduloFacetas, NOMBRE_MODO, tramoEn, tramosCarpinteria, type ModoCarpinteria, type TramoCarpinteria } from '../engine/carpinteria';
+import { MARCO_POR_DEFECTO, bandasFachada, calcularPaneleria, moduloFacetas, NOMBRE_MODO, tramoEn, tramosCarpinteria, type ModoCarpinteria, type TramoCarpinteria } from '../engine/carpinteria';
 import { aplicarPerfil, nivelBase, PERFILES, tablaDesdePerfil, valorPerfil, type PerfilTorre } from '../engine/perfil_torre';
 import { pedirTablaPerfil } from './tablaPerfil';
 import { contornoAlViento as contornoViento, medidasAlViento, type CriterioAncho } from '../engine/silueta';
@@ -381,6 +387,10 @@ export function montarPlanta(cont: HTMLElement) {
   const medPorTipo = new Map<string, MedidasPieza>();
   let iNivel = 0;
   let arrastreV: number | null = null;
+  /** herramienta «recta tangente entre arcos»: el próximo toque en un tramo recto de la losa (o la carpintería) lo acomoda */
+  let modoTangente = false;
+  /** herramienta «barandas»: cada toque en un borde de la losa le pone o le saca la baranda a ese lado */
+  let modoBaranda = false;
   /** vértice del contorno elegido (para escribir sus coordenadas o borrarlo desde el panel) */
   let vSel: number | null = null;
   /** en el modo «Silueta»: se edita el contorno de la losa (false) o el de la carpintería (true) */
@@ -444,6 +454,22 @@ export function montarPlanta(cont: HTMLElement) {
   const panelAv = document.createElement('div'); panelAv.className = 'calco-panel avisos-panel'; panelAv.hidden = true;
   let avAbierto = false;
   bAvisos.addEventListener('click', () => { avAbierto = !avAbierto; armarAvisos(); });
+  // los avisos se calculan un momento después de dibujar (tardan, y antes demoraban cada cambio: copiar, mover…); al
+  // llegar se actualizan el chip y la marca de los muros, sin volver a dibujar la planta
+  let relojAvisos = 0;
+  const marcaAvisos = (lista: AvisoDiseno[]) => {
+    const z = estado.proyecto.niveles[iNivel]?.cota ?? 0;
+    return new Set(lista.filter(a => a.muros && (a.tipo === 'sin-pieza' || a.cotas.some(c => Math.abs(c - z) < 1e-6))).flatMap(a => a.muros!));
+  };
+  function recalcularAvisosLuego() {
+    if ((estado.revision ?? 0) === revAvisos) return;
+    clearTimeout(relojAvisos);
+    relojAvisos = window.setTimeout(() => {
+      recalcularAvisos();
+      const con = marcaAvisos(avisos);
+      svg.querySelectorAll<SVGGElement>('g[data-muro]').forEach(g => g.classList.toggle('con-aviso', con.has(g.dataset.muro ?? '')));
+    }, 180);
+  }
   function recalcularAvisos() {
     const rev = estado.revision ?? 0;
     if (rev === revAvisos) return;
@@ -487,7 +513,7 @@ export function montarPlanta(cont: HTMLElement) {
       panelAv.append(d);
     });
   }
-  const ponerModo = (m: typeof modo) => { if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); };
+  const ponerModo = (m: typeof modo) => { if (m !== 'silueta') { modoTangente = false; modoBaranda = false; } if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); };
   bMover.addEventListener('click', () => ponerModo('mover'));
   bDibujar.addEventListener('click', () => ponerModo(modo === 'dibujar' ? 'mover' : 'dibujar'));
   bArmar.addEventListener('click', () => {
@@ -1006,7 +1032,22 @@ export function montarPlanta(cont: HTMLElement) {
               w.append('alabeo ', sg); return w;
             })(),
             cpn('travesaños intermedios', pn.intermedios ?? 0, x => ponerPn(q => { q.intermedios = Math.round(x); }), '', 'travesaños de más en el vidrio de cada piso'),
-            Object.assign(document.createElement('p'), { className: 'nota-losa', textContent: `${r.caras ? `${r.caras} caras planas, cada una con su grilla a plomo · ` : ''}${r.vidrio.n} paneles de vidrio (${f1(r.vidrio.area)} m²) · ${r.opacos.n} antepechos (${f1(r.opacos.area)} m²) · montantes ${f1(r.largoMontantes)} m · travesaños ${f1(r.largoTravesanos)} m. ${r.curvados ? ` · ${r.curvados} paños curvados en frío (dentro de la tolerancia).` : ''}${r.alabeados ? ` · ${r.alabeados} paños pasan la tolerancia de alabeo${r.caras ? ' (en las caras planas se parten en dos triángulos)' : ''}: para que sean planos, usá «Plana» y losas de los mismos lados en el tramo, o «Por piso».` : r.curvados ? '' : ' · todos los paños son planos.'} En el 3D: capa «Fachada».` }),
+            cpn('dintel opaco', pn.dintel ?? 0, x => ponerPn(q => { if (x > 0) q.dintel = x; else delete q.dintel; }), 'm', 'franja ciega arriba de cada piso, que tapa la viga y el canto de la losa de arriba (0 = sin dintel)'),
+            cpn('parteluces por paño', pn.parteluces ?? 0, x => ponerPn(q => { const k = Math.min(8, Math.round(x)); if (k > 0) q.parteluces = k; else delete q.parteluces; }), '', 'divisiones verticales secundarias dentro de cada paño de vidrio (más finas que los montantes)'),
+            (() => {
+              // marcos: los montantes, travesaños y parteluces con su perfil (en el 3D y en SketchUp)
+              const w = document.createElement('div'); w.className = 'campo-esq regla-grilla';
+              const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!pn.marco;
+              cb.addEventListener('change', () => ponerPn(q => { if (cb.checked) q.marco = { ...MARCO_POR_DEFECTO }; else delete q.marco; }));
+              const l = document.createElement('label'); l.title = 'Los montantes, travesaños y parteluces con su perfil de aluminio (en el 3D y en SketchUp); sin marcos se dibujan como líneas';
+              l.append(cb, ' marcos con perfil');
+              w.append(l);
+              if (pn.marco) w.append(
+                cpn('cara', +(pn.marco.cara * 1000).toFixed(0), x => ponerPn(q => { if (q.marco && x >= 10 && x <= 600) q.marco = { ...q.marco, cara: x / 1000 }; }), 'mm', 'ancho del perfil visto desde afuera (los parteluces llevan el 60 %)'),
+                cpn('profundidad', +(pn.marco.prof * 1000).toFixed(0), x => ponerPn(q => { if (q.marco && x >= 10 && x <= 1000) q.marco = { ...q.marco, prof: x / 1000 }; }), 'mm', 'cuánto entra el perfil hacia adentro desde el vidrio'));
+              return w;
+            })(),
+            Object.assign(document.createElement('p'), { className: 'nota-losa', textContent: `${r.caras ? `${r.caras} caras planas, cada una con su grilla a plomo · ` : ''}${r.vidrio.n} paneles de vidrio (${f1(r.vidrio.area)} m²) · ${r.opacos.n} antepechos (${f1(r.opacos.area)} m²) · montantes ${f1(r.largoMontantes)} m · travesaños ${f1(r.largoTravesanos)} m${r.largoSecundarios ? ` · parteluces ${f1(r.largoSecundarios)} m` : ''}. ${r.curvados ? ` · ${r.curvados} paños curvados en frío (dentro de la tolerancia).` : ''}${r.alabeados ? ` · ${r.alabeados} paños pasan la tolerancia de alabeo${r.caras ? ' (en las caras planas se parten en dos triángulos)' : ''}: para que sean planos, usá «Plana» y losas de los mismos lados en el tramo, o «Por piso».` : r.curvados ? '' : ' · todos los paños son planos.'} En el 3D: capa «Fachada».` }),
             h2(boton('Alzado desplegado…', () => abrirDesplegado(), 'Las caras de la fachada una al lado de la otra, en verdadera magnitud, con la lista de paños; tocá una cara para hacerla opaca o abierta o darle su propio módulo'), boton('Sin panelería', () => estado.cambiar(pp => { delete pp.paneleria; }), '')));
         }
         segue.append(pan);
@@ -1039,10 +1080,10 @@ export function montarPlanta(cont: HTMLElement) {
           estado.cambiar(pp => { pp.carpinteriaFija = true; pp.niveles.forEach(nv => { nv.carpinteria = car.v.map(q => JSON.parse(JSON.stringify(q))); delete nv.carpManual; delete nv.carpinteriaPartida; }); });
           mensaje(`Carpintería de ${n.nombre} en los ${estado.proyecto.niveles.length} niveles, fija (desenganchada de las losas): el viento (túneles y presiones) la usa en toda la torre. Ctrl+Z deshace.`);
         }, 'La misma carpintería en todos los pisos, desenganchada de las losas: lo que usan el túnel 2D, el túnel 3D y las presiones en cada piso'))] : [];
-        panelSil.append(que, b(`Carpintería de ${n.nombre}`), ...estadoCarpLosas(), linea(tn ? `en este nivel: ${NOMBRE_MODO[tn.modo].toLowerCase()}${car ? ` · a máx ${f2(car.a)} × b máx ${f2(car.b)} m` : ''}` : 'este nivel queda debajo del primer tramo (a mano)'), ...piso, ...igualar, segue);
+        panelSil.append(b(`Carpintería de ${n.nombre}`), que, ...estadoCarpLosas(), linea(tn ? `en este nivel: ${NOMBRE_MODO[tn.modo].toLowerCase()}${car ? ` · a máx ${f2(car.a)} × b máx ${f2(car.b)} m` : ''}` : 'este nivel queda debajo del primer tramo (a mano)'), ...piso, ...igualar, segue);
         return;
       }
-      panelSil.append(que, b(`Carpintería de ${n.nombre}`), segue,
+      panelSil.append(b(`Carpintería de ${n.nombre}`), que, segue,
         linea(!car ? 'sin carpintería: arrastrá un vértice y se copia la silueta de la losa' : car.propia ? 'propia de este nivel' : 'heredada de otro nivel (de arriba o, si arriba no hay, de abajo; se copia al editarla)'),
         ...(car ? [linea(`a máx ${f2(car.a)} × b máx ${f2(car.b)} m · área ${areaSilueta(car.v).toFixed(1).replace('.', ',')} m²`)] : []),
         linea(`la planilla usa B × L = ${pl.B} × ${pl.L} m${car && (Math.abs(car.a - pl.B) > 0.01 || Math.abs(car.b - pl.L) > 0.01) ? ' (distinto de la caja)' : ''}`),
@@ -1123,22 +1164,60 @@ export function montarPlanta(cont: HTMLElement) {
       x.setAttribute('role', 'tab'); x.setAttribute('aria-selected', String(pestLosa === k)); x.setAttribute('aria-pressed', String(pestLosa === k));
       pests.append(x);
     });
+    const sub = (t: string) => Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: t });
+    // ortogonalidad: arrastrar a 90° (Mayúsculas lo apaga en el momento) y enderezar los lados casi ortogonales
+    const cbOrto = document.createElement('input'); cbOrto.type = 'checkbox'; cbOrto.checked = dc.orto;
+    cbOrto.addEventListener('change', () => { dc.orto = cbOrto.checked; armarPanelSil(); });
+    const lOrto = document.createElement('label'); lOrto.className = 'campo-linea'; lOrto.title = 'Al dibujar a mano y al arrastrar un vértice: si un lado queda casi horizontal o vertical (menos de 8°), queda exacto. Con Mayúsculas apretada se apaga en el momento';
+    lOrto.append(cbOrto, ' A 90° al dibujar y al arrastrar vértices');
     const contenido: HTMLElement[] = pestLosa === 'forma' ? [
-      lSin, ...estadoCarpLosas(),
-      // primero la forma (lo que hace falta en una torre en blanco), al final lo demás
+      // 1 · la forma de esta losa
+      sub(`1 · La forma de la losa de ${n.nombre}`),
       seccionDesdeCero(),
       seccionEsquinas(Math.min(caja.B, caja.L)),
-      Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'B y L para el viento' }),
-      // B y L para el viento: la caja (el ancho que enfrenta el viento) o, en una planta curva, el rectángulo de igual área
-      ...seccionAnchoViento(),
-      Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Los demás niveles' }),
+      // 2 · ortogonalidad
+      sub('2 · Ortogonalidad y tangencia'),
+      lOrto,
+      h2(Object.assign(boton(modoTangente ? 'Terminar la tangente' : 'Recta tangente entre arcos', () => {
+        modoTangente = !modoTangente; if (modoTangente) modoBaranda = false;
+        mensaje(modoTangente ? 'Tocá en la planta la recta que está entre los dos arcos: queda tangente a los dos (los arcos mantienen su círculo y cambian cuánto abarcan).' : 'Listo.');
+        armarPanelSil();
+      }, 'Elegí un tramo recto que está entre dos arcos y queda como la tangente común a los dos, sin quiebres'), { ariaPressed: String(modoTangente) })),
+      h2(boton('Enderezar a 90°', () => {
+        let k = 0; estado.cambiar(pp => { const nv = pp.niveles[iNivel]; if (!nv.silueta || nv.silueta.length < 3) nv.silueta = plantaDeNivel(pp, iNivel).silueta.map(q => ({ ...q })); k = enderezarSilueta(nv.silueta as never); });
+        mensaje(k ? `${k} ${k === 1 ? 'lado quedó' : 'lados quedaron'} a 90° en la losa de ${n.nombre} (los casi horizontales o verticales, hasta 10°; los arcos no se tocan).` : `La losa de ${n.nombre} no tiene lados casi ortogonales para enderezar.`);
+      }, 'Los lados rectos de esta losa que están a menos de 10° de la horizontal o la vertical quedan exactos (los arcos no se tocan)')),
+      // 3 · la carpintería
+      sub('3 · La carpintería'),
+      ...estadoCarpLosas(),
+      h2(
+        boton(`Losa = carpintería de ${n.nombre}`, () => {
+          let ok = false; estado.cambiar(pp => { ok = losaDeCarpinteria(pp, iNivel); });
+          mensaje(ok ? `La losa de ${n.nombre} tomó la forma de su carpintería (con su B y L). Es una copia: si cambiás la carpintería, volvé a tocar acá.` : `${n.nombre} no tiene carpintería.`);
+        }, 'La losa de este nivel pasa a tener el contorno de su carpintería (sus arcos incluidos)'),
+        boton('En todos los niveles', async () => {
+          if (!(await confirmar('La losa sigue a la carpintería', 'La losa de cada nivel con carpintería pasa a tener el contorno de su carpintería (con su B y L). Los niveles sin carpintería (subsuelos) no cambian. Se puede deshacer.', 'Aplicar'))) return;
+          let k = 0; estado.cambiar(pp => { fijarCarpinteria(pp); pp.niveles.forEach((_, i) => { if (losaDeCarpinteria(pp, i)) k++; }); });
+          mensaje(`${k} losas tomaron la forma de su carpintería.`);
+        }, 'Cada losa con el contorno de la carpintería de su nivel')),
+      // 4 · los demás niveles
+      sub('4 · Los demás niveles'),
       h2(
       boton('Copiar a todos los niveles', async () => {
-        if (!(await confirmar('Copiar la silueta', `La silueta de la losa de ${n.nombre} pasa a ser la de todos los niveles (se reemplazan las que ya tengan). Se puede deshacer.`, 'Copiar'))) return;
-        estado.cambiar(() => { estado.proyecto.niveles.forEach(nv => { nv.silueta = pl.silueta.map(q => JSON.parse(JSON.stringify(q))); }); });
-        mensaje(`Silueta de ${n.nombre} copiada a los ${estado.proyecto.niveles.length} niveles.`);
-      }, 'La misma silueta de losa en todos los pisos.'),
+        const nl = p.lofts?.length ?? 0;
+        if (!(await confirmar('Copiar la silueta', `La losa de ${n.nombre} pasa a ser la de todos los niveles (se reemplazan las que ya tengan), con su B y L para el viento. La carpintería de cada piso no cambia (queda fija como está).${nl ? ` ${nl === 1 ? 'El loft se quita' : `Los ${nl} lofts se quitan`}: si no, volverían a generar sus losas.` : ''} Se puede deshacer.`, 'Copiar'))) return;
+        let q = 0;
+        estado.cambiar(pp => { q = igualarLosas(pp, pl.silueta).lofts; });
+        mensaje(`Losa de ${n.nombre} copiada a los ${estado.proyecto.niveles.length} niveles; las carpinterías quedaron como estaban${q ? ` (${q === 1 ? 'se quitó el loft' : `se quitaron ${q} lofts`})` : ''}.`);
+      }, 'La misma losa en todos los pisos (con su B y L para el viento); la carpintería no cambia'),
       boton('Quitar silueta', () => estado.cambiar(() => { estado.proyecto.niveles[iNivel].silueta = null; }), 'Vuelve a la del nivel de arriba o al rectángulo B × L.')),
+      filaRango(),
+      // 5 · B y L para el viento: la caja (el ancho que enfrenta el viento) o, en una planta curva, el rectángulo de igual área
+      sub('5 · B y L para el viento'),
+      ...seccionAnchoViento(),
+      lSin,
+      sub('6 · Barandas'),
+      ...seccionBarandas(),
     ] : pestLosa === 'altura' ? [
       ...usarForma,
       seccionPerfil(),
@@ -1147,14 +1226,100 @@ export function montarPlanta(cont: HTMLElement) {
       Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Vértices' }),
       filaV,
       Object.assign(document.createElement('p'), { className: 'nota-losa', textContent: 'Arrastrá los vértices en la planta; tocá uno para escribir sus coordenadas. Arcos, empalmes, chaflanes, desfase y formas: «Herramientas CAD…», arriba.' }),
+      // el loft vive en «Altura» (es de la torre en altura), pero se busca acá: un atajo
+      h2(boton('Loft de losas…', () => { pestLosa = 'altura'; lft.abierto = true; try { localStorage.setItem('torre3d.pestLosa', 'altura'); } catch { /* sin almacenamiento */ } armarPanelSil(); }, 'El loft (como el de Rhino) está en la pestaña «Altura»: elegís dos losas y las del medio pasan de una forma a la otra')),
       Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Importar' }),
       dxf, importar3D(),
     ];
-    panelSil.append(que, b(`Silueta de ${n.nombre}`), origen,
+    panelSil.append(b(`Losa de ${n.nombre}`), que, origen,
       linea(`área ${areaSilueta(pl.silueta).toFixed(1).replace('.', ',')} m² · caja ${caja.B.toFixed(2).replace('.', ',')} × ${caja.L.toFixed(2).replace('.', ',')} m · la planilla usa B × L = ${pl.B} × ${pl.L} m`),
       // los avisos de una losa generada van siempre arriba: lo que se edite a mano se pierde
       ...avisoLoft, ...avisoPerfil, ...(bSoltar.length ? [h2(...bSoltar)] : []),
       h2(bCad), pests, ...contenido);
+  }
+  /** dos listas con los niveles (desde y hasta) y un botón, para copiar algo del nivel a un rango de pisos */
+  function filaDeRango(txt: string, ayuda: string, hacer: (z0: number, z1: number, a: string, b: string) => void): HTMLElement {
+    const p0 = estado.proyecto;
+    const fila = document.createElement('div');
+    fila.className = 'fila-rango';
+    fila.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0';
+    const lista = (sel: number) => {
+      const s2 = document.createElement('select');
+      p0.niveles.forEach((nv, i) => s2.append(Object.assign(document.createElement('option'), { value: String(i), textContent: `${nv.nombre} (${nv.cota.toFixed(2).replace('.', ',')} m)`, selected: i === sel })));
+      return s2;
+    };
+    const desde = lista(iNivel), hasta = lista(iNivel);
+    desde.setAttribute('aria-label', 'Desde el nivel'); hasta.setAttribute('aria-label', 'Hasta el nivel');
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = txt; bt.title = ayuda;
+    bt.addEventListener('click', () => { const a = p0.niveles[+desde.value], c = p0.niveles[+hasta.value]; if (a && c) hacer(a.cota, c.cota, a.nombre, c.nombre); });
+    fila.append(Object.assign(document.createElement('span'), { textContent: 'De' }), desde, Object.assign(document.createElement('span'), { textContent: 'a' }), hasta, bt);
+    return fila;
+  }
+  /** barandas en los lados elegidos del borde de la losa de este nivel (solo dibujo) */
+  function seccionBarandas(): HTMLElement[] {
+    const p0 = estado.proyecto, n0 = p0.niveles[iNivel];
+    const b = n0.barandas, nLados = b?.todo ? plantaDeNivel(p0, iNivel).silueta.length : b?.lados.length ?? 0, f2 = (x: number) => x.toFixed(2).replace('.', ',');
+    const bt = (t: string, ti: string, f: () => void, pres?: boolean) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = t; x.title = ti; if (pres !== undefined) x.setAttribute('aria-pressed', String(pres)); x.addEventListener('click', f); return x; };
+    const elegir = bt(modoBaranda ? 'Terminar' : 'Elegir bordes en la planta', 'Cada toque en un borde de la losa le pone o le saca la baranda a ese lado (una recta o un arco entero)', () => {
+      modoBaranda = !modoBaranda; if (modoBaranda) modoTangente = false;
+      mensaje(modoBaranda ? 'Tocá en la planta los bordes de la losa que llevan baranda (punteados, los que no tienen); otro toque la saca.' : 'Listo.');
+      armarPanelSil(); dibujar();
+    }, modoBaranda);
+    const todo = bt('Todo el contorno', 'Baranda en todos los lados de la losa de este nivel', () => estado.cambiar(pp => barandaEnTodo(pp, iNivel, true)));
+    const nada = bt('Sacar todas', 'Este nivel queda sin barandas', () => estado.cambiar(pp => barandaEnTodo(pp, iNivel, false)));
+    if (!nLados) nada.disabled = true;
+    const filas: HTMLElement[] = [h2(elegir, todo, nada)];
+    const estado1 = document.createElement('p'); estado1.className = 'nota-losa';
+    estado1.textContent = nLados ? `${n0.nombre}: baranda en ${nLados} ${nLados === 1 ? 'lado' : 'lados'} (${f2(largoBarandas(p0, iNivel))} m). Solo dibujo: no entra al cálculo.` : `${n0.nombre} no tiene barandas. Son solo dibujo (planta, 3D y SketchUp): no entran al cálculo.`;
+    filas.push(estado1);
+    if (nLados) {
+      const tipo = document.createElement('select'); tipo.setAttribute('aria-label', 'Tipo de baranda');
+      ([['vidrio', 'Vidrio con pasamanos'], ['metalica', 'Metálica (parantes y barras)']] as const).forEach(([v, t]) => tipo.append(Object.assign(document.createElement('option'), { value: v, textContent: t, selected: (b?.tipo ?? 'vidrio') === v })));
+      tipo.addEventListener('change', () => estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.tipo = tipo.value as 'vidrio' | 'metalica'; }));
+      const alto = Object.assign(document.createElement('input'), { type: 'number', min: '0.5', max: '3', step: '0.05', value: String(b?.alto ?? ALTO_BARANDA) });
+      alto.setAttribute('aria-label', 'Alto de la baranda (m)'); alto.style.width = '5em';
+      alto.addEventListener('change', () => { const v = +alto.value; if (v > 0 && v <= 3) estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.alto = v; }); });
+      const fila = document.createElement('div'); fila.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0';
+      fila.append(tipo, Object.assign(document.createElement('span'), { textContent: 'alto' }), alto, Object.assign(document.createElement('span'), { textContent: 'm' }));
+      filas.push(fila);
+      filas.push(filaDeRango('Copiar las barandas', 'Las mismas barandas (lados, tipo y alto) en los pisos del rango; los que ya tenían se reemplazan', (z0, z1, a, c) => {
+        let k = 0; estado.cambiar(pp => { k = copiarBarandasARango(pp, iNivel, z0, z1); });
+        mensaje(`Barandas de ${n0.nombre} copiadas a ${k} ${k === 1 ? 'nivel' : 'niveles'} (de ${a} a ${c}).`);
+      }));
+    }
+    return filas;
+  }
+  /** copiar la losa del nivel a un rango de pisos (del 5º al 12º, por ejemplo): dos listas con los niveles y un botón */
+  function filaRango(): HTMLElement {
+    const p0 = estado.proyecto, n0 = p0.niveles[iNivel], sil0 = n0.silueta;
+    const fila = document.createElement('div');
+    fila.className = 'fila-rango';
+    fila.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0';
+    const lista = (sel: number) => {
+      const s = document.createElement('select');
+      p0.niveles.forEach((nv, i) => s.append(Object.assign(document.createElement('option'), { value: String(i), textContent: `${nv.nombre} (${nv.cota.toFixed(2).replace('.', ',')} m)`, selected: i === sel })));
+      return s;
+    };
+    const desde = lista(iNivel), hasta = lista(iNivel);
+    desde.setAttribute('aria-label', 'Desde el nivel'); hasta.setAttribute('aria-label', 'Hasta el nivel');
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = 'Copiar al rango';
+    bt.title = 'La misma losa en los pisos del rango (incluidos los dos extremos), con su B y L para el viento; la carpintería no cambia y los lofts siguen en los demás pisos';
+    bt.addEventListener('click', () => {
+      if (!sil0) return;
+      const a = p0.niveles[+desde.value], c = p0.niveles[+hasta.value];
+      if (!a || !c) return;
+      let hechos: number[] = [], sueltos = 0;
+      estado.cambiar(pp => {
+        const conLoft = new Set<number>();
+        pp.niveles.forEach((_, i) => { if (loftDeNivel(pp, i)) conLoft.add(i); });
+        hechos = copiarLosaARango(pp, sil0, a.cota, c.cota);
+        sueltos = hechos.filter(i => conLoft.has(i)).length;
+      });
+      mensaje(`Losa de ${n0.nombre} copiada a ${hechos.length} ${hechos.length === 1 ? 'nivel' : 'niveles'} (de ${a.nombre} a ${c.nombre}), con su B y L; las carpinterías quedaron como estaban${sueltos ? `; ${sueltos === 1 ? 'un piso que generaba un loft quedó suelto' : `${sueltos} pisos que generaban un loft quedaron sueltos`}` : ''}.`);
+    });
+    if (!sil0) bt.setAttribute('disabled', '');
+    fila.append(Object.assign(document.createElement('span'), { textContent: 'Copiar de' }), desde, Object.assign(document.createElement('span'), { textContent: 'a' }), hasta, bt);
+    return fila;
   }
   /**
    * perfil de la torre (alzado): la planta de la losa base se escala, se gira y se corre con la altura. Un alzado chico
@@ -1359,12 +1524,14 @@ export function montarPlanta(cont: HTMLElement) {
       if ('error' in v) { void avisar('error', 'No se puede armar la forma', v.error); return; }
       estado.cambiar(pp => {
         const c = cajaSilueta(v);
-        (todos ? pp.niveles.map((_, k) => k) : [iNivel]).forEach(k => { pp.niveles[k].silueta = v.map(q => JSON.parse(JSON.stringify(q))); if (dc.bl) { pp.niveles[k].B = +c.B.toFixed(2); pp.niveles[k].L = +c.L.toFixed(2); } });
+        // (en todos: también se quitan los lofts, que si no volverían a generar sus losas; ver igualarLosas.ts)
+        if (todos) { igualarLosas(pp, v, dc.bl); return; }
+        [iNivel].forEach(k => { pp.niveles[k].silueta = v.map(q => JSON.parse(JSON.stringify(q))); if (dc.bl) { pp.niveles[k].B = +c.B.toFixed(2); pp.niveles[k].L = +c.L.toFixed(2); } });
       });
       dc.previa = null;
       mensaje(`${FORMAS_LOSA[dc.forma].nombre} en ${todos ? 'todos los niveles' : n.nombre}. Ajustala arrastrando los vértices o con «Herramientas CAD…».`);
     };
-    det.append(campos, errF, lbl, h2(boton(`Usar en ${n.nombre}`, 'La losa de este nivel pasa a tener esta forma', () => usar(false), true), boton('Usar en todos los niveles', 'Todas las losas con esta forma (después se cambian de a una o con un loft)', async () => { if (await confirmar('Forma en todos los niveles', `Las losas de los ${p.niveles.length} niveles pasan a ser «${FORMAS_LOSA[dc.forma].nombre}» (se reemplazan las que tengan). Se puede deshacer.`, 'Usar')) usar(true); })));
+    det.append(campos, errF, lbl, h2(boton(`Usar en ${n.nombre}`, 'La losa de este nivel pasa a tener esta forma', () => usar(false), true), boton('Usar en todos los niveles', 'Todas las losas con esta forma (después se cambian de a una o con un loft)', async () => { if (await confirmar('Forma en todos los niveles', `Las losas de los ${p.niveles.length} niveles pasan a ser «${FORMAS_LOSA[dc.forma].nombre}» (se reemplazan las que tengan)${p.lofts?.length ? '; los lofts se quitan (si no, volverían a generar sus losas)' : ''}. Se puede deshacer.`, 'Usar')) usar(true); })));
     // a mano
     det.append(nota('2 · O dibujala a mano: tocá los vértices en la planta, uno por uno, y cerrala tocando el primero.'));
     const ort = document.createElement('input'); ort.type = 'checkbox'; ort.checked = dc.orto; ort.addEventListener('change', () => { dc.orto = ort.checked; });
@@ -2076,9 +2243,15 @@ export function montarPlanta(cont: HTMLElement) {
     coloresCache = { a, firma, col };
     return col;
   };
+  // (no se rearma si no cambió nada: la planta se redibuja en cada movimiento del cursor al copiar o mover, y rearmar
+  //  la carta obligaba a reacomodar todas las cartas)
+  let ultPanelAreas: { a: AreasInfluencia; i: number; rev: number; sel: string | null } | null = null;
   function armarPanelAreas(i: number, a: AreasInfluencia) {
     panelAreas.hidden = !verAreas;
-    if (!verAreas) return;
+    if (!verAreas) { ultPanelAreas = null; return; }
+    const u = ultPanelAreas, rev = estado.revision ?? 0;
+    if (u && u.a === a && u.i === i && u.rev === rev && u.sel === estado.seleccion && panelAreas.childElementCount) return;
+    ultPanelAreas = { a, i, rev, sel: estado.seleccion };
     const p = estado.proyecto, f1 = (v: number) => v.toFixed(1).replace('.', ',');
     const mk = <K extends keyof HTMLElementTagNameMap>(t: K, txt = '', cls = '') => { const e = document.createElement(t); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
     panelAreas.replaceChildren(mk('b', `Áreas de influencia · ${p.niveles[i]?.nombre ?? ''}`));
@@ -2367,9 +2540,17 @@ export function montarPlanta(cont: HTMLElement) {
     panelCalco.append(tit, campo('ancho (m)', 'ancho', '0.1', '0.1'), campo('centro x', 'x', '0.05'), campo('centro y', 'y', '0.05'), campo('opacidad', 'opacidad', '0.05', '0.05', '1'), cal, quitar);
   }
   const nuevoId = () => { let k = 1; while (estado.proyecto.muros.some(m => m.id === `M${k}`)) k++; return `M${k}`; };
-  let arrastre: { id: string; x0: number; y0: number; mx: number; my: number; otros: { id: string; x: number; y: number }[] } | null = null;
+  /** al arrastrar: los muros que llegaban en L o en T a los que se mueven los siguen (seguirUniones.ts); con Alt, no */
+  const seguirAlArrastrar = (foto: Muro[], movidos: Set<string>, soltar: boolean) => {
+    const f = new Map(foto.map(w => [w.id, w]));
+    estado.proyecto.muros.forEach(w => { const f0 = f.get(w.id); if (f0 && !movidos.has(w.id)) { w.x = f0.x; w.y = f0.y; w.largo = f0.largo; } });
+    if (soltar) return;
+    const n = seguirUniones(foto, estado.proyecto.muros, movidos);
+    if (n.length) mensaje(`${n.join(', ')} ${n.length > 1 ? 'siguen' : 'sigue'} la unión (se ${n.length > 1 ? 'estiran o acortan' : 'estira o acorta'} sobre su eje). Con Alt se suelta${n.length > 1 ? 'n' : ''}.`);
+  };
+  let arrastre: { id: string; x0: number; y0: number; mx: number; my: number; otros: { id: string; x: number; y: number }[]; foto?: Muro[] } | null = null;
   // arrastre desde un nodo del elemento elegido: el nodo se pega a los nodos del CAD o de otros muros
-  let arrastreNodo: { p: { x: number; y: number }; orig: { id: string; x: number; y: number }[] } | null = null;
+  let arrastreNodo: { p: { x: number; y: number }; orig: { id: string; x: number; y: number }[]; foto?: Muro[] } | null = null;
   /** nodos del elemento: esquinas, medios de los lados y centro (en las columnas circulares, centro y cuadrantes) */
   const nodosDe = (m: Muro) => nodosMuro(m);
   /** elemento con el mouse encima (modo mover): se ven sus nodos para agarrarlo desde una esquina sin elegirlo antes */
@@ -2428,13 +2609,30 @@ export function montarPlanta(cont: HTMLElement) {
             if (!(x > 0)) { i.value = f2(v); mensaje('La medida tiene que ser mayor que cero.'); return; }
             let err: string | null = null;
             estado.cambiar(pp => { const w = pp.muros.find(o => o.id === m.id); if (w) err = poner(w, +x.toFixed(3)); });
-            mensaje(err ?? `${m.id}: ${etq} = ${f2(x)} m.`);
+            mensaje(err ?? `${m.id}: ${etq} = ${f2(x)} m.${estado.avisoGrupos ? ` ${estado.avisoGrupos}` : ''}`);   // (si cambió también sus copias vinculadas, que se sepa)
           });
           l.append(i, 'm'); return l;
         };
         if (t === 'tabique') {
           med.append(campoM('largo', m.largo, 'Largo del tabique (crece desde su centro)', (w, x) => { w.largo = x; return null; }),
             campoM('espesor', m.espesor, m.refLado ? 'Espesor del tabique (la cara de referencia queda quieta)' : 'Espesor del tabique', (w, x) => { if (x > w.largo) return 'El espesor no puede pasar el largo (girá el tabique si es eso lo que querés).'; const k = conEspesor(w, x); w.x = k.x; w.y = k.y; w.espesor = x; return null; }));
+          // extensiones: el muro sigue de largo más allá de su nudo (el nudo no se mueve; solo valores ≥ 0)
+          const campoExt = (punta: 'ini' | 'fin') => {
+            const etq = punta === 'ini' ? `ext. ${m.dir === 'Y' ? 'abajo' : 'izq.'}` : `ext. ${m.dir === 'Y' ? 'arriba' : 'der.'}`;
+            const l = mk('label', '', 'prec-campo'); l.title = `Cuánto sigue el muro más allá de su nudo ${punta === 'ini' ? (m.dir === 'Y' ? 'de abajo' : 'de la izquierda') : (m.dir === 'Y' ? 'de arriba' : 'de la derecha')}, sin moverlo: el muro que llegaba ahí se corta contra su cara (contrafuerte). 0 = sin extensión. Entra a todo el cálculo (J, peso, Excel, SKP)`;
+            l.append(etq);
+            const v = (punta === 'ini' ? m.extIni : m.extFin) ?? 0;
+            const i = mk('input'); i.type = 'text'; i.inputMode = 'decimal'; i.value = f2(v);
+            i.addEventListener('change', () => {
+              const x = Number(i.value.replace(',', '.'));
+              if (!(x >= 0)) { i.value = f2(v); mensaje('La extensión tiene que ser 0 o más: un muro no se recorta sin mover su nudo.'); return; }
+              let ok = false;
+              estado.cambiar(pp => { const w = pp.muros.find(o => o.id === m.id); const r = w ? conExtension(w, punta, +x.toFixed(3)) : null; if (w && r) { Object.assign(w, r); if (!r.extIni) delete w.extIni; if (!r.extFin) delete w.extFin; ok = true; } });
+              mensaje(ok ? `${m.id}: extensión ${f2(x)} m; el nudo queda donde estaba y el largo total es ${f2(estado.proyecto.muros.find(o => o.id === m.id)?.largo ?? 0)} m.` : 'No se pudo extender el muro.');
+            });
+            l.append(i, 'm'); return l;
+          };
+          med.append(campoExt('ini'), campoExt('fin'));
           const gir = mk('button', m.dir === 'Y' ? '↻ a X' : '↻ a Y'); gir.type = 'button'; gir.title = `Girar el tabique 90° sobre su centro (pasa a dirección ${m.dir === 'Y' ? 'X' : 'Y'})`;
           gir.addEventListener('click', () => { estado.cambiar(pp => { const w = pp.muros.find(o => o.id === m.id); if (w) { w.dir = w.dir === 'Y' ? 'X' : 'Y'; w.rolA = ''; w.rolB = ''; } }); });
           med.append(gir);
@@ -2443,7 +2641,7 @@ export function montarPlanta(cont: HTMLElement) {
             campoM('lado y', m.ladoY ?? m.largo, 'Lado en y (exterior)', (w, x) => { if (2 * w.espesor >= x) return 'La pared ocupa todo el lado.'; w.ladoY = x; return null; }),
             campoM('pared', m.espesor, 'Espesor de la pared', (w, x) => { w.espesor = Math.min(x, Math.min(w.largo, w.ladoY ?? w.largo) / 2); return null; }));
         } else if (t === 'tubo-circ') {
-          med.append(campoM('D', m.largo, 'Diámetro exterior', (w, x) => { w.largo = x; w.espesor = Math.min(w.espesor, x / 2); return null; }),
+          med.append(campoM('D', m.largo, 'Diámetro exterior (si es maciza, sigue maciza)', (w, x) => { const maciza = w.espesor >= w.largo / 2 - 1e-9; w.largo = x; w.espesor = maciza ? x / 2 : Math.min(w.espesor, x / 2); return null; }),
             campoM('pared', m.espesor, 'Espesor de pared (la mitad de D: maciza)', (w, x) => { w.espesor = Math.min(x, w.largo / 2); return null; }));
         }
         if (t !== 'tubo-circ') { const be = mk('button', 'Contorno…'); be.type = 'button'; be.title = 'Editar la polilínea del contorno (también: doble clic)'; be.addEventListener('click', () => edc.abrir(m)); med.append(be); }
@@ -2643,11 +2841,59 @@ export function montarPlanta(cont: HTMLElement) {
     const r = svg.getBoundingClientRect();
     return { x: (ev.clientX - r.left - ox) / escala, y: -(ev.clientY - r.top - oy) / escala };
   };
+  // un muro o una columna chicos en pantalla (una columna de Ø 0,40 m son 4 px con la torre entera a la vista) casi no
+  // se podían tocar: un clic en el fondo a menos de 9 px de uno se le pasa al más cercano (no se agrandan las figuras,
+  // así los tabiques que se tocan en una esquina no se roban el clic)
+  const CERCA_PX = 9;
+  svg.addEventListener('pointerdown', ev => {
+    if (modo !== 'mover' || ev.button > 0 || !ev.isTrusted || col.herramientaActiva()) return;
+    if ((ev.target as Element).closest?.('[data-muro], .nodos, .carpinteria.editando, .dock-planta')) return;
+    const q = aMundo(ev), lim = CERCA_PX / escala;
+    let mejor: { id: string; d: number } | null = null;
+    svg.querySelectorAll<SVGGElement>('[data-muro]:not(.ausente)').forEach(g => {
+      const m = estado.proyecto.muros.find(x => x.id === g.dataset.muro); if (!m) return;
+      const d = tipoDe(m) === 'tubo-circ' ? Math.max(0, Math.hypot(q.x - m.x, q.y - m.y) - m.largo / 2)
+        : Math.min(...rectangulos(m).map(r => Math.hypot(Math.max(0, Math.abs(q.x - r.x) - r.ax / 2), Math.max(0, Math.abs(q.y - r.y) - r.ay / 2))));
+      if (d <= lim && (!mejor || d < mejor.d)) mejor = { id: m.id, d };
+    });
+    const elegido = mejor as { id: string; d: number } | null;
+    if (!elegido) return;
+    const destino = svg.querySelector(`[data-muro="${CSS.escape(elegido.id)}"]`); if (!destino) return;
+    ev.stopImmediatePropagation(); ev.preventDefault();
+    destino.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: ev.clientX, clientY: ev.clientY, pointerId: ev.pointerId, pointerType: ev.pointerType, button: ev.button, buttons: ev.buttons, shiftKey: ev.shiftKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, isPrimary: ev.isPrimary }));
+  }, true);
 
   /** ajuste: con la grilla de discretización encendida, a 0,05 m; apagada, a 0,01 m */
   const aj = (v: number) => { const pa = estado.grillaFina === false ? 0.01 : 0.05; return +(Math.round(v / pa) * pa).toFixed(2); };
   /** un solo dibujo por cuadro de pantalla: el lápiz y el mouse mandan muchos movimientos por cuadro */
   let cuadroPedido = 0;
+  // «recta tangente entre arcos»: con la herramienta activa, un toque en la planta toma el tramo de la losa (o de la
+  // carpintería) más cercano, aunque arriba pase un eje u otra línea, y lo acomoda como tangente a sus dos arcos
+  svg.addEventListener('click', ev => {
+    if (!modoTangente || modo !== 'silueta') return;
+    const q = aMundo(ev as unknown as PointerEvent), v = verticesEd();
+    if (!v || v.length < 3) return;
+    let mejor = -1, dMin = Infinity;
+    v.forEach((a, i) => { const b2 = v[(i + 1) % v.length], dx = b2.x - a.x, dy = b2.y - a.y, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(a.x + t * dx - q.x, a.y + t * dy - q.y); if (d < dMin) { dMin = d; mejor = i; } });
+    if (mejor < 0 || dMin * escala > 14) return;
+    ev.stopPropagation(); ev.preventDefault();
+    const prueba = v.map(x => ({ ...x }));
+    const err = tangenteEntreArcos(prueba, mejor);
+    if (err) { mensaje(`Recta tangente: ${err}`); return; }
+    estado.cambiar(() => { const s2 = siluetaPropia(); s2.splice(0, s2.length, ...prueba); });
+    mensaje('La recta quedó tangente a los dos arcos (los arcos mantienen su círculo). Tocá otra recta o «Terminar la tangente».');
+  }, true);
+  // «barandas»: con la herramienta activa, un toque cerca de un borde de la losa le pone o le saca la baranda a ese lado
+  svg.addEventListener('click', ev => {
+    if (!modoBaranda || modo !== 'silueta' || editaCarp) return;
+    const q = aMundo(ev as unknown as PointerEvent), v = plantaDeNivel(estado.proyecto, iNivel).silueta;
+    const { k, d } = ladoMasCercano(v, q);
+    if (k < 0 || d * escala > 14) return;
+    ev.stopPropagation(); ev.preventDefault();
+    let puesta = false;
+    estado.cambiar(pp => { puesta = alternarLado(pp.niveles[iNivel], k, v.length); });
+    mensaje(`${puesta ? 'Baranda puesta' : 'Baranda sacada'} en el lado ${k + 1} de ${estado.proyecto.niveles[iNivel].nombre}. Tocá otros bordes o «Terminar».`);
+  }, true);
   const pedirDibujo = () => { if (!cuadroPedido) cuadroPedido = requestAnimationFrame(() => { cuadroPedido = 0; dibujar(); }); };
   /** tipo de puntero del último toque (mouse, pen o touch): agranda imanes y zonas de agarre para el dedo y el lápiz */
   let tipoPuntero = 'mouse';
@@ -2675,8 +2921,8 @@ export function montarPlanta(cont: HTMLElement) {
     if (rotulo) rotulo.textContent = '';
     iNivel = iN;
     const pl = plantaDeNivel(p, iN);
-    recalcularAvisos();
-    const conAviso = new Set(avisos.filter(a => a.muros && (a.tipo === 'sin-pieza' || a.cotas.some(z => Math.abs(z - (p.niveles[iN]?.cota ?? 0)) < 1e-6))).flatMap(a => a.muros!));
+    recalcularAvisosLuego();
+    const conAviso = marcaAvisos(avisos);
     const B = pl.B, L = pl.L;
     if (modo === 'silueta') armarPanelSil();
     const zFund = p.niveles[p.niveles.length - 1]?.cota ?? 0, zTop = p.niveles[0]?.cota ?? 0;
@@ -2755,8 +3001,18 @@ export function montarPlanta(cont: HTMLElement) {
       svg.appendChild(tx);
     }
     // con arcos y Béziers de verdad: la losa curva se ve suave a cualquier zoom (antes, tramos de 10°)
+    svg.classList.toggle('con-areas', verAreas);   // (con las áreas a la vista, la losa se apaga para no competir)
     const pathC = el('path', { d: caminoSilueta(pl.silueta, X, Y), class: 'contorno' + (modo === 'silueta' && !editaCarp ? ' editando' : '') });
     svg.appendChild(pathC);
+    // barandas del nivel (y, con la herramienta activa, los lados sin baranda punteados: se tocan para ponerla)
+    {
+      const camino = (ps: { x: number; y: number }[], cerrado: boolean) => ps.map((q, j) => `${j ? 'L' : 'M'}${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join('') + (cerrado ? 'Z' : '');
+      if (modoBaranda && modo === 'silueta' && !editaCarp) {
+        const con = new Set(nivel?.barandas?.todo ? pl.silueta.map((_, k) => k) : nivel?.barandas?.lados ?? []);
+        pl.silueta.forEach((_, k) => { if (!con.has(k)) svg.appendChild(el('path', { d: camino(puntosDeLado(pl.silueta, k), false), class: 'baranda-libre' })); });
+      }
+      tramosBaranda(pl.silueta, nivel?.barandas).forEach(t => svg.appendChild(el('path', { d: camino(t.puntos, t.cerrado), class: 'baranda' + (nivel?.barandas?.tipo === 'metalica' ? ' metalica' : '') })));
+    }
     if (modo === 'silueta') {
       const vEd = verticesEd();
       const objetivo = editaCarp ? el('path', { d: caminoSilueta(vEd, X, Y), class: 'carpinteria editando' + (carSombra ? ' sombra-env' : '') }) : pathC;
@@ -2943,6 +3199,12 @@ export function montarPlanta(cont: HTMLElement) {
         if (dInterior(m) > 0) forma.appendChild(el('circle', { cx: X(m.x), cy: Y(m.y), r: (dInterior(m) / 2) * escala, class: 'hueco' }));
       } else rectangulos(m).forEach(r => forma.appendChild(el('rect', { x: X(r.x - r.ax / 2), y: Y(r.y + r.ay / 2), width: Math.max(2, r.ax * escala), height: Math.max(2, r.ay * escala), fill: COLORES[papel] })));
       grupo.appendChild(forma);
+      // muro extendido: una raya de trazos donde está su nudo (lo que sigue de largo es la extensión)
+      if ((m.extIni || m.extFin) && t === 'tabique') nudosMuro(m).forEach((q, k) => {
+        if (!(k === 0 ? m.extIni : m.extFin)) return;
+        const h = m.espesor / 2 + 0.05, [a, b] = m.dir === 'X' ? [{ x: q.x, y: q.y - h }, { x: q.x, y: q.y + h }] : [{ x: q.x - h, y: q.y }, { x: q.x + h, y: q.y }];
+        grupo.appendChild(el('line', { x1: X(a.x), y1: Y(a.y), x2: X(b.x), y2: Y(b.y), class: 'nudo-ext' }));
+      });
       const pieza = estado.dir === 'A' ? m.piezaA : m.piezaB;
       // etiqueta del lado de afuera (lejos del centro de la planta), para no tapar los muros del núcleo
       const izq = m.x < 0, abajo = m.y < 0;
@@ -3407,8 +3669,20 @@ export function montarPlanta(cont: HTMLElement) {
     svg.appendChild(g);
   }
   /** rótulos de las áreas: el primer lugar libre (sin pisar textos ni muros) entre los candidatos */
+  // dónde quedó cada rótulo: mientras no cambien el proyecto, el nivel ni la vista (por ejemplo, al mover el cursor
+  // con «Copiar» o «Mover», que redibuja la planta en cada movimiento) se reponen sin medir nada (medir es lo que tarda)
+  let rotulosAreas: { clave: string; pos: [string, string][] } | null = null;
   function acomodarAreas() {
     const ts = [...svg.querySelectorAll<SVGTextElement>('text.areas-txt')];
+    const clave = JSON.stringify([estado.revision, iNivel, escala, ox, oy, ts.map(t => t.textContent)]);
+    if (rotulosAreas?.clave === clave && rotulosAreas.pos.length === ts.length) {
+      ts.forEach((t, i) => { t.setAttribute('x', rotulosAreas!.pos[i][0]); t.setAttribute('y', rotulosAreas!.pos[i][1]); });
+      return;
+    }
+    acomodarAreasMidiendo(ts);
+    rotulosAreas = { clave, pos: ts.map(t => [t.getAttribute('x') ?? '0', t.getAttribute('y') ?? '0']) };
+  }
+  function acomodarAreasMidiendo(ts: SVGTextElement[]) {
     const otros = [...svg.querySelectorAll<SVGGraphicsElement>('text:not(.areas-txt), .muro rect, .muro circle')].map(e => { try { return e.getBBox(); } catch { return null; } }).filter((b): b is DOMRect => !!b && b.width > 0);
     const puestos: DOMRect[] = [];
     const choca = (b: DOMRect) => [...otros, ...puestos].some(o => b.x < o.x + o.width + 2 && o.x < b.x + b.width + 2 && b.y < o.y + o.height + 1 && o.y < b.y + b.height + 1);
@@ -3880,7 +4154,18 @@ export function montarPlanta(cont: HTMLElement) {
   { const ro = new ResizeObserver(pedirAcomodar); ro.observe(barra); ro.observe(pasos); }
   // (sin contar la clase «compacta» de la barra: acomodar la saca y la pone para medir, y si contara se llamaría a sí
   // misma en cada cuadro, para siempre)
-  new MutationObserver(ms => { if (ms.some(m => !(m.target === barra && m.attributeName === 'class'))) pedirAcomodar(); }).observe(cont, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'class'] });
+  // (si lo que cambió es solo el dibujo de la planta, que se rearma entero en cada movimiento del cursor al copiar o
+  //  mover, las cartas no se movieron: alcanza con separar los rótulos del dibujo, sin medir todas las cartas)
+  let cuadroRotulos = 0;
+  // (un atributo puesto con el mismo valor, o una lista rearmada con los mismos textos, no mueve nada)
+  const sinCambio = (m: MutationRecord) => (m.type === 'attributes' ? (m.target as Element).getAttribute(m.attributeName!) === m.oldValue
+    : m.type === 'childList' && m.target !== svg && !svg.contains(m.target) && [...m.removedNodes].map(x => x.textContent).join('') === [...m.addedNodes].map(x => x.textContent).join(''));
+  new MutationObserver(ms => {
+    const fuera = ms.filter(m => !(m.target === barra && m.attributeName === 'class') && !sinCambio(m));
+    if (!fuera.length) return;
+    if (fuera.every(m => m.target === svg || svg.contains(m.target))) { if (!cuadroRotulos && !cuadroAcomodar) cuadroRotulos = requestAnimationFrame(() => { cuadroRotulos = 0; separarRotulos(); }); return; }
+    pedirAcomodar();
+  }).observe(cont, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['hidden', 'class'] });
   svg.addEventListener('pointerdown', ev => {
     if (modo === 'insertar' && ev.button === 0) {
       ev.preventDefault();
@@ -4196,7 +4481,9 @@ export function montarPlanta(cont: HTMLElement) {
       const excl = new Set(arrastreNodo.orig.map(o => o.id));
       const q = pegarNodo(ev, excl);
       const dx = q.x - arrastreNodo.p.x, dy = q.y - arrastreNodo.p.y;
+      if (!arrastreNodo.foto) arrastreNodo.foto = structuredClone(estado.proyecto.muros);
       arrastreNodo.orig.forEach(o => { const w = estado.proyecto.muros.find(x => x.id === o.id); if (w) { w.x = +(o.x + dx).toFixed(3); w.y = +(o.y + dy).toFixed(3); } });
+      seguirAlArrastrar(arrastreNodo.foto, new Set(arrastreNodo.orig.map(o => o.id)), ev.altKey);
       cursor = q; pedirDibujo();
       return;
     }
@@ -4208,7 +4495,13 @@ export function montarPlanta(cont: HTMLElement) {
         const k = arrastreV, a = v[k], dx = aj(q.x) - a.x, dy = aj(q.y) - a.y, pr = v[(k - 1 + v.length) % v.length];
         if (a.c1) a.c1 = { x: a.c1.x + dx, y: a.c1.y + dy };
         if (pr.c2) pr.c2 = { x: pr.c2.x + dx, y: pr.c2.y + dy };
-        a.x = aj(q.x); a.y = aj(q.y); pedirDibujo();
+        a.x = aj(q.x); a.y = aj(q.y);
+        // a 90°: si el lado hacia un vecino queda casi horizontal o vertical, exacto (Mayúsculas lo apaga en el momento)
+        if (dc.orto !== ev.shiftKey) {
+          const sig = v[(k + 1) % v.length], o = alinear90(a, pr.b || pr.c2 ? null : pr, a.b || a.c1 ? null : sig);
+          if (o.h || o.v) { const ddx = o.p.x - a.x, ddy = o.p.y - a.y; if (a.c1) a.c1 = { x: a.c1.x + ddx, y: a.c1.y + ddy }; if (pr.c2) pr.c2 = { x: pr.c2.x + ddx, y: pr.c2.y + ddy }; a.x = o.p.x; a.y = o.p.y; }
+        }
+        pedirDibujo();
       }
       return;
     }
@@ -4217,11 +4510,15 @@ export function montarPlanta(cont: HTMLElement) {
     const snap = (v: number) => aj(v);
     const m = estado.proyecto.muros.find(x => x.id === arrastre!.id);
     if (!m) return;
+    // (cómo estaba todo al empezar: los muros que llegaban al que se mueve lo siguen, ver seguirUniones.ts)
+    if (!arrastre.foto) arrastre.foto = structuredClone(estado.proyecto.muros);
     m.x = +snap(arrastre.x0 + q.x - arrastre.mx).toFixed(2);
     m.y = +snap(arrastre.y0 + q.y - arrastre.my).toFixed(2);
     // el grupo se mueve entero
     const dx = m.x - arrastre.x0, dy = m.y - arrastre.y0;
     arrastre.otros.forEach(o => { const w = estado.proyecto.muros.find(x => x.id === o.id); if (w) { w.x = +(o.x + dx).toFixed(2); w.y = +(o.y + dy).toFixed(2); } });
+    // las uniones se mantienen: los que llegaban en L o en T se estiran o se acortan (con Alt se sueltan)
+    seguirAlArrastrar(arrastre.foto, new Set([arrastre.id, ...arrastre.otros.map(o => o.id)]), ev.altKey);
     pedirDibujo();
   });
   const soltar = () => { umbral = null; if (arrAb) { const mv = arrAb.movio; arrAb = null; if (mv) estado.cambiar(); armarPanelCal(); return; } if (arrastreNodo) { arrastreNodo = null; cursor = null; destinoIman = null; estado.cambiar(); return; } if (arrastre) { arrastre = null; estado.cambiar(); } if (arrastreV !== null) { arrastreV = null; estado.cambiar(); if (modo === 'silueta') armarPanelSil(); } };

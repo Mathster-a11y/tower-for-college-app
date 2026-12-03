@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 380" width="980" height="380">
+<defs><pattern id="rayado" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#e8890c" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="7" stroke="#e8890c" stroke-width="2.4"/></pattern>
+<marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6670"/></marker></defs>
+<rect width="980" height="380" fill="#ffffff"/>
+<text x="24" y="32" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2933">Figura 2 · Las uniones que la app ya resuelve hoy (dibujadas con juntas.ts, el motor real)</text>
+<clipPath id="r1"><rect x="24" y="60" width="300" height="260"/></clipPath><g clip-path="url(#r1)">
+<polygon points="146.63,226.49 288.04,226.49 288.04,203.68 146.63,203.68" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="155.75,203.68 155.75,78.25 146.63,78.25 146.63,203.68" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<line x1="151.19" y1="215.09" x2="288.04" y2="215.09" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="151.19" y1="215.09" x2="151.19" y2="78.25" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+</g>
+<text x="34" y="340" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">L con espesores distintos</text>
+<text x="34" y="360" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">pasa el ala (perpendicular al viento A)</text>
+<clipPath id="r2"><rect x="344" y="60" width="300" height="260"/></clipPath><g clip-path="url(#r2)">
+<polygon points="379.96,224.21 562.42,224.21 562.42,205.96 379.96,205.96" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="475.75,205.96 475.75,78.25 466.63,78.25 466.63,205.96" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<line x1="379.96" y1="215.09" x2="562.42" y2="215.09" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="471.19" y1="215.09" x2="471.19" y2="78.25" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+</g>
+<text x="354" y="340" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">T</text>
+<text x="354" y="360" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">el que llega se corta contra la cara</text>
+<clipPath id="r3"><rect x="664" y="60" width="300" height="260"/></clipPath><g clip-path="url(#r3)">
+<polygon points="699.96,224.21 882.42,224.21 882.42,205.96 699.96,205.96" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="796.89,306.32 796.89,224.21 785.49,224.21 785.49,306.32" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="796.89,205.96 796.89,123.86 785.49,123.86 785.49,205.96" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<line x1="699.96" y1="215.09" x2="882.42" y2="215.09" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="791.19" y1="306.32" x2="791.19" y2="123.86" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+</g>
+<text x="674" y="340" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">X</text>
+<text x="674" y="360" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">el que no pasa queda en dos</text>
+</svg>

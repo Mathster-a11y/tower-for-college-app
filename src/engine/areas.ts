@@ -79,7 +79,22 @@ function aBorde(q: Punto, pol: Punto[]): number {
  * (etapa 08); el resto, al muro más cercano. La franja se mide desde el contorno de afuera (la envolvente convexa de
  * la losa, por donde pasa el exo): las muescas de la losa (los atrios del Gherkin) no la corren hacia adentro.
  */
+/**
+ * memoria: con «áreas automáticas» se piden en cada cambio del proyecto (copiar, mover, editar un dato) y tardan; solo
+ * cambian si cambia lo que leen (los muros, salvo su propia área; los niveles, los huecos y la franja del exo)
+ */
+const memoAreas = new Map<string, AreasInfluencia>();
 export function areasInfluencia(p: Proyecto, i: number, paso = 0.25): AreasInfluencia {
+  const clave = JSON.stringify([i, paso, p.muros.map(m => ({ ...m, areaInf: 0 })), p.niveles, p.huecosLosa ?? null, p.exo?.losas ?? null, p.exo?.circular ?? null, p.exo?.cortes ?? null, p.lofts ?? null]);
+  let r = memoAreas.get(clave);
+  if (!r) {
+    r = areasInfluenciaSin(p, i, paso);
+    if (memoAreas.size > 24) memoAreas.clear();
+    memoAreas.set(clave, r);
+  }
+  return r;
+}
+function areasInfluenciaSin(p: Proyecto, i: number, paso: number): AreasInfluencia {
   const zFund = p.niveles[p.niveles.length - 1]?.cota ?? 0, zTop = p.niveles[0]?.cota ?? 0;
   const z = p.niveles[i]?.cota ?? 0;
   const ms = p.muros.filter(m => presenteEn(m, z, zFund, zTop));
@@ -99,6 +114,15 @@ export function areasInfluencia(p: Proyecto, i: number, paso = 0.25): AreasInflu
   const xMed = (Math.min(...xs) + Math.max(...xs)) / 2, yRot = Math.max(...ys) - fr / 2;
   let rotExo: Punto | null = null, dRot = Infinity;
   let total = 0, enHuecos = 0;
+  // la forma de cada muro, una vez (antes se rearmaban sus rectángulos en cada cuadradito: miles de veces por nivel)
+  const formas = ms.map(m => (tipoDe(m) === 'tubo-circ' ? { c: true as const, x: m.x, y: m.y, r: m.largo / 2, rs: [] as ReturnType<typeof rectangulos> } : { c: false as const, x: 0, y: 0, r: 0, rs: rectangulos(m) }));
+  const dist = (q: Punto, n: number) => {
+    const f = formas[n];
+    if (f.c) return Math.max(0, Math.hypot(q.x - f.x, q.y - f.y) - f.r);
+    let d = Infinity;
+    for (const r of f.rs) { const v = Math.hypot(Math.max(0, Math.abs(q.x - r.x) - r.ax / 2), Math.max(0, Math.abs(q.y - r.y) - r.ay / 2)); if (v < d) d = v; }
+    return d;
+  };
   for (let j = 0; j < ny; j++) for (let k = 0; k < nx; k++) {
     const q = { x: x0 + (k + 0.5) * paso, y: y0 + (j + 0.5) * paso };
     if (!dentro(q, pol)) continue;
@@ -111,7 +135,7 @@ export function areasInfluencia(p: Proyecto, i: number, paso = 0.25): AreasInflu
       if (dr < dRot) { dRot = dr; rotExo = q; }
     } else if (ms.length) {
       let dMin = Infinity;
-      ms.forEach((m, n) => { const d = distancia(q, m); if (d < dMin - 1e-9) { dMin = d; mejor = n; } });
+      for (let n = 0; n < ms.length; n++) { const d = dist(q, n); if (d < dMin - 1e-9) { dMin = d; mejor = n; } }
     } else if (iExo >= 0) mejor = iExo;   // arriba del núcleo, toda la losa cuelga del exo
     if (mejor < 0) continue;
     duenio[j * nx + k] = mejor;
@@ -125,7 +149,7 @@ export function areasInfluencia(p: Proyecto, i: number, paso = 0.25): AreasInflu
     area[id] = Math.round(area[id] * 100) / 100;
   });
   // borde entre dos dueños: muro contra muro, donde las distancias se igualan; contra el exo, donde termina su franja
-  const g = (o1: number, o2: number, q: Punto) => (o1 === iExo ? aBorde(q, contornoExo) - fr : o2 === iExo ? fr - aBorde(q, contornoExo) : distancia(q, ms[o1]) - distancia(q, ms[o2]));
+  const g = (o1: number, o2: number, q: Punto) => (o1 === iExo ? aBorde(q, contornoExo) - fr : o2 === iExo ? fr - aBorde(q, contornoExo) : dist(q, o1) - dist(q, o2));
   const corte = (o1: number, q1: Punto, o2: number, q2: Punto) => {
     if (o1 < 0 || o2 < 0 || o1 === o2) return 0.5;
     const a1 = g(o1, o2, q1), a2 = g(o1, o2, q2);

@@ -36,6 +36,9 @@ import { panelExo, centroExo, estadoExo, momentoTabiques, exoEnElCalculo, datosE
 import { centroCirsoc102, panelCirsoc102 } from './cirsoc102';
 import { centroFlexCirsoc, panelFlexCirsoc } from './cirsoc201';
 import { centroRigidezFem, panelRigidezFem, seccionRepartoFem } from './fem';
+import { cuadroRigidez } from '../engine/rigidezRelativa';
+import type { Proyecto } from '../engine/modelo';
+import type { Asignacion } from '../engine/mapping';
 import { centroCombinado, panelCombinado } from './combinado';
 
 /** los métodos que verifican el hormigón con el CIRSOC 201 (CIRSOC y FEM) */
@@ -406,6 +409,23 @@ const estabilidad: Etapa = {
 };
 
 // ------------------------------------------------------------------ 05 Rigidez
+/** cuadro «Rigidez relativa en planta» (como el 4.4 de la guía): núcleos y tubos arriba, con su alma y sus alas */
+function tablaRigidezRelativa(p: Proyecto, asig: Asignacion, dir: 'A' | 'B', Jde: (x: Asignacion['piezas'][number]) => number): HTMLElement {
+  const q = cuadroRigidez(p, asig, dir, Jde);
+  const t = h('table', { class: 'tabla rigidez-relativa' });
+  t.append(h('thead', {}, h('tr', {}, h('th', {}, 'Elemento'), h('th', { colspan: '2' }, 'Jxx (m⁴)'), h('th', {}, 'Rigidez relativa'), h('th', {}, 'Rigidez relativa (%)'))));
+  const tb = h('tbody'), num = (x: number, dd: number) => h('td', { class: 'n' }, fmt(x, dd));
+  q.filas.forEach(x => {
+    if (x.alma !== undefined && x.alas !== undefined) {
+      tb.append(h('tr', { class: 'nucleo' }, h('th', { rowspan: '2', scope: 'row' }, x.nombre), h('td', { class: 'sub' }, 'Alma'), num(x.alma, 2), h('td', { class: 'n', rowspan: '2' }, fmt(x.rel, 2)), h('td', { class: 'n', rowspan: '2' }, `${fmt(x.rel * 100, 1)} %`)),
+        h('tr', { class: 'nucleo' }, h('td', { class: 'sub' }, 'Alas'), num(x.alas, 2)));
+    } else tb.append(h('tr', { class: x.nucleo ? 'nucleo' : '' }, h('th', { scope: 'row' }, x.nombre), h('td', { class: 'n', colspan: '2' }, fmt(x.J, 2)), num(x.rel, 2), h('td', { class: 'n' }, `${fmt(x.rel * 100, 1)} %`)));
+  });
+  tb.append(h('tr', { class: 'suma' }, h('th', { scope: 'row' }, 'Σ'), h('td', { class: 'n', colspan: '2' }, fmt(q.SJ, 2)), num(q.SJ > 0 ? 1 : 0, 2), h('td', { class: 'n' }, q.SJ > 0 ? '100 %' : '—')));
+  t.append(tb);
+  const nota = h('p', { class: 'nota' }, `Viento ${dir}. Arriba, los núcleos y tubos (Jxx partido en lo que pone el alma, paralela al viento, y lo que ponen las alas, con Steiner al baricentro de la pieza). No entran las piezas fuera del cálculo${q.chicas.n ? ` ni ${q.chicas.n === 1 ? 'una pieza' : `${q.chicas.n} piezas`} con J < 1 m⁴ (${q.chicas.n === 1 ? 'suma' : 'suman'} ${fmt(q.chicas.J, 2)} m⁴, el ${fmt((100 * q.chicas.J) / (q.SJtodas || 1), 1)} % del ΣJ del cálculo, ${fmt(q.SJtodas, 2)} m⁴): la rigidez relativa es sobre las del cuadro` : ''}.`);
+  return h('div', {}, h('div', { class: 'scroll' }, t), nota);
+}
 const rigidezE: Etapa = {
   id: 'rigidez', nro: '05', nombre: 'Rigidez', rol: '--r-rigidez', dependeDir: true, conFuente: true,
   icono: '<path d="M6 4h14M6 20h14M13 4v16"/>',
@@ -435,6 +455,7 @@ const rigidezE: Etapa = {
     const piezasDir = d.asig.piezas.filter(x => x.dir === d.dir && x.filaHoja !== null);
     const Jp = (i: number) => (d.dir === 'A' ? d.R.jpar : d.R.jort).filas[i].AY;
     const tot = piezasDir.reduce((s, x) => s + Jp(x.filaHoja!), 0);
+    c.append(seccion('Rigidez relativa en planta', tablaRigidezRelativa(d.p, d.asig, d.dir, x => (x.filaHoja !== null ? Jp(x.filaHoja) : 0))).el);
     const t = tablaValores(['Pieza', 'Molde', 'J (m⁴)', '% de ΣJ'], piezasDir.map(x => [x.nombre, x.molde, Jp(x.filaHoja!), (Jp(x.filaHoja!) / tot) * 100]), [0, 0, 3, 1]);
     t.setAttribute('open', '');
     c.append(seccion('J de cada pieza', t).el);

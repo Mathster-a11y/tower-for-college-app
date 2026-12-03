@@ -240,3 +240,21 @@ describe('carpintería por el borde exterior', () => {
     expect(cerrarEntrantes(L, 6)).toBe(L);
   });
 });
+
+describe('panelería: dintel, parteluces y marcos (pedido del usuario, 30/11)', () => {
+  it('el dintel es una fila opaca arriba de cada piso y los parteluces dividen los paños de vidrio', async () => {
+    const { ejemploPlanta34 } = await import('./ejemplo34');
+    const p = ejemploPlanta34();
+    const base = { modulo: 1.5, antepecho: 0.9 };
+    const b = bandasFachada(p, prepararSecciones);
+    const sin = calcularPaneleria(b, base), con = calcularPaneleria(b, { ...base, dintel: 0.4, parteluces: 2 });
+    // con dintel, más paños opacos (uno más por columna de paños en cada piso) y menos vidrio
+    expect(con.opacos.n).toBeGreaterThan(sin.opacos.n);
+    expect(con.vidrio.area).toBeLessThan(sin.vidrio.area);
+    expect(con.opacos.area + con.vidrio.area).toBeCloseTo(sin.opacos.area + sin.vidrio.area, 3);
+    // dos parteluces por paño de vidrio, cada uno del alto de su paño
+    expect(sin.secundarios.length).toBe(0);
+    expect(con.secundarios.length).toBe(2 * con.vidrio.n);
+    con.secundarios.forEach(([a, c]) => expect(Math.abs(c.z - a.z)).toBeGreaterThan(0.2));
+  });
+});

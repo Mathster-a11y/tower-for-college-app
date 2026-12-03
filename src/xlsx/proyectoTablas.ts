@@ -38,6 +38,8 @@ const DATOS_EXO: [string, string, (x: Exo) => Valor, (x: Exo, v: Valor) => void]
   ['Paso de los nudos (m)', 'diagrid: separación horizontal de los nudos (manda sobre «vanos»)', x => x.pasoH ?? null, (x, v) => { const n = num(v); if (n) x.pasoH = n; }],
   ['Alas', 'tubo (fichas B, C, D): columnas intermedias de cada cara perpendicular al viento', x => x.alas ?? null, (x, v) => { const n = num(v); if (n !== null) x.alas = n; }],
   ['Caras siguen la planta', 'sí: las caras toman el B y el L de cada nivel (columnas de esquina inclinadas)', x => b2s(x.anchoVariable), (x, v) => { if (sino(v)) x.anchoVariable = true; }],
+  ['El exo sigue', 'malla (ficha M) y diagrid circular (ficha A): «carpintería» (el vidrio de cada nivel) o «losas» (el borde de las losas, el loft que las une); vacío: la malla, la carpintería, y el diagrid circular, las losas', x => (x.sigue === 'carpinteria' ? 'carpintería' : x.sigue === 'losas' ? 'losas' : null), (x, v) => { const t = norm(v); if (t.startsWith('carpinter')) x.sigue = 'carpinteria'; else if (t.startsWith('losa')) x.sigue = 'losas'; }],
+  ['El exo va (respecto del contorno)', 'malla y diagrid circular: «por fuera» (la cara interior de las barras toca el contorno), «por dentro» (la exterior) o vacío: en el eje', x => (x.lado === 'fuera' ? 'por fuera' : x.lado === 'dentro' ? 'por dentro' : null), (x, v) => { const t = norm(v); if (t.includes('fuera')) x.lado = 'fuera'; else if (t.includes('dentro')) x.lado = 'dentro'; }],
   ['Material', 'acero u hormigón', x => x.material ?? null, (x, v) => { const t = norm(v); if (t === 'acero' || t === 'hormigon') x.material = t; }],
   ['Peso específico (t/m³)', 'vacío = 7,85 el acero y 2,4 el hormigón', x => x.gamma ?? null, (x, v) => { const n = num(v); if (n) x.gamma = n; }],
   ['Tubos sin costura', 'sí: límites de la pared de la Tabla 2.2.1 del CIRSOC 302 para tubos sin costura', x => b2s(x.sinCostura), (x, v) => { if (sino(v)) x.sinCostura = true; }],
@@ -118,19 +120,22 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
   ['Parapeto (m)', 'parapeto o baranda sobre la última losa: se suma a la altura de influencia de la azotea (vacío = 0)', p => p.sitio.parapeto ?? null, (p, v) => { const x = num(v); if (x && x > 0) p.sitio.parapeto = x; else delete p.sitio.parapeto; }],
   ['Exo: ficha', 'exoesqueleto: A diagrid, B mega-marcos, C mega-columnas y cinturones, D tubo en X, E chevrones al mástil, F núcleo con outriggers, T tubo en tubo, M malla sobre la fachada, L libre (barra por barra; vacío = sin exoesqueleto)', p => p.exo?.tipo ?? null,
     (p, v) => { const t = txt(v).toUpperCase(); if (['A', 'B', 'C', 'D', 'E', 'F', 'T', 'M', 'L'].includes(t)) p.exo = { ...structuredClone(EXO_POR_DEFECTO), ...(p.exo ?? {}), tipo: t as TipoExo }; else delete p.exo; }],
-  ['Exo: malla (ficha M)', 'la malla sobre la fachada, en JSON: patron (diagrid, columnas o hexagrid), nudos, nudosArriba, esquinas, giro (°), hasta (m), arriostrada (losas atadas), sacadas (barras sacadas a mano)',
+  ['Exo: malla (ficha M)', 'la malla sobre la fachada, en JSON: patron (diagrid, columnas, hexagrid, warren o diagridColumnas), nudos, nudosArriba, esquinas, giro (°), inicio (°), anillosMedio, hasta (m), arriostrada (losas atadas), sacadas (barras sacadas a mano)',
     p => (p.exo?.malla ? JSON.stringify(p.exo.malla) : null),
     (p, v) => {
       if (!p.exo || !txt(v)) return;
       try {
         const x = JSON.parse(txt(v)), n = Number(x?.nudos);
-        if (!x || !['diagrid', 'columnas', 'hexagrid'].includes(x.patron) || !(n >= 3)) return;
+        if (!x || !['diagrid', 'columnas', 'hexagrid', 'warren', 'diagridColumnas', 'espiral'].includes(x.patron) || !(n >= 3)) return;
         const m: NonNullable<NonNullable<Proyecto['exo']>['malla']> = { patron: x.patron, nudos: Math.round(n) };
         if (typeof x.esquinas === 'boolean') m.esquinas = x.esquinas;
         if (typeof x.arriostrada === 'boolean') m.arriostrada = x.arriostrada;
         if (Number.isFinite(x.giro)) m.giro = x.giro;
+        if (Number.isFinite(x.inicio)) m.inicio = x.inicio;
+        if (typeof x.anillosMedio === 'boolean') m.anillosMedio = x.anillosMedio;
         if (Number.isFinite(x.hasta) && x.hasta > 0) m.hasta = x.hasta;
         if (Number.isFinite(x.nudosArriba) && x.nudosArriba >= 3) m.nudosArriba = Math.round(x.nudosArriba);
+        if (x.sigue === 'losas' || x.sigue === 'carpinteria') m.sigue = x.sigue;
         if (Array.isArray(x.sacadas)) m.sacadas = x.sacadas.filter((k: unknown): k is string => typeof k === 'string' && /^[a-z]+\|-?\d+:\d+\|-?\d+:\d+$/.test(k));
         p.exo.malla = m;
       } catch { /* texto que no es JSON: se ignora */ }
@@ -185,6 +190,8 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
     p => { const q = p.paneleria; if (!q) return null; const f = (x: number) => String(x).replace('.', ','); const base = [f(q.modulo), f(q.antepecho ?? 0), f(q.intermedios ?? 0)]; return (q.regla === 'fijo' ? [...base, 'fijo', q.origen ?? 'centro', f(q.desfase ?? 0)] : base).join('; '); },
     (p, v) => { if (!txt(v)) return; const xs = txt(v).split(';').map(x => x.trim()); const [m, a, i] = xs.map(x => num(x)); if (m === null || m === undefined || !(m > 0)) return; const q: NonNullable<Proyecto['paneleria']> = { modulo: m, antepecho: a ?? 0, intermedios: i ?? 0 }; if ((xs[3] ?? '').toLowerCase() === 'fijo') { q.regla = 'fijo'; const o = (xs[4] ?? '').toLowerCase(); if (o === 'inicio' || o === 'fin' || o === 'centro') q.origen = o; const d = num(xs[5]); if (d) q.desfase = d; } p.paneleria = q; }],
   ['Panelería: alabeo máximo (mm)', 'cuánto puede salirse del plano un paño: 5 = plano (vacío), 15 = curvado en frío, «libre» = sin límite', p => (p.paneleria?.alabeoMax === -1 ? 'libre' : p.paneleria?.alabeoMax ? +(p.paneleria.alabeoMax * 1000).toFixed(1) : null), (p, v) => { if (!p.paneleria || !txt(v)) return; if (txt(v).toLowerCase() === 'libre') { p.paneleria.alabeoMax = -1; return; } const x = num(v); if (x && x > 0) p.paneleria.alabeoMax = x / 1000; }],
+  ['Panelería: dintel, parteluces y marcos', 'dintel opaco (m); parteluces por paño; cara y profundidad del marco (mm; vacío = sin marcos)', p => { const q = p.paneleria; if (!q || !(q.dintel || q.parteluces || q.marco)) return null; const f = (x: number) => String(+x.toFixed(4)).replace('.', ','); return [f(q.dintel ?? 0), String(q.parteluces ?? 0), ...(q.marco ? [f(q.marco.cara * 1000), f(q.marco.prof * 1000)] : [])].join('; '); },
+    (p, v) => { if (!p.paneleria || !txt(v)) return; const [d, n, c, pr] = txt(v).split(';').map(x => num(x.trim())); if (d && d > 0) p.paneleria.dintel = d; if (n && n > 0) p.paneleria.parteluces = Math.min(8, Math.round(n)); if (c && pr && c > 0 && pr > 0) p.paneleria.marco = { cara: c / 1000, prof: pr / 1000 }; }],
   ['Panelería: caras', 'ajustes por cara de la fachada, en JSON: id (azimut°·inclinación°·distancia), tipo (vidrio, opaca o abierta) y módulo; vacío = ninguno', p => (p.paneleria?.caras?.length ? JSON.stringify(p.paneleria.caras) : null), (p, v) => { if (!p.paneleria || !txt(v)) return; try { const x = JSON.parse(txt(v)); if (Array.isArray(x)) p.paneleria.caras = x.filter(c => c && typeof c.id === 'string'); } catch { /* no es JSON */ } }],
   ['Carpintería: retiro de la losa (m)', 'la carpintería de cada nivel sigue a su losa, metida estos metros (vacío = a mano)', p => p.carpinteriaRetiro ?? null, (p, v) => { const x = num(v); if (x !== null) p.carpinteriaRetiro = x; }],
   ['Juntas entre muros', 'qué pasa en cada encuentro: «M1|M2=inglete; M3|M4=pasaA» (pasaA: pasa el primero; vacío = el convenio por defecto)', p => (p.juntas && Object.keys(p.juntas).length ? Object.entries(p.juntas).map(([k, v]) => `${k}=${v}`).join('; ') : null),
@@ -206,7 +213,7 @@ function medLeer(s: string): MedidasPieza {
 }
 
 const CAB_MUROS = ['Muro', 'Dir.', 'x (m)', 'y (m)', 'Largo (m)', 'Espesor (m)', 'Llega', 'Área inf. (m²)', 'Pieza A', 'Pegado a (A)', 'Pieza B', 'Pegado a (B)', 'Tipo', 'Lado y',
-  'Desde', 'Hasta', 'Rol A', 'Rol B', 'Pórtico', 'Grupo', 'Pieza tipo', 'Medidas de la pieza', 'Vano con', 'Vano ancho (m)', 'Vano tipo', 'Grupo de dibujo', 'Ref. componente', 'Espesor en altura', 'Línea de referencia', 'Aberturas', 'Calado (J)', 'Solo gravedad'];
+  'Desde', 'Hasta', 'Rol A', 'Rol B', 'Pórtico', 'Grupo', 'Pieza tipo', 'Medidas de la pieza', 'Vano con', 'Vano ancho (m)', 'Vano tipo', 'Grupo de dibujo', 'Ref. componente', 'Espesor en altura', 'Línea de referencia', 'Aberturas', 'Calado (J)', 'Solo gravedad', 'Extensiones (m)'];
 const CAB_CONT = ['Elemento', 'Clase', 'Anillo', 'Nº', 'x (m)', 'y (m)', 'b (arco)', 'c1 x', 'c1 y', 'c2 x', 'c2 y'];
 
 /** las tablas del proyecto, listas para escribir en la planilla o en Google Sheets */
@@ -216,8 +223,8 @@ export function tablasProyecto(p: Proyecto): Tabla[] {
   out.push({ nombre: T.proyecto, anchos: [26, 16, 70], filas: [['Dato', 'Valor', 'Qué es'], ...DATOS.map(([k, q, g]) => [k, g(p) ?? null, q] as Valor[]),
     [], ['Estas hojas «T3D …» guardan la torre completa: con ellas la app vuelve a armar el proyecto. Se pueden editar; la app las lee al abrir la planilla.']] });
   if (p.exo) out.push({ nombre: T.exo, anchos: [30, 34, 70], filas: [['Dato', 'Valor', 'Qué es'], ...DATOS_EXO.map(([k, q, g]) => [k, g(p.exo!) ?? null, q] as Valor[])] });
-  out.push({ nombre: T.niveles, anchos: [14, 10, 10, 10, 12, 12, 12, 12, 14, 14, 10], filas: [['Nivel', 'Cota (m)', 'B (m)', 'L (m)', 'Pisos reales', 'Corrido x (m)', 'Corrido y (m)', 'Silueta a mano', 'Carpintería a mano', 'Voladizo a propósito', 'Sin losa'], ...p.niveles.map(n => [n.nombre, n.cota, n.B ?? null, n.L ?? null, n.pisos && n.pisos > 1 ? n.pisos : null, n.dx || null, n.dy || null, n.manual ? SI : null, n.carpManual ? SI : null, n.carpVoladizo ? SI : null, n.sinLosa ? SI : null])] });
-  out.push({ nombre: T.muros, anchos: [10, 6, 9, 9, 9, 9, 7, 13, 10, 12, 10, 12, 11, 8, 10, 10, 9, 9, 8, 10, 11, 28, 10, 12, 9, 14, 14, 30, 12, 34, 10, 12], filas: [CAB_MUROS, ...p.muros.map(m => [
+  out.push({ nombre: T.niveles, anchos: [14, 10, 10, 10, 12, 12, 12, 12, 14, 14, 10, 30], filas: [['Nivel', 'Cota (m)', 'B (m)', 'L (m)', 'Pisos reales', 'Corrido x (m)', 'Corrido y (m)', 'Silueta a mano', 'Carpintería a mano', 'Voladizo a propósito', 'Sin losa', 'Barandas'], ...p.niveles.map(n => [n.nombre, n.cota, n.B ?? null, n.L ?? null, n.pisos && n.pisos > 1 ? n.pisos : null, n.dx || null, n.dy || null, n.manual ? SI : null, n.carpManual ? SI : null, n.carpVoladizo ? SI : null, n.sinLosa ? SI : null, n.barandas ? JSON.stringify(n.barandas) : null])] });
+  out.push({ nombre: T.muros, anchos: [10, 6, 9, 9, 9, 9, 7, 13, 10, 12, 10, 12, 11, 8, 10, 10, 9, 9, 8, 10, 11, 28, 10, 12, 9, 14, 14, 30, 12, 34, 10, 12, 16], filas: [CAB_MUROS, ...p.muros.map(m => [
     m.id, m.dir, m.x, m.y, m.largo, m.espesor, m.llega ? SI : 'no', m.areaInf, m.piezaA || null, m.pegadoA || null, m.piezaB || null, m.pegadoB || null,
     TIPO_TXT[m.tipo ?? 'tabique'], m.tipo === 'tubo-rect' ? m.ladoY ?? null : null, nombreNivel(m.zDesde), nombreNivel(m.zHasta),
     m.rolA || null, m.rolB || null, b2s(m.portico), m.grupo ?? null, m.pieza?.tipo ?? null, m.pieza ? medTxt(m.pieza.med) : null,
@@ -232,6 +239,8 @@ export function tablasProyecto(p: Proyecto): Tabla[] {
     m.caladoJ === 'corte' ? 'corte' : null,
     // solo de gravedad: no forma pieza a propósito (no avisa)
     b2s(!!m.soloGravedad),
+    // extensiones más allá del nudo: «inicio=0,5; fin=1» (el largo ya las incluye)
+    m.extIni || m.extFin ? [m.extIni ? `inicio=${String(m.extIni).replace('.', ',')}` : '', m.extFin ? `fin=${String(m.extFin).replace('.', ',')}` : ''].filter(Boolean).join('; ') : null,
   ] as Valor[])] });
   const cont: Valor[][] = [CAB_CONT];
   const vert = (el: string, clase: string, anillo: number, v: { x: number; y: number; b?: number; c1?: { x: number; y: number }; c2?: { x: number; y: number } }[]) =>
@@ -293,6 +302,9 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
     if (sino(g('Carpintería a mano'))) n.carpManual = true;
     if (sino(g('Voladizo a propósito'))) n.carpVoladizo = true;
     if (sino(g('Sin losa'))) n.sinLosa = true;
+    // barandas (solo dibujo): en JSON, como las guarda el proyecto
+    const bar = g('Barandas');
+    if (typeof bar === 'string' && bar.trim()) { try { const x = JSON.parse(bar); if (x && Array.isArray(x.lados)) n.barandas = x; } catch { /* no es JSON */ } }
     // torre inclinada o corrida (Diseño → Perfil): cuánto se corre el nivel respecto de PB
     const dx = num(g('Corrido x (m)')), dy = num(g('Corrido y (m)'));
     if (dx) n.dx = dx;
@@ -349,6 +361,11 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
     }
     if (norm(g('Calado (J)')).startsWith('corte')) m.caladoJ = 'corte';
     if (sino(g('Solo gravedad'))) m.soloGravedad = true;
+    txt(g('Extensiones (m)')).split(';').map(x => x.trim()).filter(Boolean).forEach(par => {
+      const [k, v] = par.split('=').map(x => x.trim()), x = num(v ?? '');
+      if (x !== null && x > 0 && x < m.largo) { if (/^ini/i.test(k)) m.extIni = x; else if (/^fin/i.test(k)) m.extFin = x; }
+      else avisos.push(`Muro ${id}: no entendí la extensión «${par}» (formato: inicio=0,5; fin=1).`);
+    });
     return m;
   });
   // contornos
