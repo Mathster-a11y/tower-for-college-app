@@ -49,7 +49,7 @@ export function correcciones2025(): Correccion[] {
   t('V3', 'p conj B', 'S3');
   t('V4', 'ton/m2', 'S4');
   const lb = `${q(HC.mnyq)}!E54/${q(HC.mnyq)}!F54`;
-  c.push({ error: 13, hoja: HC.viento, celda: 'U4', formula: `IF(${q(HC.mnyq)}!F54>0,${cpFormula(lb)},L4)`, estiloDe: 'L4' });
+  c.push({ error: 13, hoja: HC.viento, celda: 'U4', formula: `IF(${q(HC.mnyq)}!F54>0,${cpFormula(lb)},L4)`, estiloDe: 'L5' });
   for (let r = 5; r <= 55; r++) {
     c.push({ error: 13, hoja: HC.viento, celda: `U${r}`, formula: `N${r}*J${r}*$U$4`, estiloDe: `Q${r}` });
     c.push({ error: 13, hoja: HC.viento, celda: `V${r}`, formula: `(P${r}-U${r})/10000`, estiloDe: `S${r}` });
@@ -107,7 +107,7 @@ export function correccionesAnterior(): Correccion[] {
   t('U3', 'CP succion B', 'Q3');
   t('V3', 'p conj B', 'S3');
   t('V4', 'ton/m2', 'S4');
-  c.push({ error: 13, hoja: HC.viento, celda: 'U4', formula: `IF(${M}!F54>0,${cpFormula(`${M}!E54/${M}!F54`)},L4)`, estiloDe: 'L4' });
+  c.push({ error: 13, hoja: HC.viento, celda: 'U4', formula: `IF(${M}!F54>0,${cpFormula(`${M}!E54/${M}!F54`)},L4)`, estiloDe: 'L5' });
   for (let r = 5; r <= 55; r++) {
     c.push({ error: 13, hoja: HC.viento, celda: `U${r}`, formula: `N${r}*J${r}*$U$4`, estiloDe: `Q${r}` });
     c.push({ error: 13, hoja: HC.viento, celda: `V${r}`, formula: `(P${r}-U${r})/10000`, estiloDe: `S${r}` });
@@ -154,6 +154,90 @@ async function rutasHojas(zip: JSZip): Promise<Record<string, string>> {
     if (t) out[desescaparXml(m[1])] = 'xl/' + t[1].replace(/^\/?xl\//, '');
   }
   return out;
+}
+
+/** filas de títulos de cada hoja (las de la columna «Nº» y los nombres de las magnitudes) */
+const FILAS_TITULO: Record<string, number[]> = {
+  [HC.viento]: [2, 3, 4], [HC.mnyq]: [2, 3], [HC.jpar]: [1, 2, 3], [HC.jort]: [1, 2, 3],
+  [HC.rotA]: [2, 3, 4, 26], [HC.rotB]: [2, 3, 4, 26], [HC.flex]: [1, 2, 3],
+};
+
+const numCol = (c: string) => [...c].reduce((x, ch) => x * 26 + ch.charCodeAt(0) - 64, 0);
+
+/**
+ * Pedido del usuario (03/12): que los títulos se lean sin ensanchar las columnas. En las filas de títulos, cada texto
+ * pasa a «ajustar texto» (varios renglones) y la fila toma el alto que necesita. Anchos, colores y letras no cambian.
+ */
+async function ajustarTitulos(zip: JSZip, rutas: Record<string, string>) {
+  const stylesF = zip.file('xl/styles.xml')!;
+  let styles = await stylesF.async('string');
+  const bloque = /<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/.exec(styles)!;
+  const xfs = [...bloque[2].matchAll(/<xf\b[^>]*?\/>|<xf\b[\s\S]*?<\/xf>/g)].map(m => m[0]);
+  const fuentes = [...(/<fonts[^>]*>([\s\S]*?)<\/fonts>/.exec(styles)?.[1] ?? '').matchAll(/<font\b[\s\S]*?<\/font>|<font\b[^>]*\/>/g)]
+    .map(m => +(/<sz val="([\d.]+)"/.exec(m[0])?.[1] ?? 10));
+  const tam = (s: number) => fuentes[+(/fontId="(\d+)"/.exec(xfs[s] ?? '')?.[1] ?? 0)] ?? 10;
+  const conAjuste = new Map<number, number>();
+  const ajustar = (s: number): number => {
+    const x = xfs[s] ?? xfs[0];
+    if (/wrapText="1"/.test(x)) return s;
+    if (conAjuste.has(s)) return conAjuste.get(s)!;
+    let n: string;
+    if (/<alignment\b/.test(x)) n = x.replace(/<alignment\b([^>]*?)\s*\/>/, (_m, a: string) => `<alignment${a.replace(/\swrapText="[^"]*"/, '')} wrapText="1"/>`);
+    else n = x.replace(/\s*\/>$/, '><alignment vertical="center" wrapText="1"/></xf>').replace(/<\/xf>$/, (t) => t);
+    if (!/applyAlignment=/.test(n)) n = n.replace(/^<xf\b/, '<xf applyAlignment="1"');
+    if (!/<alignment/.test(n)) n = n.replace(/<\/xf>$/, '<alignment vertical="center" wrapText="1"/></xf>');
+    xfs.push(n); conAjuste.set(s, xfs.length - 1);
+    return xfs.length - 1;
+  };
+  const ss = await zip.file('xl/sharedStrings.xml')?.async('string') ?? '';
+  const textos = [...ss.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => desescaparXml([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(t => t[1]).join('')));
+  for (const [hoja, filas] of Object.entries(FILAS_TITULO)) {
+    const ruta = rutas[hoja]; if (!ruta) continue;
+    let xml = await zip.file(ruta)!.async('string');
+    const def = +(/<sheetFormatPr[^>]*defaultColWidth="([\d.]+)"/.exec(xml)?.[1] ?? 9.14);
+    const anchos = new Map<number, number>();
+    for (const m of xml.matchAll(/<col\b[^>]*>/g)) {
+      const a = +(/min="(\d+)"/.exec(m[0])![1]), b = Math.min(+(/max="(\d+)"/.exec(m[0])![1]), 200), w = +(/width="([\d.]+)"/.exec(m[0])?.[1] ?? def);
+      for (let k = a; k <= b; k++) anchos.set(k, w);
+    }
+    const ocultas = new Set<number>();
+    for (const m of xml.matchAll(/<col\b[^>]*hidden="1"[^>]*>/g)) for (let k = +(/min="(\d+)"/.exec(m[0])![1]); k <= Math.min(+(/max="(\d+)"/.exec(m[0])![1]), 200); k++) ocultas.add(k);
+    const combinadas = [...xml.matchAll(/<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)].map(m => ({ c0: numCol(m[1]), f0: +m[2], c1: numCol(m[3]), f1: +m[4] }));
+    for (const f of filas) {
+      const re = new RegExp(`<row r="${f}"[^>]*?(?:\\/>|>([\\s\\S]*?)<\\/row>)`);
+      const fm = re.exec(xml); if (!fm || !fm[1]) continue;
+      let alto = 0;
+      const cuerpo = fm[1].replace(/<c r="([A-Z]+)(\d+)"([^>]*?)(\/>|>([\s\S]*?)<\/c>)/g, (todo, col: string, _f: string, attrs: string, _x: string, dentro?: string) => {
+        if (!dentro || /<f[\s>]/.test(dentro)) return todo;
+        let texto = '';
+        if (/\st="s"/.test(attrs)) texto = textos[+(/<v>(\d+)<\/v>/.exec(dentro)?.[1] ?? -1)] ?? '';
+        else if (/\st="inlineStr"/.test(attrs)) texto = desescaparXml([...dentro.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(t => t[1]).join(''));
+        if (texto.trim().length < 4) return todo;
+        const s = +(/\ss="(\d+)"/.exec(attrs)?.[1] ?? 0), c = numCol(col);
+        const comb = combinadas.find(m => m.c0 === c && m.f0 === f);
+        if (combinadas.some(m => c >= m.c0 && c <= m.c1 && f >= m.f0 && f <= m.f1 && !(m.c0 === c && m.f0 === f))) return todo;
+        let ancho = 0;
+        for (let k = c; k <= (comb?.c1 ?? c); k++) if (!ocultas.has(k)) ancho += anchos.get(k) ?? def;
+        const pt = tam(s), porRenglon = Math.max(3, Math.floor(ancho * 1.4 * 10 / pt) - 1);
+        const renglones = texto.split(/\n/).reduce((n, p) => n + Math.max(1, Math.ceil(p.replace(/\s+/g, ' ').trim().length / porRenglon)), 0);
+        const filasComb = comb ? comb.f1 - comb.f0 + 1 : 1;
+        alto = Math.max(alto, (renglones * pt * 1.25 + 4) / filasComb);
+        const nuevo = ajustar(s);
+        return todo.replace(/^<c r="([A-Z]+\d+)"([^>]*?)(\/?>)/, (_m, r: string, a: string, cierre: string) => `<c r="${r}"${a.replace(/\ss="\d+"/, '')} s="${nuevo}"${cierre}`);
+      });
+      let abre = fm[0].slice(0, fm[0].indexOf('>') + 1);
+      const actual = +(/\sht="([\d.]+)"/.exec(abre)?.[1] ?? 15);
+      if (alto > actual + 0.5) {
+        const ht = Math.ceil(alto * 4) / 4;
+        abre = abre.replace(/\sht="[\d.]+"/, '').replace(/\scustomHeight="[^"]*"/, '').replace(/^<row r="(\d+)"/, `<row r="$1" ht="${ht}" customHeight="1"`);
+      }
+      xml = xml.slice(0, fm.index) + abre + cuerpo + '</row>' + xml.slice(fm.index + fm[0].length);
+    }
+    zip.file(ruta, xml);
+  }
+  const nuevoBloque = `<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>`;
+  styles = styles.slice(0, bloque.index) + nuevoBloque + styles.slice(bloque.index + bloque[0].length);
+  zip.file('xl/styles.xml', styles);
 }
 
 /** fórmula (o texto) que tiene hoy una celda, para el registro */
@@ -207,6 +291,7 @@ async function corregirPlanilla(original: ArrayBuffer | Uint8Array, correcciones
     }
     zip.file(ruta, xml);
   }
+  await ajustarTitulos(zip, rutas);
   // recalcular al abrir (Excel y LibreOffice)
   const wbRuta = 'xl/workbook.xml';
   let wb = await zip.file(wbRuta)!.async('string');
