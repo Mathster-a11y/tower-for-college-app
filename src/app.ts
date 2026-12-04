@@ -2,7 +2,7 @@ import { listaAvisos } from './ui/avisosCalculo';
 import { informeLentitud } from './ui/medidor';
 import './compat';
 import { pedirTexto, confirmar, avisar } from './ui/tarjeta';
-import { montarDivisores } from './ui/divisores';
+import { agrandarCentro, centroAgrandado, montarDivisores } from './ui/divisores';
 import { instalarClics } from './ui/clic';
 import { SincroSheets, paquete, proyectoDesdeHoja, type Lectura } from './sync/sheets';
 import './estilo.css';
@@ -146,6 +146,13 @@ const guardarCalcAbierto = () => { try { localStorage.setItem('torre3d.calculoAb
 function dibujarTira(e: Etapa) {
   const t = $('tira-centro');
   t.replaceChildren(h('span', { class: 'nombre' }, e.nombreCentro()), h('span', { class: 'espacio' }));
+  // agrandar el dibujo del centro (pliega los dos paneles) y volver (pedido del usuario, 04/12, para Flexión y las demás)
+  if (e.centro !== 'planta') {
+    const gr = centroAgrandado();
+    const bA = h('button', { type: 'button', class: 'chico b-agrandar', 'aria-pressed': String(gr), title: gr ? 'Volver a abrir los paneles de los costados como estaban' : 'Agrandar el dibujo: pliega los paneles de los costados (se vuelven a abrir con este botón o con las flechas de los bordes)' }, gr ? '⤡ Achicar' : '⤢ Agrandar');
+    bA.addEventListener('click', () => { agrandarCentro(); dibujarTira(etapaPorId(estado.etapa)); });
+    t.append(bA);
+  }
   // las opciones de cálculo; en la etapa de diseño quedan plegadas en «Cálculo ▾» (se diseña sin pensar en el método)
   const calc: HTMLElement[] = [];
   // método de cálculo (uno solo, guardado en el proyecto) y sus opciones: versión de la planilla y armado de piezas

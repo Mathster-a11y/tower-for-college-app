@@ -3,6 +3,7 @@
  * 06 Rototraslación · 07 Flexión, más Resumen y Ayuda. Cada etapa tiene su color de rol, su panel (datos, indicadores,
  * fórmulas con los números y la celda de la planilla) y su dibujo grande en el centro.
  */
+import { centroAgrandado } from './divisores';
 import { etapaDeGrupo, irAEtapa } from './hilo';
 import { centroTunel, panelTunel } from './tunel2d';
 
@@ -871,7 +872,9 @@ const flexion: Etapa = {
     const v0 = vs.find(x => x.nombre === estado.piezaFlex) ?? vs[0];
     if (!v0) { c.append(h('p', { class: 'nota' }, 'No hay piezas en este viento.')); return; }
     const z = zFlex(), nomNivel = d.p.niveles.find(nv => Math.abs(nv.cota - z) < 1e-6)?.nombre ?? 'PB';
-    const anchoT = Math.min(tam.ancho ?? 600, 980);
+    // con el centro agrandado (botón «⤢ Agrandar»), el diagrama usa todo el lugar
+    const grande = centroAgrandado();
+    const anchoT = grande ? (tam.ancho ?? 600) : Math.min(tam.ancho ?? 600, 980);
     const comoLeer = (...items: string[]) => h('details', { class: 'como-leer' }, h('summary', {}, 'Cómo leer este gráfico'), h('ul', {}, ...items.map(t => h('li', {}, t))));
     c.append(h('figure', { class: 'diagrama' }, h('figcaption', {}, `${v0.nombre}: tensiones de cada muro en ${nomNivel} · M = ${fmt(v0.M, 1)} tm`),
       comoLeer(
@@ -881,7 +884,7 @@ const flexion: Etapa = {
         'Cada alma se dibuja dos veces: punteada con la losa descargada (0,7 t/m²: el peso ayuda menos y es el caso de la tracción) y llena con la losa cargada (0,9 t/m²: el caso de la compresión). Las alas trabajan casi solo a fuerza axial: un punto hueco (descargado) y uno lleno (cargado).',
         'Lo que manda: lo que queda en la franja rosada necesita armadura para la tracción (se calcula en «cuentas» a la izquierda); lo que baje de la línea σbk no verifica a compresión. El círculo grande «viento al revés» es la compresión de una fibra cuando el viento sopla del otro lado (la que hoy está traccionada pasa a comprimirse).',
       ),
-      graficoTensiones(v0, adm, { ancho: anchoT, alto: Math.max(320, Math.min(500, (tam.alto ?? 520) - 140)) })));
+      graficoTensiones(v0, adm, { ancho: anchoT, alto: Math.max(320, Math.min(grande ? 2000 : 500, (tam.alto ?? 520) - 140)) })));
     // fibras en altura: la peor tracción (descargado) y la peor compresión (cargado) de la pieza, piso a piso
     const f = fibras().find(x => x.nombre === v0.nombre);
     // lo secundario: la pieza en todos los pisos y la tabla muro por muro (plegados)

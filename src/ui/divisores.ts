@@ -10,6 +10,26 @@ interface Conf { lado: Lado; panel: string; min: number; def: number; max: () =>
 const CLAVE = 'torre3d.paneles';
 const MIN_PLEGAR = 150;
 
+/** cómo plegar o abrir cada panel desde afuera (el botón «Agrandar» de los dibujos) */
+const paneles = new Map<Lado, { plegado: () => boolean; poner: (plegado: boolean) => void }>();
+/** lo que estaba abierto antes de agrandar el centro, para devolverlo al achicar */
+let antesDeAgrandar: Record<Lado, boolean> | null = null;
+/** el centro está agrandado (los dos paneles plegados con el botón «Agrandar») */
+export const centroAgrandado = () => !!antesDeAgrandar && [...paneles.values()].every(x => x.plegado());
+/**
+ * agranda el dibujo del centro plegando los dos paneles de los costados, o vuelve a abrirlos como estaban (pedido del
+ * usuario, 04/12: «un botón de redimensionado para algunas partes de la app como Flexión»)
+ */
+export function agrandarCentro(agrandar = !centroAgrandado()) {
+  if (agrandar) {
+    if (!centroAgrandado()) antesDeAgrandar = Object.fromEntries([...paneles].map(([k, x]) => [k, x.plegado()])) as Record<Lado, boolean>;
+    paneles.forEach(x => x.poner(true));
+  } else {
+    const antes = antesDeAgrandar; antesDeAgrandar = null;
+    paneles.forEach((x, k) => x.poner(antes ? antes[k] : false));
+  }
+}
+
 export function montarDivisores() {
   const app = document.querySelector<HTMLElement>('main.app');
   if (!app) return;
@@ -47,6 +67,7 @@ export function montarDivisores() {
       div.setAttribute('aria-valuenow', String(st.plegado ? 0 : Math.round(st.w)));
     };
     const alternar = () => { st.plegado = !st.plegado; if (!st.plegado && st.w < c.min) st.w = c.def; aplicar(); guardar(); avisarCambio(); };
+    paneles.set(c.lado, { plegado: () => st.plegado, poner: pl => { if (st.plegado !== pl) alternar(); } });
     flecha.addEventListener('click', ev => { ev.stopPropagation(); alternar(); });
     flecha.addEventListener('pointerdown', ev => ev.stopPropagation());
 
