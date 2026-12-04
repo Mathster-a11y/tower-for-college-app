@@ -1,5 +1,8 @@
 # Torre 3D: convenciones del proyecto
 
+Para retomar el proyecto sin el historial de las sesiones: `CONTEXTO_LLM.md` (estado, mapa del código, métodos, FEM y
+próximos pasos).
+
 - **Colores: rojo es tracción y azul es compresión, en toda la app** (diagramas, 3D, exoesqueleto, Excel, láminas).
   Variables `--traccion` y `--compresion` de `src/estilo.css`. Una presión de viento que empuja una cara la comprime
   (azul) y una succión la tracciona (rojo). Lo que no es tracción ni compresión (velocidad, giro del aire, cargas)
