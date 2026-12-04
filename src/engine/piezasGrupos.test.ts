@@ -82,3 +82,40 @@ describe('burbuja: J, W y aportes', () => {
     expect(a.reduce((s, x) => s + x.J, 0) / J).toBeLessThan(1.03);
   });
 });
+
+describe('piezas armadas solo a mano: unir y separar con la misma facilidad (pedido del usuario, 04/12)', () => {
+  it('unir los muros elegidos y separarlos vuelve a dejar cada muro como una pieza propia', async () => {
+    const { unirEnPieza, separarPiezasDe } = await import('./piezasGrupos');
+    const p = proyectoVacio();
+    p.muros = [t('A1', 'Y', 0, 0, 6, 0.25, 'T1'), t('A2', 'X', 0, 3, 4, 0.25, 'T2'), t('A3', 'X', 10, 0, 4, 0.25, 'T3')];
+    const r = unirEnPieza(p, ['A1', 'A2']);
+    expect('texto' in r).toBe(true);
+    const n = (r as { nombre: string }).nombre;
+    expect(p.muros.filter(m => m.piezaA === n).map(m => m.id).sort()).toEqual(['A1', 'A2']);
+    expect(p.muros.find(m => m.id === 'A2')!.piezaB).toBe(`${n}B`);
+    expect(p.muros.find(m => m.id === 'A2')!.pegadoA).toBe('A1');          // el ala pegada a su alma
+    expect(p.muros.find(m => m.id === 'A3')!.piezaA).toBe('T3');           // lo que no se eligió no cambia
+    expect(p.grupos ?? []).toEqual([]);                                     // unir la pieza no arma grupos del dibujo
+    expect(unirEnPieza(p, ['A1', 'A2'])).toEqual({ error: `Esos muros ya son la pieza ${n}.` });
+    const s = separarPiezasDe(p, ['A1']);
+    expect('texto' in s).toBe(true);
+    const nombres = p.muros.map(m => m.piezaA);
+    expect(new Set(nombres).size).toBe(3);
+    expect(p.muros.every(m => !m.pegadoA && !m.grupo)).toBe(true);
+  });
+  it('un muro nuevo es una pieza propia con un nombre libre (nunca el de otra pieza)', async () => {
+    const { piezaPropia } = await import('./piezasGrupos');
+    const p = proyectoVacio();
+    p.muros = [t('M1', 'Y', 0, 0, 6, 0.25, 'T5'), t('M2', 'X', 0, 3, 4, 0.25, 'T5')];
+    const m = piezaPropia(p, t('M5', 'X', 0, -3, 4, 0.25, ''));
+    expect(m.piezaA).not.toBe('T5'); expect(m.piezaB).toBe(`${m.piezaA}B`);
+  });
+  it('el desfase deja la copia como una pieza propia (antes quedaba sin pieza)', async () => {
+    const { desfasar } = await import('./editar');
+    const p = proyectoVacio();
+    p.muros = [t('M1', 'Y', 0, 0, 6, 0.25, 'T1')];
+    const r = desfasar(p, 'M1', 2, { x: 5, y: 0 });
+    const n = p.muros.find(m => m.id === (r as { id: string }).id)!;
+    expect(n.piezaA).toBeTruthy(); expect(n.piezaA).not.toBe('T1');
+  });
+});
