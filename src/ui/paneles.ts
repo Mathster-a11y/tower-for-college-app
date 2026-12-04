@@ -5,7 +5,7 @@ import { conEspesor } from '../engine/juntas';
 import { dibujoPerfil } from './perfil';
 import { AUTOR, ANIO, HASTA, LICENCIA_NOMBRE, LICENCIA_URL, vigente } from '../autoria';
 import { estado, fmt, COLORES } from './estado';
-import { tarjeta } from './tarjeta';
+import { confirmar, tarjeta } from './tarjeta';
 import { aplicarRenumerar, planRenumerar, textoPlan } from '../engine/renumerar';
 import { NOMBRE_CLASE, tipoDe, type ClasePieza, type Muro, type Nivel, type RolMolde, type TipoElemento } from '../engine/modelo';
 import { desagrupar, espejarGrupo, girarGrupo } from '../engine/dibujo';
@@ -16,7 +16,7 @@ import { grilla, filasElegidas, elegirFila, aNumero, type Columna } from './gril
 import { h, seccion, type H } from './comp';
 import { seccionEsquema } from './esquema';
 import { borrarMuros, copiarNodo, grupoCerrado, grupoPorId, motivoNoEditable, motivoNoTransformable, muroBloqueado, murosDe } from '../engine/grupos';
-import { piezaPropia, separarPieza, unirEnPieza } from '../engine/piezasGrupos';
+import { piezaPropia, separarPieza, separarPiezasDe, unirEnPieza } from '../engine/piezasGrupos';
 import { cajaMuro } from '../engine/modelo';
 
 const num = (v: string) => { const x = parseFloat(v.replace(',', '.')); return isFinite(x) ? x : null; };
@@ -339,7 +339,17 @@ export function panelMuros(c: H) {
     estado.cambiar(pp => { r.v = unirEnPieza(pp, ids); });
     avisoPanel('texto' in r.v ? r.v.texto : r.v.error);
   });
-  acc.append(nuevo, dup, borrar, bAgr, imp, tab);
+  // todas las piezas individuales de una vez (cada muro que llega, una pieza propia): lo contrario de unir, para todo el proyecto
+  const bInd = h('button', { type: 'button', title: 'Separa todas las piezas de varios muros: cada muro que llega pasa a ser una pieza propia en el cálculo. Ctrl+Z deshace.' }, 'Todas individuales');
+  bInd.addEventListener('click', async () => {
+    const varias = [...new Set(p.muros.map(m => m.piezaA).filter(Boolean))].filter(n => p.muros.filter(m => m.piezaA === n).length > 1);
+    if (!varias.length) { avisoPanel('Todas las piezas ya son de un solo muro.'); return; }
+    if (!(await confirmar('Todas las piezas individuales', `Se separan ${varias.length} piezas (${varias.slice(0, 8).join(', ')}${varias.length > 8 ? '…' : ''}): cada muro pasa a trabajar solo y el J de cada pieza baja. Ctrl+Z deshace.`, 'Separar todas'))) return;
+    const r: { v: { texto: string } | { error: string } } = { v: { error: '' } };
+    estado.cambiar(pp => { r.v = separarPiezasDe(pp, pp.muros.map(m => m.id)); });
+    avisoPanel('texto' in r.v ? `${varias.length} piezas separadas: cada muro es una pieza propia. Ctrl+Z deshace.` : r.v.error);
+  });
+  acc.append(nuevo, dup, borrar, bAgr, bInd, imp, tab);
   c.append(seccionEsquema(), acc, seccionQuePasaSi());
   c.append(h('p', { class: 'nota' }, 'Una fila por elemento. Tipo: tabique (o columna rectangular), tubo rectangular (largo = lado en x, «Lado y», espesor de pared) o tubo circular (largo = diámetro, espesor de pared; macizo si el espesor es la mitad del diámetro). Dirección Y: paralelo al viento A; X: paralelo al viento B. Un ala dice en «Pegado a» el alma a la que se une. «Desde» y «Hasta»: niveles donde arranca y termina (vacío = de la fundación a la azotea); en el cálculo de PB entran los que llegan a la fundación. Se puede pegar una tabla copiada de Excel con las columnas en este orden.'));
   const numM = (titulo: string, clave: 'x' | 'y' | 'largo' | 'espesor' | 'areaInf', min = -Infinity): Columna<Muro> => ({
