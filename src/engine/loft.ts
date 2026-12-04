@@ -152,6 +152,133 @@ export function interpolarSilueta(secs: Punto[][], zs: number[], z: number, tipo
   return ajustarArcos(sinRepetidos, TOL_ARCO).map(v => (v.b ? { x: +v.x.toFixed(4), y: +v.y.toFixed(4), b: +v.b.toFixed(6) } : { x: +v.x.toFixed(4), y: +v.y.toFixed(4) }));
 }
 
+// ------------------------------------------------------------------ losas «polígono con esquinas redondeadas»
+/**
+ * Muchas losas son un polígono de lados rectos con las esquinas redondeadas (empalmes) o vivas. Si todas las secciones
+ * de un loft son así y tienen la misma cantidad de lados, el loft no interpola puntos sueltos (al mezclar una esquina
+ * viva con un arco quedaba un quiebre en el medio de cada curva intermedia, y la losa se veía poligonal: pedido del
+ * usuario, 04/12, en las esquinas de la torre de 34). Interpola cada esquina (dónde se cortan los dos lados) y su radio
+ * de empalme, y rearma la losa con arcos tangentes exactos.
+ */
+export interface Empalmes { c: Punto[]; r: number[] }
+/** el contorno al revés (con las combas de cada lado cambiadas de signo) */
+function invertirContorno(v: Vertice[]): Vertice[] {
+  const n = v.length;
+  return v.map((_, k) => { const i = (n - k) % n, prev = v[(i - 1 + n) % n]; const b = -(prev.b ?? 0); return Math.abs(b) > 1e-12 ? { x: v[i].x, y: v[i].y, b } : { x: v[i].x, y: v[i].y }; });
+}
+/** las esquinas (cruce de los lados rectos) y sus radios, o null si la losa no es un polígono con empalmes */
+export function aEmpalmes(v0: Vertice[]): Empalmes | null {
+  if (v0.length < 3 || v0.some(q => (q as { c1?: unknown }).c1)) return null;
+  const v = areaConSigno(puntosSilueta(v0, 6)) < 0 ? invertirContorno(v0) : v0;
+  const n = v.length;
+  // los lados de a uno: rectos (una recta) o arcos (un empalme entre dos rectos)
+  type Lado = { recto: true; a: Punto; b: Punto } | { recto: false; r: number };
+  const lados: Lado[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = v[i], b = v[(i + 1) % n], L = Math.hypot(b.x - a.x, b.y - a.y), bu = a.b ?? 0;
+    if (L < 1e-6) continue;
+    if (Math.abs(bu) < 1e-9) lados.push({ recto: true, a, b });
+    else { if (bu < 0) return null;                                  // un arco hacia adentro no es un empalme de esquina
+      const th = 4 * Math.atan(bu); lados.push({ recto: false, r: L / (2 * Math.sin(th / 2)) }); }
+  }
+  // junta los rectos seguidos que van en la misma dirección (un vértice en el medio de un lado)
+  const dirDe = (l: { a: Punto; b: Punto }) => Math.atan2(l.b.y - l.a.y, l.b.x - l.a.x);
+  const unidos: Lado[] = [];
+  lados.forEach(l => {
+    const u = unidos[unidos.length - 1];
+    if (l.recto && u && u.recto) { let d = Math.abs(dirDe(l) - dirDe(u)); if (d > Math.PI) d = 2 * Math.PI - d; if (d < 0.01) { unidos[unidos.length - 1] = { recto: true, a: u.a, b: l.b }; return; } }
+    unidos.push(l);
+  });
+  // (la vuelta: el último y el primero también pueden ir en la misma dirección)
+  if (unidos.length > 2) { const u = unidos[unidos.length - 1], l = unidos[0]; if (u.recto && l.recto) { let d = Math.abs(dirDe(l) - dirDe(u)); if (d > Math.PI) d = 2 * Math.PI - d; if (d < 0.01) { unidos[0] = { recto: true, a: u.a, b: l.b }; unidos.pop(); } } }
+  // tiene que alternar: recto, (empalme), recto… sin dos arcos seguidos
+  const k0 = unidos.findIndex(l => l.recto);
+  if (k0 < 0) return null;
+  const orden = [...unidos.slice(k0), ...unidos.slice(0, k0)];
+  const rectos: { a: Punto; b: Punto }[] = [], radios: number[] = [];
+  for (let i = 0; i < orden.length; i++) {
+    const l = orden[i];
+    if (!l.recto) return null;                                       // dos arcos seguidos (o un arco que no sigue a un recto)
+    rectos.push(l);
+    const sig = orden[(i + 1) % orden.length];
+    if (!sig.recto) { radios.push(sig.r); i++; if (!orden[(i + 1) % orden.length].recto) return null; }
+    else radios.push(0);
+  }
+  if (rectos.length < 3) return null;
+  // la esquina k: donde se cortan el lado k y el k+1
+  const c: Punto[] = [];
+  for (let k = 0; k < rectos.length; k++) {
+    const A = rectos[k], B = rectos[(k + 1) % rectos.length];
+    const d1 = { x: A.b.x - A.a.x, y: A.b.y - A.a.y }, d2 = { x: B.b.x - B.a.x, y: B.b.y - B.a.y };
+    const den = d1.x * d2.y - d1.y * d2.x;
+    if (Math.abs(den) < 1e-9 * Math.hypot(d1.x, d1.y) * Math.hypot(d2.x, d2.y)) return null;
+    const t = ((B.a.x - A.a.x) * d2.y - (B.a.y - A.a.y) * d2.x) / den;
+    c.push({ x: A.a.x + d1.x * t, y: A.a.y + d1.y * t });
+  }
+  return { c, r: radios };
+}
+/** la losa con esquinas c (antihorario) redondeadas con los radios r: cada empalme, tangente a sus dos lados */
+export function deEmpalmes(e: Empalmes): Vertice[] {
+  const { c, r } = e, n = c.length, out: Vertice[] = [];
+  for (let k = 0; k < n; k++) {
+    const P = c[k], A = c[(k - 1 + n) % n], B = c[(k + 1) % n];
+    const la = Math.hypot(P.x - A.x, P.y - A.y), lb = Math.hypot(B.x - P.x, B.y - P.y);
+    if (la < 1e-9 || lb < 1e-9) { out.push({ x: P.x, y: P.y }); continue; }
+    const u1 = { x: (P.x - A.x) / la, y: (P.y - A.y) / la }, u2 = { x: (B.x - P.x) / lb, y: (B.y - P.y) / lb };
+    const phi = Math.atan2(u1.x * u2.y - u1.y * u2.x, u1.x * u2.x + u1.y * u2.y);      // giro (+: a la izquierda)
+    if (r[k] <= 1e-6 || Math.abs(phi) < 1e-6) { out.push({ x: +P.x.toFixed(4), y: +P.y.toFixed(4) }); continue; }
+    // el empalme no puede comerse más de medio lado de cada lado
+    const d = Math.min(r[k] * Math.tan(Math.abs(phi) / 2), 0.49 * la, 0.49 * lb);
+    out.push({ x: +(P.x - u1.x * d).toFixed(4), y: +(P.y - u1.y * d).toFixed(4), b: +Math.tan(phi / 4).toFixed(6) });
+    out.push({ x: +(P.x + u2.x * d).toFixed(4), y: +(P.y + u2.y * d).toFixed(4) });
+  }
+  return out;
+}
+/** las secciones como empalmes con la misma cantidad de esquinas, alineadas (la esquina 0 de cada una calza con la de la anterior); null si alguna no sirve */
+export function seccionesEmpalmes(siluetas: Vertice[][]): Empalmes[] | null {
+  const es = siluetas.map(aEmpalmes);
+  if (es.some(x => !x) || new Set(es.map(x => x!.c.length)).size !== 1) return null;
+  const out: Empalmes[] = [es[0]!];
+  for (let j = 1; j < es.length; j++) {
+    const a = out[j - 1], b = es[j]!, N = b.c.length;
+    const ca = centroide(a.c), cb = centroide(b.c);
+    let mejor = 0, dmin = Infinity;
+    for (let s = 0; s < N; s++) {
+      let d = 0;
+      for (let i = 0; i < N; i++) { const p = a.c[i], q = b.c[(i + s) % N]; d += (p.x - ca.x - q.x + cb.x) ** 2 + (p.y - ca.y - q.y + cb.y) ** 2; }
+      if (d < dmin) { dmin = d; mejor = s; }
+    }
+    out.push({ c: b.c.map((_, i) => b.c[(i + mejor) % N]), r: b.r.map((_, i) => b.r[(i + mejor) % N]) });
+  }
+  return out;
+}
+/** la losa en la cota z, interpolando las esquinas y los radios (recto o suave, y el giro, como el loft de puntos) */
+export function interpolarEmpalmes(secs: Empalmes[], zs: number[], z: number, tipo: 'recto' | 'suave' = 'recto', giro = 0): Vertice[] {
+  // (cada esquina y cada radio se interpolan como un punto del loft de siempre: el radio va en la x de un punto)
+  const pts = secs.map(e => [...e.c, ...e.r.map(r => ({ x: r, y: 0 }))]);
+  const n = zs.length, m = pts[0].length, N = secs[0].c.length;
+  let k = 0;
+  while (k < n - 2 && z > zs[k + 1]) k++;
+  const h = zs[k + 1] - zs[k], t = h > 1e-12 ? Math.min(1, Math.max(0, (z - zs[k]) / h)) : 0;
+  const der = (j: number, i: number): Punto => (j <= 0 || j >= n - 1 ? { x: 0, y: 0 }
+    : { x: (pts[j + 1][i].x - pts[j - 1][i].x) / (zs[j + 1] - zs[j - 1]), y: (pts[j + 1][i].y - pts[j - 1][i].y) / (zs[j + 1] - zs[j - 1]) });
+  const h00 = 2 * t ** 3 - 3 * t ** 2 + 1, h10 = t ** 3 - 2 * t ** 2 + t, h01 = -2 * t ** 3 + 3 * t ** 2, h11 = t ** 3 - t ** 2;
+  const q: Punto[] = [];
+  for (let i = 0; i < m; i++) {
+    const a = pts[k][i], b = pts[k + 1][i];
+    if (tipo === 'suave') { const da = der(k, i), db = der(k + 1, i); q.push({ x: h00 * a.x + h10 * h * da.x + h01 * b.x + h11 * h * db.x, y: h00 * a.y + h10 * h * da.y + h01 * b.y + h11 * h * db.y }); }
+    else q.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  }
+  let c = q.slice(0, N);
+  const r = q.slice(N).map(p => Math.max(0, p.x));
+  if (giro) {
+    const f = zs[n - 1] - zs[0] > 1e-12 ? (z - zs[0]) / (zs[n - 1] - zs[0]) : 0, ang = (giro * f * Math.PI) / 180;
+    const cc = centroide(c), co = Math.cos(ang), si = Math.sin(ang);
+    c = c.map(p => ({ x: cc.x + (p.x - cc.x) * co - (p.y - cc.y) * si, y: cc.y + (p.x - cc.x) * si + (p.y - cc.y) * co }));
+  }
+  return deEmpalmes({ c, r });
+}
+
 const igual = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 /** índices de los niveles sección y de los intermedios de un loft (los intermedios, de arriba hacia abajo) */
 export function nivelesDeLoft(p: Proyecto, l: Loft): { secciones: number[]; intermedios: number[] } {
@@ -189,12 +316,16 @@ export function aplicarLofts(p: Proyecto): number {
     const orden = secciones.map(i => ({ i, z: p.niveles[i].cota })).sort((a, b) => a.z - b.z);
     // cada sección queda con silueta propia (si la heredaba, se copia: así el loft no se lee a sí mismo)
     orden.forEach(({ i }) => { const n = p.niveles[i]; if (!n.silueta || n.silueta.length < 3) n.silueta = plantaDeNivel(p, i).silueta.map(v => ({ ...v })); });
-    const secs = prepararSecciones(orden.map(({ i }) => p.niveles[i].silueta as Vertice[]));
+    const sils = orden.map(({ i }) => p.niveles[i].silueta as Vertice[]);
+    // polígonos con esquinas redondeadas y la misma cantidad de lados: se interpolan las esquinas y los radios (curvas
+    // exactas); si no, los puntos del contorno
+    const emp = seccionesEmpalmes(sils);
+    const secs = emp ? null : prepararSecciones(sils);
     const zs = orden.map(o => o.z);
     intermedios.forEach(i => {
       const n: Nivel = p.niveles[i];
       if (n.manual) return;                                   // editada a mano: el loft no la pisa
-      const s = interpolarSilueta(secs, zs, n.cota, l.tipo ?? 'recto', l.giro ?? 0);
+      const s = emp ? interpolarEmpalmes(emp, zs, n.cota, l.tipo ?? 'recto', l.giro ?? 0) : interpolarSilueta(secs!, zs, n.cota, l.tipo ?? 'recto', l.giro ?? 0);
       n.silueta = s;
       if (l.bl ?? true) { const c = cajaSilueta(s); n.B = +c.B.toFixed(2); n.L = +c.L.toFixed(2); }
       total++;
