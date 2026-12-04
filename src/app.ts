@@ -159,8 +159,8 @@ function dibujarTira(e: Etapa) {
   });
   calc.push(h('span', { class: 'par-ctl' }, h('span', { class: 'nota chica' }, 'Método'), segMet));
   if (cfg.metodo === 'planilla' || cfg.metodo === 'combinado') {
-    const segV = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Versión de la planilla', 'data-globo': 'Versión de la planilla|«Anterior»: replica la planilla anterior del repositorio (20 filas en «J Tabiques paralelos»). «2025»: replica la planilla de la cátedra EDIFICIO_TORRE_1 (28 filas, qh máximo con IF, W del tubo = J/(D/2), sumas completas en Rototrasl.). Verificadas celda por celda con LibreOffice.' });
-    ([['actual', 'Anterior'], ['nuevo', '2025 (cátedra)']] as const).forEach(([k, txt]) => {
+    const segV = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Versión de la planilla', 'data-globo': 'Versión de la planilla|«Anterior»: replica la planilla anterior del repositorio (20 filas en «J Tabiques paralelos»). «2025»: replica la planilla de la cátedra EDIFICIO_TORRE_1 (28 filas, qh máximo con IF, W del tubo = J/(D/2), sumas completas en Rototrasl.). Verificadas celda por celda con LibreOffice. «2025 corregida»: la 2025 con los errores de cuentas corregidos (el reporte de errores dice qué celdas cambian).' });
+    ([['actual', 'Anterior'], ['nuevo', '2025 (cátedra)'], ['corregida', '2025 corregida']] as const).forEach(([k, txt]) => {
       const b = h('button', { type: 'button', 'aria-pressed': String(cfg.version === k) }, txt);
       b.addEventListener('click', () => { if (cfg.version !== k) estado.cambiarCalculo({ version: k }); });
       segV.append(b);
@@ -195,7 +195,7 @@ function dibujarTira(e: Etapa) {
     calc.push(h('span', { class: 'par-ctl' }, h('span', { class: 'nota chica' }, 'Armado'), segA));
   }
   if (e.id === 'diseno' && !calcAbierto) {
-    const res = [METODOS[cfg.metodo]?.corto, cfg.metodo === 'planilla' || cfg.metodo === 'combinado' ? (cfg.version === 'nuevo' ? '2025' : 'Anterior') : null, cfg.metodo === 'planilla' || cfg.metodo === 'guia' || cfg.metodo === 'combinado' ? (cfg.armado === 'app' ? 'Armado App' : 'Cátedra') : null].filter(Boolean).join(' · ');
+    const res = [METODOS[cfg.metodo]?.corto, cfg.metodo === 'planilla' || cfg.metodo === 'combinado' ? (cfg.version === 'nuevo' ? '2025' : cfg.version === 'corregida' ? '2025 corregida' : 'Anterior') : null, cfg.metodo === 'planilla' || cfg.metodo === 'guia' || cfg.metodo === 'combinado' ? (cfg.armado === 'app' ? 'Armado App' : 'Cátedra') : null].filter(Boolean).join(' · ');
     const bc = h('button', { type: 'button', class: 'chico b-calculo', 'aria-expanded': 'false', 'data-globo': 'Opciones de cálculo|Método, versión de la planilla y armado de piezas. Mientras se diseña no hace falta tocarlas: quedan como las dejó el docente o el proyecto.' }, `Cálculo: ${res} ▾`);
     bc.addEventListener('click', () => { calcAbierto = true; guardarCalcAbierto(); dibujarTira(e); });
     t.append(bc);
@@ -474,6 +474,7 @@ async function exportar() {
   dialogo(`<h2>Escribir la planilla</h2>
     <p><b>Planilla</b></p>
     ${radio('exp-plan', 'nuevo', estado.config.version === 'nuevo', 'Planilla de la cátedra 2025', '(EDIFICIO_TORRE_1; calculada con el motor «Planilla 2025»)')}
+    ${radio('exp-plan', 'corregida', estado.config.version === 'corregida', 'Planilla 2025 corregida', '(la de la cátedra con los errores de cuentas corregidos; motor «2025 corregida»)')}
     ${radio('exp-plan', 'actual', estado.config.version === 'actual', `Planilla anterior${plantillaAbierta ? ' (la que abriste)' : ''}`, '(calculada con el motor «Actual»)')}
     <p><b>Contenido</b></p>
     ${radio('exp-cont', 'virgen', true, 'Planilla virgen', '(solo los datos en las 7 hojas de la cátedra, más las tablas «T3D» para volver a abrirla en la app)')}
@@ -499,7 +500,7 @@ async function exportar() {
           const asig = aPlanilla(estado.proyecto);
           return { asig, res: calcularPlanilla(asig.datos), g: virgen ? null : mods.opcionesG(estado.proyecto) };
         });
-        const base = motor === 'nuevo' ? await (await fetch(plantilla2025URL)).arrayBuffer() : plantillaAbierta ?? await (await fetch(plantillaURL)).arrayBuffer();
+        const base = motor !== 'actual' ? await (await fetch(plantilla2025URL)).arrayBuffer() : plantillaAbierta ?? await (await fetch(plantillaURL)).arrayBuffer();
         if (virgen) {
           const bytes = await escribirPlanilla(base, asig.datos, res, estado.proyecto, undefined, undefined, { motor, virgen: true, asig });
           descargar(nombreArchivo('.xlsx'), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -771,7 +772,7 @@ async function bytesVirgen(): Promise<Uint8Array> {
   const motor = estado.config.version;
   const conf = { ...configMotor(estado.config), motor };
   const { asig, res } = usarConfig(conf, () => { const asig = aPlanilla(estado.proyecto); return { asig, res: calcularPlanilla(asig.datos) }; });
-  const base = motor === 'nuevo' ? await (await fetch(plantilla2025URL)).arrayBuffer() : plantillaAbierta ?? await (await fetch(plantillaURL)).arrayBuffer();
+  const base = motor !== 'actual' ? await (await fetch(plantilla2025URL)).arrayBuffer() : plantillaAbierta ?? await (await fetch(plantillaURL)).arrayBuffer();
   const { escribirPlanilla } = await xlsxPlanilla();
   return escribirPlanilla(base, asig.datos, res, estado.proyecto, undefined, undefined, { motor, virgen: true, asig });
 }

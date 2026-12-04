@@ -10,7 +10,8 @@
 import { AVISO } from '../autoria';
 import JSZip from 'jszip';
 import type { PlanillaDatos, PlanillaRes } from '../engine/planilla';
-import { config, type Motor } from '../engine/config';
+import { config, es2025, type Motor } from '../engine/config';
+import { corregirPlanilla2025 } from './planillaCorregida';
 import { hojaEspeciales, hojaXml } from './hojasNuevas';
 import { HOJA_FLEX, estilosFlex, hojaFlexXml } from './hojaFlex';
 import { TENSION_ADM } from '../engine/verificaciones';
@@ -108,13 +109,15 @@ async function agregarHoja(zip: JSZip, nombre: string, xml: string, rutas: Recor
  * escribe las celdas de datos. Es el primer paso de la exportación y lo que muestra la vista previa.
  */
 export async function prepararPlanilla(plantilla: ArrayBuffer | Uint8Array, d: PlanillaDatos, r: PlanillaRes, motor: Motor = config.motor, extra?: { asig: Asignacion; p: Proyecto }) {
+  // planilla corregida: la 2025 con sus fórmulas corregidas (se arma acá a partir de la original)
+  if (motor === 'corregida') plantilla = (await corregirPlanilla2025(plantilla)).bytes;
   const zip = await JSZip.loadAsync(plantilla);
   const rutas = await rutasHojas(zip);
   // planilla 2025 con más de 20 piezas en un viento: se agregan las filas (con sus fórmulas) antes de escribir los datos
   const eA = Math.max(0, d.jpar.length - 20), eB = Math.max(0, d.jort.length - 20);
   if (eA || eB) {
-    if (motor !== 'nuevo') throw new Error('La planilla anterior admite 20 piezas por viento; con más, exportá la planilla de la cátedra 2025.');
-    await agregarFilasPiezas(zip, rutas, eA, eB, d.flex.slice(20).map(f => f.tipo ?? 'simétrica'));
+    if (!es2025(motor)) throw new Error('La planilla anterior admite 20 piezas por viento; con más, exportá la planilla de la cátedra 2025.');
+    await agregarFilasPiezas(zip, rutas, eA, eB, d.flex.slice(20).map(f => f.tipo ?? 'simétrica'), motor === 'corregida');
   }
   const celdas = celdasAEscribir(d, r, motor);
   for (const [hoja, cs] of Object.entries(celdas)) {

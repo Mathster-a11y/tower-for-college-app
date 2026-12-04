@@ -60,11 +60,12 @@ describe('verificación comparable entre métodos', () => {
     // planilla y guía: |σ| / σbk (≈ 83 / 300); CIRSOC y FEM: el cordón comprimido sin armadura (> 1: lleva armadura)
     expect(c1.valores.guia!).toBeCloseTo(82.92 / 300, 3);
     expect(c1.valores.cirsoc!).toBeGreaterThan(1); expect(c1.estados!.cirsoc).toBe('atención');
-    // armadura: la guía por la tracción (chica: 3,5 cm² en 0,9 m²), CIRSOC 1,50 %, FEM 1,05 %
+    // armadura: la guía por la tracción (chica: 3,5 cm² en 0,9 m²), CIRSOC 0,85 %, FEM 1,05 % (03/12: el CIRSOC ya no
+    // usa la 1.9-5 fuera de su rango —h = 4·Lef—, sino Rayleigh: n1 0,36 Hz en lugar de 0,13; antes daba 1,50 %)
     expect(a1.valores.planilla).toBeNull();
     expect(a1.valores.guia!).toBeGreaterThan(0); expect(a1.valores.guia!).toBeLessThan(0.1);
-    expect(a1.valores.cirsoc!).toBeCloseTo(1.5, 6); expect(a1.valores.fem!).toBeCloseTo(1.05, 6);
-    expect(f('T5 (viento A): armadura vertical necesaria').valores.cirsoc!).toBeCloseTo(3.37, 6);
+    expect(a1.valores.cirsoc!).toBeCloseTo(0.85, 6); expect(a1.valores.fem!).toBeCloseTo(1.05, 6);
+    expect(f('T5 (viento A): armadura vertical necesaria').valores.cirsoc!).toBeCloseTo(1.87, 6);
     expect(a1.estados!.cirsoc).toBe('verifica');
   });
 });

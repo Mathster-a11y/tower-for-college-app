@@ -19,6 +19,7 @@ import { propsPoligonos, seccionDebil } from '../aberturas';
 import { DIVISORES } from '../planilla';
 import type { PiezaEquivalente } from '../mapping';
 import { DIAMETROS, areaBarra } from './guia';
+import { cpSotavento } from '../cargas/cirsoc102';
 import { sigmaAdmDe } from '../fundaciones';
 
 // ---------------------------------------------------------------------------------------------------- datos
@@ -41,7 +42,9 @@ export interface RectG {
 export interface DatosGuia {
   nombre: string;
   hormigon: string;
-  viento: { V: number; Kd: number; I: number; zg: number; alfa: number; Kzt: number; G: number; Cpb: number; Cps: number; parapeto: number };
+  viento: { V: number; Kd: number; I: number; zg: number; alfa: number; Kzt: number; G: number; Cpb: number; Cps: number; parapeto: number;
+    /** Cp de sotavento del viento B (Fig. 3, con L/B de PB vista desde el B); el del A es el dato Cps */
+    CpsB: number };
   coef: { gH: number; qD: number; qC: number; sigE: number; cuantia: number };
   fund: { a1: number; b1: number; sigmaAdm: number };
   niveles: NivelG[];
@@ -97,7 +100,8 @@ export function datosGuia(p: Proyecto, piezas: PiezaEquivalente[]): DatosGuia {
   const s = p.sitio;
   return {
     nombre: p.nombre, hormigon: p.hormigon || 'H30',
-    viento: { V: s.V, Kd: s.Kd, I: s.I, zg: s.zg, alfa: s.alfa, Kzt: s.Kzt, G: s.G, Cpb: s.Cpb, Cps: s.Cps, parapeto: Math.max(0, s.parapeto ?? 0) },
+    viento: { V: s.V, Kd: s.Kd, I: s.I, zg: s.zg, alfa: s.alfa, Kzt: s.Kzt, G: s.G, Cpb: s.Cpb, Cps: s.Cps, parapeto: Math.max(0, s.parapeto ?? 0),
+      CpsB: (() => { const n = niveles[niveles.reduce((k, x, i) => (x.cota >= 0 ? i : k), 0)]; return n && n.B > 0 && n.L > 0 ? cpSotavento(n.B / n.L) : s.Cps; })() },
     coef: { gH: 2.4, qD: 0.7, qC: 0.9, sigE: 2400, cuantia: 0.008 },
     fund: { a1: p.fundacion.a1, b1: p.fundacion.b1, sigmaAdm: sigmaAdmDe(p) },
     niveles, piezas: piezasL, rects, avisos,
@@ -110,6 +114,8 @@ export interface NivelCalc extends NivelG {
   sobrePB: boolean;
   /** altura de influencia (m), Kz, qz (N/m²), presión neta (t/m²) */
   D: number; Kz: number; qz: number; p: number;
+  /** presión neta del viento B (t/m²), con su Cp de sotavento */
+  pB: number;
   /** fuerza del nivel (t), corte del entrepiso de arriba (t) y momento en el nivel (tm), viento A y B */
   WA: number; WB: number; QA: number; MA: number; QB: number; MB: number;
   /** área de la losa (m²), peso del nivel (t) y peso acumulado (t) */
@@ -175,20 +181,20 @@ export function calcularGuiaPasos(d: DatosGuia): ResultadoGuia {
   const Kz = (z: number) => 2.01 * Math.pow(Math.max(z, 5) / v.zg, 2 / v.alfa);
   const qz = (z: number) => 0.613 * v.Kzt * v.Kd * v.V ** 2 * v.I * Kz(z);
   const qh = qz(zTop);
-  const pres = (z: number) => (qz(z) * v.G * v.Cpb - qh * v.G * v.Cps) / 10000;
+  const pres = (z: number, Cps = v.Cps) => (qz(z) * v.G * v.Cpb - qh * v.G * Cps) / 10000;
   // viento y cargas, nivel por nivel
   const niveles: NivelCalc[] = [];
   nv.forEach((n, j) => {
     const sobrePB = j < iPB;
     const D = !sobrePB ? 0 : j === 0 ? (nv.length > 1 ? (nv[0].cota - nv[1].cota) / 2 : 0) + v.parapeto : (nv[j - 1].cota - nv[j + 1].cota) / 2;
-    const k = sobrePB ? Kz(n.cota) : 0, q = sobrePB ? qz(n.cota) : 0, pp = sobrePB ? pres(n.cota) : 0;
-    const WA = D * n.B * pp, WB = D * n.L * pp;
+    const k = sobrePB ? Kz(n.cota) : 0, q = sobrePB ? qz(n.cota) : 0, pp = sobrePB ? pres(n.cota) : 0, pB = sobrePB ? pres(n.cota, v.CpsB) : 0;
+    const WA = D * n.B * pp, WB = D * n.L * pB;
     const a = niveles[j - 1];
     const dz = j > 0 ? nv[j - 1].cota - n.cota : 0;
     const QA = a ? a.QA + a.WA : 0, QB = a ? a.QB + a.WB : 0;
     const MA = a ? a.MA + QA * dz : 0, MB = a ? a.MB + QB * dz : 0;
     const area = n.B * n.L, peso = d.coef.qD * area, N = (a?.N ?? 0) + peso;
-    niveles.push({ ...n, sobrePB, D, Kz: k, qz: q, p: pp, WA, WB, QA, MA, QB, MB, area, peso, N });
+    niveles.push({ ...n, sobrePB, D, Kz: k, qz: q, p: pp, pB, WA, WB, QA, MA, QB, MB, area, peso, N });
   });
   const ult = niveles[niveles.length - 1];
   const sum = (f: (x: NivelCalc) => number) => niveles.reduce((s, x) => s + f(x), 0);
@@ -263,7 +269,8 @@ export function calcularGuiaPasos(d: DatosGuia): ResultadoGuia {
   const sobre = niveles.filter(x => x.cota > 0);
   const flecha = (dir: 'A' | 'B') => {
     const ancho = dir === 'A' ? BPB : LPB, J = dir === 'A' ? rotoA.SJ : rotoB.SJ;
-    const qvMax = (sobre[0]?.p ?? 0) * ancho, qvMin = (sobre[sobre.length - 1]?.p ?? 0) * ancho, qv = (qvMax + qvMin) / 2;
+    const pr = (x: NivelCalc | undefined) => (x ? (dir === 'A' ? x.p : x.pB) : 0);
+    const qvMax = pr(sobre[0]) * ancho, qvMin = pr(sobre[sobre.length - 1]) * ancho, qv = (qvMax + qvMin) / 2;
     return { qvMax, qvMin, qv, f: (qv * (zTop - zFund) ** 4) / (8 * E * J) };
   };
   const rigidez = { divisor: div500, E, JminA: (WA * zTop ** 2) / div500, JminB: (WB * zTop ** 2) / div500, flechaA: flecha('A'), flechaB: flecha('B'), fAdm: (zTop - zFund) / 500 };

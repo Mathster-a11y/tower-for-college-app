@@ -37,7 +37,7 @@ function tablaNiveles(r: RG, dir: 'A' | 'B'): H {
   t.append(h('thead', {}, h('tr', {}, ...['Nivel', 'z (m)', 'D (m)', 'Kz', 'qz (N/m²)', 'p (t/m²)', `W${dir} (t)`, `Q${dir} (t)`, `M${dir} (tm)`].map(x => h('th', {}, x)))));
   const tb = h('tbody');
   r.g.niveles.forEach(x => tb.append(h('tr', { class: x.sobrePB ? '' : 'apagada' },
-    h('td', {}, x.nombre), ...[[x.cota, 2], [x.D, 2], [x.Kz, 3], [x.qz, 0], [x.p, 4], [dir === 'A' ? x.WA : x.WB, 2], [dir === 'A' ? x.QA : x.QB, 2], [dir === 'A' ? x.MA : x.MB, 1]].map(([v, d]) => h('td', { class: 'n' }, fmt(v, d))))));
+    h('td', {}, x.nombre), ...[[x.cota, 2], [x.D, 2], [x.Kz, 3], [x.qz, 0], [dir === 'A' ? x.p : x.pB, 4], [dir === 'A' ? x.WA : x.WB, 2], [dir === 'A' ? x.QA : x.QB, 2], [dir === 'A' ? x.MA : x.MB, 1]].map(([v, d]) => h('td', { class: 'n' }, fmt(v, d))))));
   t.append(tb);
   return h('div', { class: 'scroll' }, t);
 }
@@ -60,7 +60,8 @@ export function grafoGuia(p: Proyecto, piezas: PiezaEquivalente[], s: SelGuia): 
       dato('alfa', 'α', 'exponente de la ley potencial', vto, 'alfa', 5, 12, 0.1, 1, '', 'exposición (Tabla 2)'),
       dato('G', 'G', 'factor de ráfaga', vto, 'G', 0.7, 1.5, 0.01, 2, '', '0,85 si la torre es rígida'),
       dato('Cpb', 'Cp_b', 'coeficiente de presión a barlovento', vto, 'Cpb', 0.5, 1, 0.05, 2),
-      dato('Cps', 'Cp_s', 'coeficiente a sotavento (negativo: succión)', vto, 'Cps', -1, 0, 0.05, 2, '', 'depende de L/B'),
+      A ? dato('Cps', 'Cp_s', 'coeficiente a sotavento (negativo: succión)', vto, 'Cps', -1, 0, 0.05, 2, '', 'depende de L/B')
+        : fijo('Cps', 'Cp_s', 'coeficiente a sotavento del viento B (negativo: succión)', d => d.viento.CpsB, 3, '', 'Fig. 3 del 102, con L/B = B/L de PB'),
       fijo('h', 'h', 'altura de la azotea sobre el terreno', d => d.niveles[0]?.cota ?? 0, 2, 'm', 'Diseño → Niveles'),
       fijo('B', A ? 'B' : 'L', `ancho de la cara que recibe el viento ${dir}`, d => { const i = d.niveles.reduce((k, n, j) => (n.cota >= 0 ? j : k), -1); return A ? d.niveles[i]?.B ?? 0 : d.niveles[i]?.L ?? 0; }, 2, 'm', 'Diseño → Niveles (PB)'),
       fijo('D0', 'D_i', 'altura de influencia del nivel (en la azotea: medio piso más el parapeto)', d => { const n = d.niveles; return n.length > 1 ? (n[0].cota - n[1].cota) / 2 + d.viento.parapeto : 0; }, 2, 'm'),
@@ -76,9 +77,9 @@ export function grafoGuia(p: Proyecto, piezas: PiezaEquivalente[], s: SelGuia): 
       { id: 'pb', titulo: 'Empuje en la cara de barlovento', sim: 'p_b', ec: '[qh] · [G] · [Cpb]', unidad: 'N/m²', dec: 0,
         valor: r => r.g.qh * r.d.viento.G * r.d.viento.Cpb, f: x => x.qh * x.G * x.Cpb, nota: 'Presión contra la cara que recibe el viento (en cada nivel con su qz; acá, en la azotea).' },
       { id: 'ps', titulo: 'Succión en la cara de sotavento', sim: 'p_s', ec: '[qh] · [G] · [Cps]', unidad: 'N/m²', dec: 0,
-        valor: r => r.g.qh * r.d.viento.G * r.d.viento.Cps, f: x => x.qh * x.G * x.Cps, nota: 'La cara de atrás succiona (por eso da negativa) con qh, el de la azotea, en toda la altura.' },
+        valor: r => r.g.qh * r.d.viento.G * (A ? r.d.viento.Cps : r.d.viento.CpsB), f: x => x.qh * x.G * x.Cps, nota: 'La cara de atrás succiona (por eso da negativa) con qh, el de la azotea, en toda la altura.' },
       { id: 'p', titulo: 'Presión neta (en la azotea)', sim: 'p', ec: '([pb] − [ps]) / 10 000', unidad: 't/m²', dec: 4,
-        valor: r => r.g.niveles[0]?.p, f: x => (x.pb - x.ps) / 10000,
+        valor: r => (A ? r.g.niveles[0]?.p : r.g.niveles[0]?.pB), f: x => (x.pb - x.ps) / 10000,
         nota: 'Empuje adelante menos la succión atrás (negativa): se suman, porque las dos empujan la torre hacia el mismo lado. Dividido 10 000 pasa de N/m² a t/m². En cada nivel se repite con su Kz.' },
       { id: 'Wi', titulo: 'Fuerza en el nivel (azotea)', sim: 'W_i', ec: '[p] · [B] · [D0]', unidad: 't', dec: 2,
         valor: r => (A ? r.g.niveles[0]?.WA : r.g.niveles[0]?.WB), f: x => x.p * x.B * x.D0,
@@ -158,8 +159,8 @@ export function grafoGuia(p: Proyecto, piezas: PiezaEquivalente[], s: SelGuia): 
     ],
     nodos: [
       de('WR', 'W', 'Viento total', `del capítulo 1 (viento ${dir})`, r => W(r), 1, 't'),
-      de('pT', 'p_h', 'Presión neta arriba', 'del capítulo 1', r => sobrePB(r)[0]?.p, 4, 't/m²'),
-      de('p1', 'p_1', 'Presión neta abajo (1.er piso)', 'del capítulo 1', r => r.g.niveles.filter(x => x.cota > 0).at(-1)?.p, 4, 't/m²'),
+      de('pT', 'p_h', 'Presión neta arriba', 'del capítulo 1', r => (A ? sobrePB(r)[0]?.p : sobrePB(r)[0]?.pB), 4, 't/m²'),
+      de('p1', 'p_1', 'Presión neta abajo (1.er piso)', 'del capítulo 1', r => { const x = r.g.niveles.filter(y => y.cota > 0).at(-1); return A ? x?.p : x?.pB; }, 4, 't/m²'),
       { id: 'Jj', titulo: `J de ${s.pieza} (Steiner)`, sim: `J_${s.pieza}`, ec: 'Σ (b · h³ / 12 + A · d²)', unidad: 'm⁴', dec: 3, valor: r => pzSel(r, s)?.J,
         nota: 'El J de cada muro respecto de su propio eje más su área por la distancia al baricentro de la pieza al cuadrado: así las alas lejos del centro suman mucho. Tocá la tarjeta para ver muro por muro.', ref: 'guía 4.1' },
       { id: 'SJ', titulo: `Suma de los J del viento ${dir}`, sim: 'ΣJ', ec: 'Σ [Jj]', unidad: 'm⁴', dec: 2, valor: r => r.g.roto[dir].SJ,

@@ -153,7 +153,7 @@ const q = (h: string) => `'${h}'`;
  * @param eB piezas de más en el viento B («J Tabiques ortogonales» y los otros dos bloques)
  * @param tiposFlex módulo que lee cada fila nueva de Flex (según el tipo de la pieza)
  */
-export async function agregarFilasPiezas(zip: JSZip, rutas: Record<string, string>, eA: number, eB: number, tiposFlex: TipoFila[] = []): Promise<void> {
+export async function agregarFilasPiezas(zip: JSZip, rutas: Record<string, string>, eA: number, eB: number, tiposFlex: TipoFila[] = [], corregida = false): Promise<void> {
   if (eA <= 0 && eB <= 0) return;
   // 1. huecos (como «Insertar filas» de Excel)
   await insertarFilas(zip, rutas, { hoja: JP, r: 32, k: eA });
@@ -174,7 +174,7 @@ export async function agregarFilasPiezas(zip: JSZip, rutas: Record<string, strin
     for (let i = 20; i < nP; i++) {
       const f = 5 + i;
       x = crearFila(x, 24, f, { B: { formula: linkP(i) }, C: { formula: `B${f}/B${sP}` }, E: { formula: `C${f}*D5` }, G: { formula: `C${f}*F5` }, I: { formula: `B${f}*H${f}` },
-        K: { formula: `H${f}-J7` }, L: { formula: `B${f}*K${f}` }, M: { formula: `B${f}*K${f}*K${f}` }, N: { formula: `-J15/M${sO}*L${f}` }, O: { formula: `G${f}+N${f}` } });
+        K: { formula: `H${f}-J7` }, L: { formula: `B${f}*K${f}` }, M: { formula: `B${f}*K${f}*K${f}` }, N: { formula: `-J15/M${sO}*L${f}` }, O: { formula: corregida ? `G${f}+N${f}*$F$5/$D$5` : `G${f}+N${f}` } });
     }
     const f50 = 50 + (nP - 20);
     for (let j = 20; j < nO; j++) {
@@ -191,11 +191,11 @@ export async function agregarFilasPiezas(zip: JSZip, rutas: Record<string, strin
   await editar(FX, x => {
     for (let i = 20; i < 20 + eA; i++) {
       const f = 4 + i, jr = filaJP(i), tipo = tiposFlex[i - 20] ?? 'simétrica';
-      const W = `${q(JP)}!${tipo === 'asimétrica' ? 'AN' : tipo === 'circular' ? 'V' : 'Q'}${jr}`;
+      const W = `${q(JP)}!${corregida ? 'BD' : tipo === 'asimétrica' ? 'AN' : tipo === 'circular' ? 'V' : 'Q'}${jr}`;
       x = crearFila(x, 23, f, {
-        B: { formula: `${q(JP)}!O${jr}` }, D: { formula: `B${f}*C${f}` }, E: { formula: `D${f}*2.4` }, H: { formula: `E${f}+F${f}*G${f}*0.7` }, I: { formula: `E${f}+F${f}*G${f}*0.9` },
-        J: { formula: `${q(RA)}!O${5 + i}` }, K: { formula: `J${f}/H${f}` }, L: { formula: `J${f}/I${f}` }, M: { formula: `${W}/${q(JP)}!O${jr}` }, N: { formula: `M${f}-K${f}` },
-        O: { formula: `(-H${f}/B${f}-J${f}/${W})*0.1` }, P: { formula: `(-I${f}/B${f}+J${f}/${W})*0.1` },
+        B: { formula: corregida ? `${q(JP)}!O${jr}+${q(JP)}!BB${jr}` : `${q(JP)}!O${jr}` }, D: { formula: `B${f}*C${f}` }, E: { formula: `D${f}*2.4` }, H: { formula: `E${f}+F${f}*G${f}*0.7` }, I: { formula: `E${f}+F${f}*G${f}*0.9` },
+        J: { formula: `${q(RA)}!O${5 + i}` }, K: { formula: `J${f}/H${f}` }, L: { formula: `J${f}/I${f}` }, M: { formula: corregida ? `${W}/B${f}` : `${W}/${q(JP)}!O${jr}` }, N: { formula: `M${f}-K${f}` },
+        O: { formula: `(-${corregida ? 'I' : 'H'}${f}/B${f}-J${f}/${W})*0.1` }, P: { formula: `(-${corregida ? 'H' : 'I'}${f}/B${f}+J${f}/${W})*0.1` },
         Q: { str: tipo === 'asimétrica' ? 'asimetrica' : tipo === 'circular' ? 'columnas circulares' : 'simetrica' },
       });
     }

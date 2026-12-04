@@ -9,7 +9,7 @@ import type { PlanillaRes } from '../engine/planilla';
 import { filaExcelJ } from '../engine/planilla';
 import { partesDePieza } from '../engine/flexocompresion';
 import { tipoDe, type Muro, type Proyecto } from '../engine/modelo';
-import type { Motor } from '../engine/config';
+import { es2025, type Motor } from '../engine/config';
 
 export type CeldaN = string | number | null | { f: string };
 export interface HojaNueva { nombre: string; filas: CeldaN[][]; anchos: number[] }
@@ -34,7 +34,7 @@ export function hojaXml(h: HojaNueva): string {
 /** celda del J total de una pieza en su hoja J (AY; en ortogonales de la planilla 2025 de 49 columnas, AW) */
 export function refJ(pz: PiezaEquivalente, motor: Motor): string {
   const hoja = pz.dir === 'A' ? 'J Tabiques paralelos' : 'J Tabiques ortogonales';
-  const col = pz.dir === 'B' && motor === 'nuevo' ? 'AW' : 'AY';
+  const col = pz.dir === 'B' && es2025(motor) ? 'AW' : 'AY';
   return `'${hoja}'!${col}${filaExcelJ(pz.dir, pz.filaHoja!, motor)}`;
 }
 

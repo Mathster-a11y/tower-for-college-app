@@ -9,6 +9,7 @@ import { propsPoligonos, seccionDebil } from './aberturas';
 import type { PiezaEquivalente } from './mapping';
 import { config } from './config';
 import type { NucleoCerrado } from './torsionNucleos';
+import { cpSotavento } from './cargas/cirsoc102';
 
 export interface ResultadoCorregido {
   /** viento con Kz mínimo 5 m (CIRSOC), J completo en todas las filas y viento en PB con el criterio C: fuera del corte de los tabiques, dentro del vuelco y del suelo */
@@ -158,6 +159,17 @@ export function vientoEnPB(m: PlanillaRes['mnyq'], d: PlanillaDatos, filaPB: num
   m.N89 = m.N86 + m.N87; m.N90 = m.N85 - m.N87;
 }
 
+/**
+ * Cp de sotavento del viento B (CIRSOC 102, Fig. 3: según L/B, con L paralela al viento). La planilla tiene un solo Cp,
+ * el del viento A (dato); con el viento B la planta se ve al revés: L/B = B/L de PB. En la torre de 34, 40,4/25 = 1,62 →
+ * −0,377 (con −0,5 el viento B salía un 12 % más grande).
+ */
+export function cpsVientoB(d: PlanillaDatos, filaPB: number): number {
+  let B = 0, L = 0;
+  for (let k = 0; k <= filaPB; k++) { if (d.mnyq.E[k] != null) B = d.mnyq.E[k]!; if (d.mnyq.F[k] != null) L = d.mnyq.F[k]!; }
+  return B > 0 && L > 0 ? cpSotavento(B / L) : d.viento.Cps;
+}
+
 export function calcularCorregido(d: PlanillaDatos, filaPB: number, extra?: { proyecto: Proyecto; piezas: PiezaEquivalente[]; nucleos?: NucleoCerrado[] }): ResultadoCorregido {
   // con el armado de la app, el J de cada pieza es el de su sección real (Steiner con los muros), como la guía; con el
   // de la cátedra, el de su método simplificado (el molde de la hoja)
@@ -166,6 +178,16 @@ export function calcularCorregido(d: PlanillaDatos, filaPB: number, extra?: { pr
     return o;
   }, { A: [] as number[], B: [] as number[] }) : undefined;
   const guia = calcularPlanilla(datosSegunGuia(d, filaPB), { kzMin5: true, Jreal });
+  // viento B con su Cp de sotavento: lo que depende de la presión del B sale de una segunda pasada (N y O de M,NyQ, la
+  // rototraslación B y su J mínimo); lo del viento A queda como estaba
+  const CpsB = cpsVientoB(d, filaPB);
+  if (Math.abs(CpsB - d.viento.Cps) > 1e-9) {
+    const gB = calcularPlanilla(datosSegunGuia({ ...d, viento: { ...d.viento, Cps: CpsB } }, filaPB), { kzMin5: true, Jreal });
+    Object.assign(guia.viento, { QB: gB.viento.Q, SB: gB.viento.S, CpsB });
+    Object.assign(guia.mnyq, { N: gB.mnyq.N, O: gB.mnyq.O, O61: gB.mnyq.O61, GB: gB.mnyq.G });
+    guia.rotB = gB.rotB; guia.jminB = gB.jminB;
+    if (gB.rotBReal) guia.rotBReal = gB.rotBReal;
+  }
   guia.jminA = jMinimoConAlturaTotal(guia.jminA, guia.mnyq.G69);
   vientoEnPB(guia.mnyq, d, filaPB);
   if (!extra) return { guia, rotA: repartoCorregido(guia.rotA), rotB: repartoCorregido(guia.rotB) };

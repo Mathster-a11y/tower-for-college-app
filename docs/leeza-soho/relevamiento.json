@@ -1,0 +1,1886 @@
+{
+ "nota": "Relevamiento de la Leeza SOHO (ZHA, Pekín, 2019) sobre las láminas publicadas por Zaha Hadid Architects; medidas en metros, origen en el centro de la torre, ejes de la lámina de plantas (+y hacia arriba). Las láminas no están en el repositorio.",
+ "escalas": {
+  "cortes_px_m": {
+   "corteBB": 5.9215,
+   "corteAA": 5.9168
+  },
+  "planta_sitio_px_m": 6.889,
+  "planta_pb_detalle_px_m": 9.36,
+  "planta_F2_px_m": 12.718,
+  "planta_F10_px_m": 13.166,
+  "error": "cortes: 52 niveles ajustados con < 0,4 px (≈ 7 cm); plantas registradas sobre la de sitio por coincidencia de dibujo (PB) y por los núcleos (F2, F10)"
+ },
+ "niveles": [
+  {
+   "nombre": "Helipuerto",
+   "cota": 207.0
+  },
+  {
+   "nombre": "Coronamiento de la piel",
+   "cota": 199.98
+  },
+  {
+   "nombre": "F46 techo / sala de máquinas",
+   "cota": 190.5
+  },
+  {
+   "nombre": "F45",
+   "cota": 184.8
+  },
+  {
+   "nombre": "F44",
+   "cota": 180.7
+  },
+  {
+   "nombre": "F43",
+   "cota": 176.6
+  },
+  {
+   "nombre": "F42",
+   "cota": 172.5
+  },
+  {
+   "nombre": "F41",
+   "cota": 168.4
+  },
+  {
+   "nombre": "F40",
+   "cota": 164.3
+  },
+  {
+   "nombre": "F39",
+   "cota": 160.2
+  },
+  {
+   "nombre": "F38",
+   "cota": 156.1
+  },
+  {
+   "nombre": "F37",
+   "cota": 152.0
+  },
+  {
+   "nombre": "F36",
+   "cota": 147.9
+  },
+  {
+   "nombre": "F35",
+   "cota": 142.8
+  },
+  {
+   "nombre": "F34",
+   "cota": 138.7
+  },
+  {
+   "nombre": "F33",
+   "cota": 134.6
+  },
+  {
+   "nombre": "F32",
+   "cota": 130.5
+  },
+  {
+   "nombre": "F31",
+   "cota": 126.4
+  },
+  {
+   "nombre": "F30",
+   "cota": 122.3
+  },
+  {
+   "nombre": "F29",
+   "cota": 118.2
+  },
+  {
+   "nombre": "F28",
+   "cota": 114.1
+  },
+  {
+   "nombre": "F27",
+   "cota": 110.0
+  },
+  {
+   "nombre": "F26",
+   "cota": 105.9
+  },
+  {
+   "nombre": "F25",
+   "cota": 101.8
+  },
+  {
+   "nombre": "F24",
+   "cota": 96.1
+  },
+  {
+   "nombre": "F23",
+   "cota": 92.0
+  },
+  {
+   "nombre": "F22",
+   "cota": 87.9
+  },
+  {
+   "nombre": "F21",
+   "cota": 83.8
+  },
+  {
+   "nombre": "F20",
+   "cota": 79.7
+  },
+  {
+   "nombre": "F19",
+   "cota": 75.6
+  },
+  {
+   "nombre": "F18",
+   "cota": 71.5
+  },
+  {
+   "nombre": "F17",
+   "cota": 67.4
+  },
+  {
+   "nombre": "F16",
+   "cota": 63.3
+  },
+  {
+   "nombre": "F15",
+   "cota": 59.2
+  },
+  {
+   "nombre": "F14",
+   "cota": 55.1
+  },
+  {
+   "nombre": "F13",
+   "cota": 50.0
+  },
+  {
+   "nombre": "F12",
+   "cota": 45.9
+  },
+  {
+   "nombre": "F11",
+   "cota": 41.8
+  },
+  {
+   "nombre": "F10",
+   "cota": 37.7
+  },
+  {
+   "nombre": "F9",
+   "cota": 33.6
+  },
+  {
+   "nombre": "F8",
+   "cota": 29.5
+  },
+  {
+   "nombre": "F7",
+   "cota": 25.4
+  },
+  {
+   "nombre": "F6",
+   "cota": 21.3
+  },
+  {
+   "nombre": "F5",
+   "cota": 17.2
+  },
+  {
+   "nombre": "F4",
+   "cota": 13.1
+  },
+  {
+   "nombre": "F3",
+   "cota": 9.0
+  },
+  {
+   "nombre": "F2",
+   "cota": 4.1
+  },
+  {
+   "nombre": "F1",
+   "cota": 0.0
+  },
+  {
+   "nombre": "B1",
+   "cota": -6.9
+  },
+  {
+   "nombre": "B2",
+   "cota": -11.9
+  },
+  {
+   "nombre": "B3",
+   "cota": -15.6
+  },
+  {
+   "nombre": "B4",
+   "cota": -19.3
+  }
+ ],
+ "perfil_piel": {
+  "medido": "ancho exterior de la piel a 1,5 m sobre cada losa, en los cortes B-B (eje largo) y A-A (eje corto)",
+  "tabla": [
+   {
+    "z": 17.2,
+    "ancho_largo": 75.32,
+    "ancho_corto": 58.14
+   },
+   {
+    "z": 21.3,
+    "ancho_largo": 76.33,
+    "ancho_corto": 59.32
+   },
+   {
+    "z": 25.4,
+    "ancho_largo": 77.18,
+    "ancho_corto": 59.83
+   },
+   {
+    "z": 29.5,
+    "ancho_largo": 78.02,
+    "ancho_corto": 61.35
+   },
+   {
+    "z": 33.6,
+    "ancho_largo": 78.7,
+    "ancho_corto": 62.2
+   },
+   {
+    "z": 37.7,
+    "ancho_largo": 79.71,
+    "ancho_corto": 63.04
+   },
+   {
+    "z": 41.8,
+    "ancho_largo": 80.38,
+    "ancho_corto": 63.89
+   },
+   {
+    "z": 45.9,
+    "ancho_largo": 81.06,
+    "ancho_corto": 64.39
+   },
+   {
+    "z": 50.0,
+    "ancho_largo": 81.74,
+    "ancho_corto": 65.07
+   },
+   {
+    "z": 55.1,
+    "ancho_largo": 82.41,
+    "ancho_corto": 65.75
+   },
+   {
+    "z": 59.2,
+    "ancho_largo": 82.75,
+    "ancho_corto": 66.25
+   },
+   {
+    "z": 63.3,
+    "ancho_largo": 83.09,
+    "ancho_corto": 66.59
+   },
+   {
+    "z": 67.4,
+    "ancho_largo": 83.59,
+    "ancho_corto": 67.1
+   },
+   {
+    "z": 71.5,
+    "ancho_largo": 83.76,
+    "ancho_corto": 67.44
+   },
+   {
+    "z": 75.6,
+    "ancho_largo": 84.1,
+    "ancho_corto": 67.77
+   },
+   {
+    "z": 79.7,
+    "ancho_largo": 84.44,
+    "ancho_corto": 67.94
+   },
+   {
+    "z": 83.8,
+    "ancho_largo": 84.78,
+    "ancho_corto": 68.11
+   },
+   {
+    "z": 87.9,
+    "ancho_largo": 84.78,
+    "ancho_corto": 68.28
+   },
+   {
+    "z": 92.0,
+    "ancho_largo": 84.78,
+    "ancho_corto": 68.45
+   },
+   {
+    "z": 96.1,
+    "ancho_largo": 85.11,
+    "ancho_corto": 68.45
+   },
+   {
+    "z": 101.8,
+    "ancho_largo": 84.78,
+    "ancho_corto": 68.45
+   },
+   {
+    "z": 105.9,
+    "ancho_largo": 84.78,
+    "ancho_corto": 68.45
+   },
+   {
+    "z": 110.0,
+    "ancho_largo": 84.78,
+    "ancho_corto": 68.45
+   },
+   {
+    "z": 114.1,
+    "ancho_largo": 84.44,
+    "ancho_corto": 68.28
+   },
+   {
+    "z": 118.2,
+    "ancho_largo": 84.1,
+    "ancho_corto": 67.94
+   },
+   {
+    "z": 122.3,
+    "ancho_largo": 83.93,
+    "ancho_corto": 67.77
+   },
+   {
+    "z": 126.4,
+    "ancho_largo": 83.59,
+    "ancho_corto": 67.6
+   },
+   {
+    "z": 130.5,
+    "ancho_largo": 83.09,
+    "ancho_corto": 66.93
+   },
+   {
+    "z": 134.6,
+    "ancho_largo": 82.75,
+    "ancho_corto": 66.76
+   },
+   {
+    "z": 138.7,
+    "ancho_largo": 82.24,
+    "ancho_corto": 66.08
+   },
+   {
+    "z": 142.8,
+    "ancho_largo": 81.74,
+    "ancho_corto": 65.91
+   },
+   {
+    "z": 147.9,
+    "ancho_largo": 81.06,
+    "ancho_corto": 64.9
+   },
+   {
+    "z": 152.0,
+    "ancho_largo": 80.38,
+    "ancho_corto": 64.22
+   },
+   {
+    "z": 156.1,
+    "ancho_largo": 79.71,
+    "ancho_corto": 63.55
+   },
+   {
+    "z": 160.2,
+    "ancho_largo": 78.7,
+    "ancho_corto": 62.7
+   },
+   {
+    "z": 164.3,
+    "ancho_largo": 78.02,
+    "ancho_corto": 62.37
+   },
+   {
+    "z": 168.4,
+    "ancho_largo": 77.01,
+    "ancho_corto": 61.69
+   },
+   {
+    "z": 172.5,
+    "ancho_largo": 75.99,
+    "ancho_corto": 60.68
+   },
+   {
+    "z": 176.6,
+    "ancho_largo": 74.98,
+    "ancho_corto": 59.66
+   },
+   {
+    "z": 180.7,
+    "ancho_largo": 73.97,
+    "ancho_corto": 58.65
+   },
+   {
+    "z": 184.8,
+    "ancho_largo": 72.95,
+    "ancho_corto": 57.29
+   },
+   {
+    "z": 190.5,
+    "ancho_largo": 71.27,
+    "ancho_corto": 56.11
+   },
+   {
+    "z": 195,
+    "ancho_largo": 70.08,
+    "ancho_corto": 54.76
+   }
+  ]
+ },
+ "anillo_columnas": {
+  "planta_pb": {
+   "n": 32,
+   "ejes_m": [
+    48.87,
+    61.24
+   ],
+   "giro_lamina_grados": 41.0,
+   "diametro_dibujado_medio": 1.48,
+   "columnas": [
+    [
+     4.91,
+     27.92,
+     1.6
+    ],
+    [
+     10.63,
+     28.07,
+     1.55
+    ],
+    [
+     -0.73,
+     26.65,
+     1.6
+    ],
+    [
+     16.09,
+     26.64,
+     1.6
+    ],
+    [
+     -6.06,
+     24.32,
+     1.55
+    ],
+    [
+     20.71,
+     23.5,
+     1.6
+    ],
+    [
+     -11.64,
+     20.5,
+     1.23
+    ],
+    [
+     -17.09,
+     19.34,
+     1.34
+    ],
+    [
+     24.04,
+     18.99,
+     1.6
+    ],
+    [
+     -17.94,
+     14.1,
+     1.23
+    ],
+    [
+     25.77,
+     13.62,
+     1.6
+    ],
+    [
+     -23.25,
+     12.42,
+     1.23
+    ],
+    [
+     -24.9,
+     9.54,
+     1.18
+    ],
+    [
+     26.3,
+     7.82,
+     1.6
+    ],
+    [
+     -23.95,
+     3.81,
+     1.55
+    ],
+    [
+     25.69,
+     1.93,
+     1.55
+    ],
+    [
+     -25.73,
+     -1.87,
+     1.6
+    ],
+    [
+     23.9,
+     -3.73,
+     1.55
+    ],
+    [
+     -26.35,
+     -7.75,
+     1.6
+    ],
+    [
+     24.88,
+     -9.34,
+     1.39
+    ],
+    [
+     23.84,
+     -11.37,
+     1.23
+    ],
+    [
+     -25.82,
+     -13.57,
+     1.6
+    ],
+    [
+     17.92,
+     -14.07,
+     1.34
+    ],
+    [
+     -24.06,
+     -18.98,
+     1.55
+    ],
+    [
+     17.17,
+     -19.88,
+     1.28
+    ],
+    [
+     11.61,
+     -20.46,
+     1.23
+    ],
+    [
+     -20.74,
+     -23.46,
+     1.5
+    ],
+    [
+     6.01,
+     -24.25,
+     1.55
+    ],
+    [
+     0.69,
+     -26.61,
+     1.66
+    ],
+    [
+     -16.14,
+     -26.6,
+     1.55
+    ],
+    [
+     -10.68,
+     -28.03,
+     1.6
+    ],
+    [
+     -4.94,
+     -27.88,
+     1.5
+    ]
+   ]
+  },
+  "planta_4100": {
+   "n": 26,
+   "ejes_m": [
+    48.23,
+    64.51
+   ],
+   "giro_lamina_grados": 38.6,
+   "diametro_dibujado_medio": 1.43,
+   "columnas": [
+    [
+     10.74,
+     29.12,
+     1.42
+    ],
+    [
+     4.77,
+     28.98,
+     1.42
+    ],
+    [
+     -1.06,
+     27.68,
+     1.45
+    ],
+    [
+     16.55,
+     27.61,
+     1.45
+    ],
+    [
+     -6.59,
+     25.25,
+     1.49
+    ],
+    [
+     21.47,
+     24.29,
+     1.49
+    ],
+    [
+     -12.59,
+     21.75,
+     1.26
+    ],
+    [
+     25.03,
+     19.5,
+     1.49
+    ],
+    [
+     -19.59,
+     14.57,
+     1.26
+    ],
+    [
+     26.89,
+     13.82,
+     1.49
+    ],
+    [
+     27.45,
+     7.77,
+     1.49
+    ],
+    [
+     -24.95,
+     4.18,
+     1.42
+    ],
+    [
+     26.79,
+     1.68,
+     1.42
+    ],
+    [
+     -26.8,
+     -1.67,
+     1.49
+    ],
+    [
+     24.95,
+     -4.17,
+     1.49
+    ],
+    [
+     -27.44,
+     -7.76,
+     1.45
+    ],
+    [
+     -26.89,
+     -13.82,
+     1.45
+    ],
+    [
+     19.58,
+     -14.57,
+     1.26
+    ],
+    [
+     -25.03,
+     -19.5,
+     1.45
+    ],
+    [
+     12.57,
+     -21.75,
+     1.26
+    ],
+    [
+     -21.48,
+     -24.28,
+     1.42
+    ],
+    [
+     6.6,
+     -25.25,
+     1.49
+    ],
+    [
+     -16.54,
+     -27.62,
+     1.45
+    ],
+    [
+     1.06,
+     -27.69,
+     1.49
+    ],
+    [
+     -4.78,
+     -28.99,
+     1.45
+    ],
+    [
+     -10.74,
+     -29.11,
+     1.49
+    ]
+   ]
+  },
+  "planta_37700": {
+   "n": 26,
+   "ejes_m": [
+    57.52,
+    72.74
+   ],
+   "giro_lamina_grados": 38.4,
+   "diametro_dibujado_medio": 1.25,
+   "columnas": [
+    [
+     11.12,
+     33.35,
+     1.25
+    ],
+    [
+     4.29,
+     33.2,
+     1.25
+    ],
+    [
+     -2.38,
+     31.72,
+     1.29
+    ],
+    [
+     18.28,
+     31.49,
+     1.29
+    ],
+    [
+     -8.66,
+     28.94,
+     1.22
+    ],
+    [
+     24.39,
+     27.36,
+     1.22
+    ],
+    [
+     -14.28,
+     26.81,
+     1.22
+    ],
+    [
+     28.8,
+     21.44,
+     1.22
+    ],
+    [
+     31.03,
+     14.65,
+     1.29
+    ],
+    [
+     -26.95,
+     12.59,
+     1.29
+    ],
+    [
+     31.68,
+     7.75,
+     1.22
+    ],
+    [
+     -28.88,
+     5.74,
+     1.29
+    ],
+    [
+     30.92,
+     0.81,
+     1.25
+    ],
+    [
+     -30.93,
+     -0.83,
+     1.25
+    ],
+    [
+     28.87,
+     -5.75,
+     1.22
+    ],
+    [
+     -31.67,
+     -7.75,
+     1.22
+    ],
+    [
+     26.95,
+     -12.61,
+     1.29
+    ],
+    [
+     -31.03,
+     -14.65,
+     1.25
+    ],
+    [
+     -28.81,
+     -21.45,
+     1.29
+    ],
+    [
+     14.28,
+     -26.81,
+     1.22
+    ],
+    [
+     -24.4,
+     -27.37,
+     1.29
+    ],
+    [
+     8.65,
+     -28.94,
+     1.25
+    ],
+    [
+     -18.29,
+     -31.48,
+     1.25
+    ],
+    [
+     2.37,
+     -31.71,
+     1.25
+    ],
+    [
+     -4.28,
+     -33.19,
+     1.25
+    ],
+    [
+     -11.12,
+     -33.35,
+     1.25
+    ]
+   ]
+  }
+ },
+ "nucleos": {
+  "dimensiones": "29,5 × 15,75 m (rectángulo mínimo), muros ~0,55 m (medido en F10)",
+  "iguales_en": [
+   "PB",
+   "F2",
+   "F10"
+  ],
+  "simetria": "central (punto) respecto del eje de la torre",
+  "centros": [
+   [
+    -9.67,
+    -17.09
+   ],
+   [
+    9.65,
+    17.09
+   ]
+  ]
+ },
+ "estructura_fuentes": {
+  "sistema": "dos medias torres antisimétricas, cada una núcleo de hormigón + pórtico curvo de un lado; 4 anillos-cinturón de acero (腰桁架) las unen",
+  "altura_estructural": 191.5,
+  "columnas": "tubos de acero circulares rellenos de hormigón, inclinados (圆钢管混凝土斜柱); 34 columnas del pórtico exterior de B2 a F14 (fuente de la supervisión de obra)",
+  "cinturones_y_puentes": "niveles 13, 24, 35 y 45 (refugio / instalaciones); puentes de acero de 9 a 38 m de luz sobre el atrio",
+  "losas": "compuestas (chapa colaborante y hormigón)",
+  "subsuelos": "4 (B1 a B4, −19,3 m); túnel de servicio del subte bajo la torre",
+  "atrio": "de unos 194 m, gira unos 45° de abajo arriba para alinearse con la calle Lize"
+ },
+ "decidido": {
+  "altura_m": 191,
+  "nucleos_espesor_m": 0.55,
+  "cinturones_pisos": [
+   "13-14",
+   "24-25",
+   "35-36",
+   "45-46"
+  ],
+  "orientacion": {
+   "giro_eje_largo_en_lamina_grados": 51.5,
+   "opciones": [
+    "A: como en la lámina",
+    "B: eje largo sobre x"
+   ]
+  },
+  "columnas_porticos_recomendadas": [
+   {
+    "desde": "B2",
+    "hasta": "13º",
+    "D_mm": 900,
+    "t_mm": 30
+   },
+   {
+    "desde": "14º",
+    "hasta": "24º",
+    "D_mm": 800,
+    "t_mm": 25
+   },
+   {
+    "desde": "25º",
+    "hasta": "35º",
+    "D_mm": 700,
+    "t_mm": 20
+   },
+   {
+    "desde": "36º",
+    "hasta": "46º",
+    "D_mm": 600,
+    "t_mm": 20
+   }
+  ],
+  "columnas_fuera_del_anillo_F10": {
+   "atrio": [
+    1,
+    2,
+    3,
+    6,
+    7,
+    8
+   ],
+   "secundarias": [
+    4,
+    5
+   ],
+   "estado": "confirmado por el usuario (28/11)"
+  }
+ },
+ "nucleo_trazado": {
+  "nota": "primera pasada automática sobre la planta del 10º (esqueleto de los muros negros y segmentos rectos), en los ejes del núcleo: u a lo largo, t a lo ancho, en metros desde su centro. Falta revisarla con el usuario.",
+  "centro_nucleo_1": [
+   9.65,
+   17.09
+  ],
+  "eje_u": [
+   -0.9561,
+   0.293
+  ],
+  "nucleo_2": "simetría central respecto del eje de la torre: (x, y) → (−x, −y)",
+  "grupos": {
+   "A1 arco exterior del banco (machones)": {
+    "espesor_medio": 0.65,
+    "tramos": [
+     {
+      "de": [
+       3.07,
+       7.7
+      ],
+      "a": [
+       4.0,
+       7.58
+      ],
+      "espesor": 0.65,
+      "largo": 0.93
+     },
+     {
+      "de": [
+       -3.78,
+       7.85
+      ],
+      "a": [
+       -2.97,
+       7.9
+      ],
+      "espesor": 0.65,
+      "largo": 0.8
+     },
+     {
+      "de": [
+       0.32,
+       8.03
+      ],
+      "a": [
+       1.07,
+       7.95
+      ],
+      "espesor": 0.64,
+      "largo": 0.75
+     },
+     {
+      "de": [
+       -11.28,
+       5.28
+      ],
+      "a": [
+       -10.35,
+       5.7
+      ],
+      "espesor": 0.64,
+      "largo": 1.02
+     },
+     {
+      "de": [
+       7.32,
+       6.45
+      ],
+      "a": [
+       8.12,
+       6.17
+      ],
+      "espesor": 0.67,
+      "largo": 0.85
+     },
+     {
+      "de": [
+       -11.82,
+       4.88
+      ],
+      "a": [
+       -11.0,
+       5.42
+      ],
+      "espesor": 0.65,
+      "largo": 0.99
+     },
+     {
+      "de": [
+       -8.5,
+       6.53
+      ],
+      "a": [
+       -7.68,
+       6.88
+      ],
+      "espesor": 0.65,
+      "largo": 0.9
+     },
+     {
+      "de": [
+       3.88,
+       7.58
+      ],
+      "a": [
+       4.62,
+       7.35
+      ],
+      "espesor": 0.65,
+      "largo": 0.78
+     },
+     {
+      "de": [
+       7.7,
+       6.38
+      ],
+      "a": [
+       8.5,
+       5.95
+      ],
+      "espesor": 0.65,
+      "largo": 0.91
+     },
+     {
+      "de": [
+       -8.12,
+       6.72
+      ],
+      "a": [
+       -7.28,
+       6.95
+      ],
+      "espesor": 0.67,
+      "largo": 0.88
+     }
+    ]
+   },
+   "A2 arco interior del banco": {
+    "espesor_medio": 0.44,
+    "tramos": [
+     {
+      "de": [
+       -12.7,
+       0.28
+      ],
+      "a": [
+       -9.38,
+       2.55
+      ],
+      "espesor": 0.44,
+      "largo": 4.03
+     },
+     {
+      "de": [
+       0.23,
+       4.72
+      ],
+      "a": [
+       3.4,
+       4.3
+      ],
+      "espesor": 0.45,
+      "largo": 3.2
+     },
+     {
+      "de": [
+       -2.55,
+       4.6
+      ],
+      "a": [
+       -0.38,
+       4.72
+      ],
+      "espesor": 0.45,
+      "largo": 2.18
+     },
+     {
+      "de": [
+       -9.6,
+       2.42
+      ],
+      "a": [
+       -6.57,
+       3.78
+      ],
+      "espesor": 0.44,
+      "largo": 3.31
+     },
+     {
+      "de": [
+       9.05,
+       1.97
+      ],
+      "a": [
+       11.75,
+       -0.1
+      ],
+      "espesor": 0.44,
+      "largo": 3.41
+     },
+     {
+      "de": [
+       -6.55,
+       3.8
+      ],
+      "a": [
+       -3.5,
+       4.53
+      ],
+      "espesor": 0.43,
+      "largo": 3.13
+     },
+     {
+      "de": [
+       7.93,
+       2.55
+      ],
+      "a": [
+       9.0,
+       2.0
+      ],
+      "espesor": 0.4,
+      "largo": 1.21
+     },
+     {
+      "de": [
+       -11.4,
+       -1.93
+      ],
+      "a": [
+       -10.28,
+       -3.22
+      ],
+      "espesor": 0.39,
+      "largo": 1.72
+     },
+     {
+      "de": [
+       6.7,
+       3.17
+      ],
+      "a": [
+       8.35,
+       2.3
+      ],
+      "espesor": 0.44,
+      "largo": 1.87
+     },
+     {
+      "de": [
+       3.1,
+       4.38
+      ],
+      "a": [
+       4.32,
+       4.0
+      ],
+      "espesor": 0.44,
+      "largo": 1.28
+     },
+     {
+      "de": [
+       -3.07,
+       4.58
+      ],
+      "a": [
+       -0.52,
+       4.72
+      ],
+      "espesor": 0.45,
+      "largo": 2.55
+     },
+     {
+      "de": [
+       10.25,
+       5.05
+      ],
+      "a": [
+       11.15,
+       4.55
+      ],
+      "espesor": 0.65,
+      "largo": 1.03
+     },
+     {
+      "de": [
+       11.77,
+       -0.12
+      ],
+      "a": [
+       12.68,
+       -1.05
+      ],
+      "espesor": 0.42,
+      "largo": 1.29
+     },
+     {
+      "de": [
+       4.82,
+       3.85
+      ],
+      "a": [
+       6.1,
+       3.45
+      ],
+      "espesor": 0.43,
+      "largo": 1.34
+     },
+     {
+      "de": [
+       1.32,
+       4.6
+      ],
+      "a": [
+       3.3,
+       4.35
+      ],
+      "espesor": 0.4,
+      "largo": 1.99
+     },
+     {
+      "de": [
+       -6.25,
+       3.85
+      ],
+      "a": [
+       -3.47,
+       4.5
+      ],
+      "espesor": 0.44,
+      "largo": 2.85
+     },
+     {
+      "de": [
+       0.27,
+       4.7
+      ],
+      "a": [
+       3.0,
+       4.35
+      ],
+      "espesor": 0.45,
+      "largo": 2.75
+     },
+     {
+      "de": [
+       -9.4,
+       2.53
+      ],
+      "a": [
+       -6.5,
+       3.85
+      ],
+      "espesor": 0.4,
+      "largo": 3.19
+     },
+     {
+      "de": [
+       6.52,
+       3.3
+      ],
+      "a": [
+       7.32,
+       2.85
+      ],
+      "espesor": 0.42,
+      "largo": 0.92
+     },
+     {
+      "de": [
+       -12.82,
+       0.18
+      ],
+      "a": [
+       -9.3,
+       2.58
+      ],
+      "espesor": 0.43,
+      "largo": 4.26
+     }
+    ]
+   },
+   "A3 tabiques radiales del banco": {
+    "espesor_medio": 0.54,
+    "tramos": [
+     {
+      "de": [
+       -7.35,
+       6.35
+      ],
+      "a": [
+       -6.53,
+       3.83
+      ],
+      "espesor": 0.54,
+      "largo": 2.66
+     },
+     {
+      "de": [
+       -0.05,
+       4.88
+      ],
+      "a": [
+       0.02,
+       7.9
+      ],
+      "espesor": 0.55,
+      "largo": 3.03
+     },
+     {
+      "de": [
+       6.45,
+       3.72
+      ],
+      "a": [
+       7.35,
+       5.95
+      ],
+      "espesor": 0.53,
+      "largo": 2.4
+     },
+     {
+      "de": [
+       -7.35,
+       6.33
+      ],
+      "a": [
+       -6.8,
+       4.62
+      ],
+      "espesor": 0.54,
+      "largo": 1.79
+     },
+     {
+      "de": [
+       6.32,
+       3.45
+      ],
+      "a": [
+       6.88,
+       4.83
+      ],
+      "espesor": 0.51,
+      "largo": 1.48
+     }
+    ]
+   },
+   "C arco inferior": {
+    "espesor_medio": 0.62,
+    "tramos": [
+     {
+      "de": [
+       5.27,
+       -5.55
+      ],
+      "a": [
+       6.65,
+       -4.95
+      ],
+      "espesor": 0.36,
+      "largo": 1.5
+     },
+     {
+      "de": [
+       2.25,
+       -6.73
+      ],
+      "a": [
+       5.0,
+       -5.85
+      ],
+      "espesor": 0.65,
+      "largo": 2.89
+     },
+     {
+      "de": [
+       -3.47,
+       -7.02
+      ],
+      "a": [
+       -1.62,
+       -7.2
+      ],
+      "espesor": 0.66,
+      "largo": 1.86
+     },
+     {
+      "de": [
+       -6.68,
+       -6.0
+      ],
+      "a": [
+       -5.15,
+       -6.6
+      ],
+      "espesor": 0.66,
+      "largo": 1.64
+     },
+     {
+      "de": [
+       -8.18,
+       -5.15
+      ],
+      "a": [
+       -6.72,
+       -5.97
+      ],
+      "espesor": 0.65,
+      "largo": 1.67
+     },
+     {
+      "de": [
+       -5.05,
+       -6.62
+      ],
+      "a": [
+       -3.1,
+       -7.07
+      ],
+      "espesor": 0.65,
+      "largo": 2.0
+     },
+     {
+      "de": [
+       5.25,
+       -5.57
+      ],
+      "a": [
+       6.2,
+       -5.15
+      ],
+      "espesor": 0.36,
+      "largo": 1.04
+     },
+     {
+      "de": [
+       6.9,
+       -4.97
+      ],
+      "a": [
+       7.65,
+       -4.47
+      ],
+      "espesor": 0.66,
+      "largo": 0.9
+     },
+     {
+      "de": [
+       -8.9,
+       -4.65
+      ],
+      "a": [
+       -7.4,
+       -5.62
+      ],
+      "espesor": 0.65,
+      "largo": 1.79
+     },
+     {
+      "de": [
+       -2.97,
+       -7.1
+      ],
+      "a": [
+       -2.07,
+       -7.18
+      ],
+      "espesor": 0.7,
+      "largo": 0.9
+     },
+     {
+      "de": [
+       -4.75,
+       -6.73
+      ],
+      "a": [
+       -3.55,
+       -7.0
+      ],
+      "espesor": 0.69,
+      "largo": 1.23
+     }
+    ]
+   },
+   "D muro transversal": {
+    "espesor_medio": 0.49,
+    "tramos": [
+     {
+      "de": [
+       4.5,
+       -4.12
+      ],
+      "a": [
+       7.07,
+       -4.22
+      ],
+      "espesor": 0.45,
+      "largo": 2.58
+     },
+     {
+      "de": [
+       -6.5,
+       -3.78
+      ],
+      "a": [
+       -1.4,
+       -3.9
+      ],
+      "espesor": 0.45,
+      "largo": 5.1
+     },
+     {
+      "de": [
+       1.88,
+       -4.03
+      ],
+      "a": [
+       4.07,
+       -4.1
+      ],
+      "espesor": 0.45,
+      "largo": 2.2
+     },
+     {
+      "de": [
+       -9.2,
+       -3.7
+      ],
+      "a": [
+       -6.9,
+       -3.72
+      ],
+      "espesor": 0.43,
+      "largo": 2.3
+     },
+     {
+      "de": [
+       7.88,
+       -4.45
+      ],
+      "a": [
+       9.48,
+       -3.55
+      ],
+      "espesor": 0.65,
+      "largo": 1.84
+     },
+     {
+      "de": [
+       -10.07,
+       -3.65
+      ],
+      "a": [
+       -8.57,
+       -4.9
+      ],
+      "espesor": 0.67,
+      "largo": 1.95
+     },
+     {
+      "de": [
+       -3.3,
+       -3.88
+      ],
+      "a": [
+       -1.4,
+       -3.93
+      ],
+      "espesor": 0.45,
+      "largo": 1.9
+     },
+     {
+      "de": [
+       2.6,
+       -4.07
+      ],
+      "a": [
+       3.85,
+       -4.1
+      ],
+      "espesor": 0.45,
+      "largo": 1.25
+     },
+     {
+      "de": [
+       9.02,
+       -3.82
+      ],
+      "a": [
+       10.88,
+       -2.57
+      ],
+      "espesor": 0.65,
+      "largo": 2.23
+     },
+     {
+      "de": [
+       3.88,
+       -4.07
+      ],
+      "a": [
+       6.98,
+       -4.18
+      ],
+      "espesor": 0.4,
+      "largo": 3.1
+     }
+    ]
+   },
+   "E muros interiores (escaleras y plenos)": {
+    "espesor_medio": 0.35,
+    "tramos": [
+     {
+      "de": [
+       -3.53,
+       -2.82
+      ],
+      "a": [
+       -3.28,
+       4.47
+      ],
+      "espesor": 0.35,
+      "largo": 7.3
+     },
+     {
+      "de": [
+       4.32,
+       -2.05
+      ],
+      "a": [
+       4.52,
+       3.85
+      ],
+      "espesor": 0.35,
+      "largo": 5.9
+     },
+     {
+      "de": [
+       4.27,
+       -4.0
+      ],
+      "a": [
+       4.43,
+       0.55
+      ],
+      "espesor": 0.35,
+      "largo": 4.55
+     },
+     {
+      "de": [
+       7.48,
+       -3.9
+      ],
+      "a": [
+       7.6,
+       0.5
+      ],
+      "espesor": 0.35,
+      "largo": 4.4
+     },
+     {
+      "de": [
+       -6.68,
+       -1.85
+      ],
+      "a": [
+       -6.57,
+       0.65
+      ],
+      "espesor": 0.4,
+      "largo": 2.5
+     },
+     {
+      "de": [
+       -3.55,
+       -3.75
+      ],
+      "a": [
+       -3.5,
+       -2.35
+      ],
+      "espesor": 0.33,
+      "largo": 1.4
+     },
+     {
+      "de": [
+       -6.75,
+       -3.45
+      ],
+      "a": [
+       -6.72,
+       -2.32
+      ],
+      "espesor": 0.32,
+      "largo": 1.13
+     },
+     {
+      "de": [
+       -6.75,
+       -3.65
+      ],
+      "a": [
+       -6.68,
+       -1.88
+      ],
+      "espesor": 0.35,
+      "largo": 1.78
+     },
+     {
+      "de": [
+       -3.4,
+       0.35
+      ],
+      "a": [
+       -3.32,
+       2.85
+      ],
+      "espesor": 0.35,
+      "largo": 2.5
+     },
+     {
+      "de": [
+       -6.62,
+       1.18
+      ],
+      "a": [
+       -6.57,
+       0.18
+      ],
+      "espesor": 0.37,
+      "largo": 1.0
+     },
+     {
+      "de": [
+       4.27,
+       -3.72
+      ],
+      "a": [
+       4.27,
+       -2.9
+      ],
+      "espesor": 0.35,
+      "largo": 0.82
+     }
+    ]
+   },
+   "P puntas": {
+    "espesor_medio": 0.44,
+    "tramos": [
+     {
+      "de": [
+       13.88,
+       2.45
+      ],
+      "a": [
+       15.0,
+       1.32
+      ],
+      "espesor": 0.64,
+      "largo": 1.59
+     },
+     {
+      "de": [
+       -13.45,
+       1.65
+      ],
+      "a": [
+       -13.05,
+       0.9
+      ],
+      "espesor": 0.36,
+      "largo": 0.85
+     },
+     {
+      "de": [
+       13.27,
+       -0.35
+      ],
+      "a": [
+       14.45,
+       0.85
+      ],
+      "espesor": 0.35,
+      "largo": 1.68
+     },
+     {
+      "de": [
+       -13.75,
+       2.28
+      ],
+      "a": [
+       -13.15,
+       1.1
+      ],
+      "espesor": 0.36,
+      "largo": 1.32
+     }
+    ]
+   }
+  }
+ }
+}

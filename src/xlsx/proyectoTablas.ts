@@ -94,8 +94,8 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
   // cómo se calcula (va con el proyecto: el archivo da lo mismo en cualquier computadora). Vacío = la configuración de siempre
   ['Método', 'método de cálculo: planilla (planilla virgen), guia, cirsoc o fem', p => p.calculo?.metodo ?? null,
     (p, v) => { const t = norm(v); if (IDS_METODO.includes(t as IdMetodo)) p.calculo = { ...(p.calculo ?? {}), metodo: t as IdMetodo }; }],
-  ['Versión de la planilla', 'anterior o 2025', p => (p.calculo?.version ? (p.calculo.version === 'nuevo' ? '2025' : 'anterior') : null),
-    (p, v) => { const t = norm(v); if (t === '2025' || t === 'anterior') p.calculo = { ...(p.calculo ?? {}), version: t === '2025' ? 'nuevo' : 'actual' }; }],
+  ['Versión de la planilla', 'anterior, 2025 o 2025 corregida', p => (p.calculo?.version ? (p.calculo.version === 'nuevo' ? '2025' : p.calculo.version === 'corregida' ? '2025 corregida' : 'anterior') : null),
+    (p, v) => { const t = norm(v); if (t === '2025' || t === 'anterior' || t === '2025 corregida') p.calculo = { ...(p.calculo ?? {}), version: t === '2025' ? 'nuevo' : t === '2025 corregida' ? 'corregida' : 'actual' }; }],
   ['Armado de piezas', 'catedra (método simplificado de la cátedra) o app', p => p.calculo?.armado ?? null,
     (p, v) => { const t = norm(v); if (t === 'catedra' || t === 'app') p.calculo = { ...(p.calculo ?? {}), armado: t }; }],
   ['Verificación', 'métodos CIRSOC y FEM: simple o completa', p => p.calculo?.verificacion ?? null,

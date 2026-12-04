@@ -9,7 +9,7 @@ import { valoresFormulas } from '../src/xlsx/vistaPrevia';
 import { HOJA_FLEX, FILA_A } from '../src/xlsx/hojaFlex';
 import { config, type Motor } from '../src/engine/config';
 
-const plantillas: Record<Motor, Buffer> = { actual: readFileSync('src/assets/planilla_virgen.xlsx'), nuevo: readFileSync('src/assets/planilla_catedra_2025.xlsx') };
+const plantillas: Record<Motor, Buffer> = { actual: readFileSync('src/assets/planilla_virgen.xlsx'), nuevo: readFileSync('src/assets/planilla_catedra_2025.xlsx'), corregida: readFileSync('src/assets/planilla_catedra_2025.xlsx') };
 
 describe('hoja «Flexocompresión PB»', () => {
   for (const motor of ['actual', 'nuevo'] as Motor[]) for (const f of [ejemploGuia, ejemploAsimetrico]) {

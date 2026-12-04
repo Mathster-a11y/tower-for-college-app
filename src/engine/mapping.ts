@@ -16,7 +16,7 @@
  *    flexocompresión con el módulo correcto (columna «Guía») y avisa.
  */
 import { FLEX_D_FIJO, FLEX_FILA_NUEVO, RANURA_FILA_NUEVO, TIPO_FILA_PARALELOS, calcFilaJ, type FilaJ, type PlanillaDatos, type TipoFila } from './planilla';
-import { config } from './config';
+import { config, es2025 } from './config';
 import { areaMuro, dInterior, entraEnCalculo, NOMBRE_CLASE, rectangulos, tipoDe, type ClasePieza, type Muro, type Proyecto } from './modelo';
 import { acople, propiedades, rectanguloEquivalente } from './perfil';
 import { detectarJuntas, huellasLimpias, propiedadesPoligonos } from './juntas';
@@ -72,6 +72,8 @@ export const FILAS_CR_ACTUAL = 8;
 export const FILAS_O0 = [17, 18, 19];
 
 const r4 = (x: number) => Math.round(x * 10000) / 10000;
+/** tolerancia de dibujo en las esquinas de las piezas (m): un alma que pasa unos milímetros de la cara de un ala */
+const TOL_ESQUINA = 0.05;
 
 // ------------------------------------------------------------------ método de la planilla (especificación, sección 7)
 /**
@@ -110,8 +112,40 @@ export function perfilPlanilla(nombre: string, dir: Direccion, muros0: Muro[], p
   const tg = muros.reduce((q, m) => q + m.largo * m.espesor * t(m), 0) / Am;
   const tMin = Math.min(...muros.map(m => t(m) - medioT(m))), tMax = Math.max(...muros.map(m => t(m) + medioT(m)));
   const sMax = Math.max(...muros.map(m => s(m) + medioS(m)));
-  const almas = muros.filter(esAlma), alas = muros.filter(m => !esAlma(m));
+  const almas0 = muros.filter(esAlma), alas0 = muros.filter(m => !esAlma(m));
   const f3 = (v: number) => String(r4(v)).replace('.', ',');
+  // esquinas: un alma dibujada hasta la cara de afuera de un ala (un cajón o una C con las esquinas en el alma) entra
+  // en el molde con su largo libre entre alas, y el cuadrado de la esquina pasa al ala (el molde pone las alas en los
+  // extremos del alma: con el largo dibujado quedaban medio espesor más afuera y la esquina contaba dos veces). Así lo
+  // arma también la app (alma 6,86 y alas 11,14 en un cajón de 7,56 × 10,44 con muros de 0,35)
+  const alasEf = alas0.map(m => ({ ...m }));
+  const almas = almas0.map(m => {
+    let lo = s(m) - m.largo / 2, hi = s(m) + m.largo / 2;
+    alasEf.forEach(a => {
+      const t0 = t(a) - a.largo / 2 - m.espesor / 2 - TOL_ESQUINA, t1 = t(a) + a.largo / 2 + m.espesor / 2 + TOL_ESQUINA;
+      if (t(m) < t0 || t(m) > t1) return;                                   // el ala no cruza esta alma
+      const b0 = s(a) - a.espesor / 2, b1 = s(a) + a.espesor / 2;
+      const corta = (lado: 'lo' | 'hi') => {
+        // la parte del alma dentro de la franja del ala sale del alma y se suma al ala, del lado de esta alma
+        const solapa = lado === 'lo' ? Math.min(hi, b1) - lo : hi - Math.max(lo, b0);
+        if (!(solapa > 1e-6) || solapa > a.espesor + TOL_ESQUINA) return;
+        if (lado === 'lo') lo = b1; else hi = b0;
+        const extremoAla = t(m) < t(a) ? t(a) - a.largo / 2 : t(a) + a.largo / 2;
+        if (Math.abs(extremoAla - t(m)) <= m.espesor / 2 + TOL_ESQUINA) {          // el alma está en la punta del ala: el ala crece
+          // el ala llega hasta la cara de afuera del alma
+          const nuevoLargo = a.largo + Math.max(0, Math.abs(extremoAla - t(m)) + m.espesor / 2);
+          const dt = (nuevoLargo - a.largo) / 2 * (t(m) < t(a) ? -1 : 1);
+          if (A) a.x += dt; else a.y -= dt;
+          a.largo = nuevoLargo;
+        }
+      };
+      if (b0 <= lo + TOL_ESQUINA && b1 > lo) corta('lo');
+      if (b1 >= hi - TOL_ESQUINA && b0 < hi) corta('hi');
+    });
+    const largo = Math.max(0.01, hi - lo), c = (lo + hi) / 2;
+    return Math.abs(largo - m.largo) < 1e-9 ? m : { ...m, largo, ...(A ? { y: c } : { x: c }) };
+  });
+  const alas = alasEf;
 
   // tabique suelto: solo en la hoja de su dirección fuerte
   if (muros.length === 1) {
@@ -571,7 +605,7 @@ function ordenFilas(tipo: 'simétrica' | 'asimétrica' | 'circular', paralelos: 
 function asignarFilas(piezas: PiezaEquivalente[], paralelos: boolean, avisos: string[]): FilaJ[] {
   // planilla 2025: con más de 20 piezas se agregan filas al final de cada bloque (la planilla anterior admite 20)
   const conFila = piezas.filter(p => Object.keys(p.fila).length).length;
-  const extra = config.motor === 'nuevo' ? Math.max(0, conFila - 20) : 0;
+  const extra = es2025(config.motor) ? Math.max(0, conFila - 20) : 0;
   const filas: (FilaJ | null)[] = new Array(20 + extra).fill(null);
   if (extra) avisos.push(`Viento ${paralelos ? 'A' : 'B'}: ${conFila} piezas; la planilla 2025 trae 20 filas, así que al exportar se ${extra === 1 ? 'agrega 1 fila' : `agregan ${extra} filas`} al final de «J Tabiques ${paralelos ? 'paralelos' : 'ortogonales'}», de los dos bloques de rototraslación${paralelos ? ' y de «Flex comp PB paralelos»' : ''}, con las mismas fórmulas, y las sumas las incluyen.`);
   const masFilas = Array.from({ length: extra }, (_, k) => 20 + k);

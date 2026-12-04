@@ -46,7 +46,7 @@ export function configDe(p: { calculo?: (Partial<ConfigCalculo> & { formulas?: s
   const c = p.calculo ?? {};
   return {
     metodo: c.metodo && METODOS[c.metodo]?.disponible ? c.metodo : CONFIG_POR_DEFECTO.metodo,
-    version: c.version === 'nuevo' || c.version === 'actual' ? c.version : CONFIG_POR_DEFECTO.version,
+    version: c.version === 'nuevo' || c.version === 'actual' || c.version === 'corregida' ? c.version : CONFIG_POR_DEFECTO.version,
     armado: c.armado === 'catedra' || c.armado === 'app' ? c.armado : CONFIG_POR_DEFECTO.armado,
     verificacion: c.verificacion === 'simple' ? 'simple' : 'completa',
     teoria: c.teoria === 'euler' ? 'euler' : 'timoshenko',
@@ -60,7 +60,7 @@ export const configMotor = (c: ConfigCalculo): { motor: Motor; metodo: ArmadoMot
 export function describirConfig(c: ConfigCalculo): string {
   const partes = [METODOS[c.metodo].nombre];
   if (c.metodo === 'combinado') return 'Combinado: Planilla virgen, Guía, CIRSOC y FEM';
-  if (c.metodo === 'planilla') partes.push(c.version === 'nuevo' ? 'planilla 2025' : 'planilla anterior');
+  if (c.metodo === 'planilla') partes.push(c.version === 'nuevo' ? 'planilla 2025' : c.version === 'corregida' ? 'planilla 2025 corregida' : 'planilla anterior');
   if (c.metodo === 'planilla' || c.metodo === 'guia') partes.push(c.armado === 'catedra' ? 'armado de la cátedra' : 'armado de la app');
   if (c.metodo === 'cirsoc' || c.metodo === 'fem') partes.push(`verificación ${c.verificacion}`);
   if (c.metodo === 'fem') partes.push(c.teoria === 'euler' ? 'Euler-Bernoulli' : 'Timoshenko');

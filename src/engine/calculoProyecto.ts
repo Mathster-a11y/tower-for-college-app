@@ -67,7 +67,8 @@ function calcularConConfig(proyecto: Proyecto, c: ConfigCalculo): Calculo {
     // método CIRSOC: el motor de la planilla con el viento del 102-25, el reparto de la guía y el hormigón del 201.
     // método FEM: lo mismo, pero la frecuencia sale del análisis modal y el reparto de los casos de carga, del modelo.
     const fem = c.metodo === 'fem' ? calcularFem(proyecto, c.teoria) : undefined;
-    const w = fem?.viento ?? viento102(proyecto);
+    // n1 por Rayleigh (si la 1.9-5 no vale) con el ΣJ de la rototraslación: no depende del viento
+    const w = fem?.viento ?? viento102(proyecto, undefined, { A: corr.rotoA?.SJ ?? 0, B: corr.rotoB?.SJ ?? 0 });
     // los núcleos cerrados frenan el giro por sí mismos (Bredt): solo en CIRSOC y FEM, la Guía sigue como la cátedra
     const corrC = calcularCorregido(datosCirsoc(asig.datos, w), filaPB, { proyecto, piezas: asig.piezas, nucleos: nucleosCerrados(proyecto) });
     // con exoesqueleto: los tabiques toman solo su parte del viento (y la deriva es la de la torre con el exo)

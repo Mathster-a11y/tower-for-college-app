@@ -17,6 +17,8 @@
 export const FY = 420, ES = 200_000, ECU = 0.003, EY = FY / ES;
 export const N_POR_T = 9806.65;
 export const fcDe = (hormigon: string) => parseFloat(hormigon.replace(/[^\d.]/g, '')) || 30;
+/** módulo de elasticidad del hormigón, CIRSOC 201-2005 art. 8.5.1: Ec = 4700·√f′c (f′c en MPa), en t/m² */
+export const moduloEc201 = (fc: number) => 4700 * Math.sqrt(fc) * (1e6 / 9806.65);
 /** 10.2.7.3 */
 export const beta1 = (fc: number) => (fc <= 30 ? 0.85 : Math.max(0.65, 0.85 - (0.05 * (fc - 30)) / 7));
 /** 9.3.2: φ según la deformación neta de tracción del acero más traccionado */

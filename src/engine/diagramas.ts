@@ -26,8 +26,10 @@ export function datosAltura(p: Proyecto, v: VientoRes, m: MNyQRes, filaNivel: nu
   return p.niveles.map((n, j) => {
     const k = filaNivel[j];
     if (k === undefined) return null;
-    const F = A ? m.H[k] : m.D[k] * m.F[k] * m.G[k];
-    return { nivel: n.nombre, z: n.cota, pBarlo: (v.P[k] ?? 0) / 1000, pSota: (v.Q[k] ?? 0) / 1000, F: F || 0, V: A ? m.I[k] : m.N[k], M: A ? m.J[k] : m.O[k] };
+    // el viento B con su propio Cp de sotavento, si lo trae (método Guía)
+    const F = A ? m.H[k] : m.D[k] * m.F[k] * (m.GB ?? m.G)[k];
+    const pS = !A && v.QB ? v.QB[k] : v.Q[k];
+    return { nivel: n.nombre, z: n.cota, pBarlo: (v.P[k] ?? 0) / 1000, pSota: (pS ?? 0) / 1000, F: F || 0, V: A ? m.I[k] : m.N[k], M: A ? m.J[k] : m.O[k] };
   }).filter((x): x is PuntoAltura => x !== null);
 }
 
