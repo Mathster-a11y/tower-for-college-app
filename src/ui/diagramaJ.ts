@@ -6,7 +6,7 @@
  */
 import { estado, fmt } from './estado';
 import { rigidez, rigidezPorNivel } from '../engine/diagramas';
-import { datosExo } from './exo';
+import { datosExo, exoEnElCalculo } from './exo';
 import type { PlanillaRes } from '../engine/planilla';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -19,14 +19,14 @@ const el = (tag: string, a: Record<string, string | number> = {}, txt?: string) 
 
 /** los datos del diagrama (también para las pruebas): niveles de abajo arriba con su ΣJ y el J del exo */
 export function datosDiagramaJ(dir: 'A' | 'B' = estado.dir) {
-  const { asig, res, corr } = estado.calculo, p = estado.proyecto;
+  const { asig, res } = estado.calculo, p = estado.proyecto;
   if (!asig || !res) return null;
-  const R: PlanillaRes = estado.fuente === 'guia' ? corr.guia : res;
+  const R: PlanillaRes = estado.calculo.valores;
   const rg = rigidez(R, p.hormigon || 'H30').find(x => x.dir === dir);
   if (!rg) return null;
   const niv = rigidezPorNivel(p, asig.piezas, dir, rg.J).sort((a, b) => a.z - b.z);
   let Jexo = 0;
-  if (p.exo) { const d = datosExo(dir); if (d) Jexo = d.r.caras.reduce((s, c) => s + (c.Jeq || 0), 0); }
+  if (p.exo && exoEnElCalculo()) { const d = datosExo(dir); if (d) Jexo = d.r.caras.reduce((s, c) => s + (c.Jeq || 0), 0); }
   return { niv, Jmin: rg.minimos.h500, Jexo, J: rg.J };
 }
 

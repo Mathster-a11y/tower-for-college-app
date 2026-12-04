@@ -11,7 +11,7 @@ const muro = (id: string, dir: 'X' | 'Y', x: number, y: number, largo: number, e
 
 describe('motor nuevo (planilla 2025)', () => {
   it('por defecto la app sigue con el motor actual y el método de la app', () => {
-    expect(config).toEqual({ motor: 'actual', metodo: 'app' });
+    expect(config).toEqual({ motor: 'actual', metodo: 'app', filasLibres: false });
   });
   it('valores de control de la especificación (6.5): asimétrica W 2,70 · X 0,75 · Z 0,25 · AB 2,25 · AE 0,35 · AF 10,75', () => {
     for (const nuevo of [false, true]) {
@@ -77,7 +77,24 @@ describe('método planilla (sección 7)', () => {
     const ms = [muro('s', 'X', 2, 3, 4), muro('a1', 'Y', 0.1, 1.5, 3, 0.25), muro('a2', 'Y', 0.1, -1, 2, 0.2), muro('d', 'Y', 3.9, 2, 2, 0.3)];
     const pz = perfilPlanilla('P', 'A', ms, {});
     expect(pz.molde).toBe('asimétrico');
-    expect(pz.fila).toMatchObject({ Z: 0.2, AB: 5, AE: 0.3, AF: 2 });
+    // a1 y d llegan hasta el eje del ala (y = 3, de 0,20): en el molde van con su largo libre, hasta la cara de abajo del
+    // ala (2,9), y el pedacito de esquina pasa al ala, que llega hasta la cara de afuera de cada alma
+    expect(pz.fila).toMatchObject({ Z: 0.2, AB: 4.9, AE: 0.3, AF: 1.9, W: 4.475 });
+  });
+  it('esquinas: un alma dibujada hasta la cara de afuera del ala entra con su largo libre (cajón de la torre de 34)', () => {
+    // cajón de 0,35: almas en x de 7,56 (cara a cara de afuera) y alas en y de 10,44 entre ellas, como T1 de la torre de 34
+    const ms = [muro('M1', 'X', -5.4, 9, 7.56, 0.35), muro('M3', 'X', -5.4, -1.79, 7.56, 0.35), muro('M2', 'Y', -1.8, 3.605, 10.44, 0.35), muro('M4', 'Y', -9, 3.605, 10.44, 0.35)];
+    const pz = perfilPlanilla('T1B', 'B', ms, {});
+    expect(pz.molde).toBe('simétrico');
+    expect(pz.fila).toMatchObject({ B: 0.7, C: 6.85, F: 11.14, J: 11.14 });
+    // el J del molde simétrico (alma B·C³/12 y las dos alas con Steiner a C/2 + G/2) da el de la sección real
+    // (Steiner: 119,99 m⁴), no los 139,6 m⁴ del largo dibujado
+    const jSim = (f: Record<string, number>) => (f.B * f.C ** 3) / 12 + (f.F * f.G ** 3) / 12 + (f.J * f.K ** 3) / 12 + f.F * f.G * (f.C / 2 + f.G / 2) ** 2 + f.J * f.K * (f.C / 2 + f.K / 2) ** 2;
+    expect(jSim(pz.fila as Record<string, number>)).toBeCloseTo(119.9, 0);
+    // la guía (Anexo, T6): alas de 5 × 0,20 a ±1,90 m y alma libre de 3,60 m dan los 8,003 m⁴ que usa la guía
+    // (es una C: el molde que le toca es el asimétrico; el J alrededor de su eje de simetría es el mismo con los dos)
+    const t6 = perfilPlanilla('T6', 'A', [muro('w', 'Y', 0, 0, 3.6), muro('s', 'X', -2.4, 1.9, 5), muro('i', 'X', -2.4, -1.9, 5)], {}, 'simétrico');
+    expect(jSim(t6.fila as Record<string, number>)).toBeCloseTo(8.003, 2);
   });
   it('doble T con el baricentro en el alma: simétrica, un solo grupo de almas', () => {
     const ms = [muro('a', 'Y', 0, 0, 3), muro('s', 'X', 0, 1.6, 2), muro('i', 'X', 0, -1.6, 2)];
@@ -130,5 +147,74 @@ describe('agregar filas de piezas (planilla 2025)', async () => {
     expect(todo).toContain('<f>SUM(B5:B30)</f>');                                  // B25 de cara mayor, estirada
     expect(todo).toContain("<f>'J Tabiques paralelos'!AY37</f>");                  // pieza 26 → fila 37 de la hoja J
     expect(todo).toContain("<f>'Rototrasl. cara mayor'!O30</f>");                 // Flex de la pieza 26
+  });
+});
+
+describe('rototraslación de cara menor en la planilla anterior (B51 e I51 hasta la fila 38)', () => {
+  it('la planilla no cuenta las piezas 9 a 20 del viento A para el CR del viento B; rotBReal sí', async () => {
+    const { calcularPlanilla: calc } = await import('../src/engine/planilla');
+    const { ejemploAsimetrico } = await import('../src/engine/modelo');
+    const a = usarConfig({ motor: 'actual' }, () => aPlanilla(ejemploAsimetrico()));
+    // T6 (la U) a la fila 10, como antes del cambio de orden: queda fuera de B28:B38
+    const d = structuredClone(a.datos);
+    const t6 = a.piezas.find(p => p.nombre === 'T6')!, i = t6.filaHoja!;
+    [d.jpar[i], d.jpar[9]] = [d.jpar[9], d.jpar[i]];
+    const H = d.rotB.H, oO = 26; [H[oO + i], H[oO + 9]] = [H[oO + 9], H[oO + i]];
+    const Ha = d.rotA.H; [Ha[i], Ha[9]] = [Ha[9], Ha[i]];
+    const r = calc(d, { motor: 'actual' });
+    expect(r.rotA.J7).toBeCloseTo(1.999, 3);                      // CR del viento A
+    expect(r.rotB.J38).toBeCloseTo(-0.956, 3);                    // la planilla: sin T6
+    expect(r.rotBReal!.J38).toBeCloseTo(1.999, 3);                // real: el mismo punto que en el viento A
+    expect(calc(d, { motor: 'nuevo' }).rotBReal).toBeUndefined();
+    // con el orden nuevo T6 entra en las filas 1 a 8 y la planilla ya da el CR real
+    const r2 = calc(a.datos, { motor: 'actual' });
+    expect(t6.filaHoja!).toBeLessThan(8);
+    expect(r2.rotB.J38).toBeCloseTo(r2.rotBReal!.J38, 6);                  // los rellenos de 0,01 suman ~1e-9
+  });
+});
+
+describe('parapeto', () => {
+  it('se suma al medio entrepiso de la azotea (M,NyQ D) y el importador lo recupera', () => {
+    const p = ejemploGuia();
+    const sin = aPlanilla(p), con = aPlanilla({ ...p, sitio: { ...p.sitio, parapeto: 0.9 } });
+    const k = sin.filaNivel[0];
+    expect(sin.datos.mnyq.D[k]).toBeCloseTo(1.5, 9);
+    expect(con.datos.mnyq.D[k]).toBeCloseTo(2.4, 9);
+    const W = (x: typeof sin) => calcularPlanilla(x.datos).mnyq.H61;
+    expect(W(con) - W(sin)).toBeGreaterThan(0);
+  });
+});
+
+describe('dos tabiques perpendiculares (filas 28–29 de Rototrasl.)', async () => {
+  const { calcularPlanilla: calc } = await import('../src/engine/planilla');
+  const { celdasAEscribir } = await import('../src/xlsx/planilla');
+  const { ejemploAsimetrico } = await import('../src/engine/modelo');
+  for (const motor of ['actual', 'nuevo'] as const) it(`${motor}: el par va en 28–29 con brazos desde su punto medio y el bloque general queda en 0`, () => {
+    const p = { ...ejemploAsimetrico(), parPerp: { A: ['T6B', 'T1B'] as [string, string] } };
+    const a = usarConfig({ motor }, () => aPlanilla(p));
+    const r = calc(a.datos, { motor });
+    const ro = r.rotA, s0 = ro.nP + 3;
+    const t6b = a.piezas.find(z => z.nombre === 'T6B')!, t1b = a.piezas.find(z => z.nombre === 'T1B')!;
+    expect(a.datos.rotA.par).toEqual([t6b.filaHoja, t1b.filaHoja]);
+    const J1 = r.jort.filas[t6b.filaHoja!].AY, J2 = r.jort.filas[t1b.filaHoja!].AY, y1 = t6b.posicion, y2 = t1b.posicion;
+    expect(ro.B[s0]).toBeCloseTo(J1, 12); expect(ro.B[s0 + 1]).toBeCloseTo(J2, 12);
+    expect(ro.J28).toBeCloseTo((y1 + y2) / 2, 12);                               // punto medio, sin pesar por J
+    for (let i = ro.oO; i < ro.B.length; i++) expect(ro.B[i]).toBe(0);
+    const ym = (y1 + y2) / 2;
+    const Mpar = ro.Mm.slice(0, ro.nP).reduce((s, x) => s + x, 0);
+    expect(ro.M51).toBeCloseTo(Mpar + J1 * (y1 - ym) ** 2 + J2 * (y2 - ym) ** 2, 9);
+    expect(ro.N[s0]).toBeCloseTo(-(ro.J15 * J1 * (y1 - ym)) / ro.M51, 9);
+    // al exportar: B28, B29, H28, H29 y B31:B50 en 0
+    const c = celdasAEscribir(a.datos, r, motor)['Rototrasl. cara mayor'];
+    expect(c[`B${5 + s0}`]).toEqual({ num: J1 });
+    expect(c[`H${6 + s0}`]).toEqual({ num: y2 });
+    expect(c[`B${5 + ro.oO}`]).toEqual({ num: 0 });
+    expect(c[`B${5 + ro.B.length - 1}`]).toEqual({ num: 0 });
+  });
+  it('si una de las dos piezas ya no existe, vuelve al bloque general y avisa', () => {
+    const p = { ...ejemploAsimetrico(), parPerp: { A: ['T6B', 'NO'] as [string, string] } };
+    const a = aPlanilla(p);
+    expect(a.datos.rotA.par).toBeUndefined();
+    expect(a.avisos.join(' ')).toMatch(/par de tabiques perpendiculares/);
   });
 });

@@ -22,8 +22,10 @@
   --edge: #c3cad1; --field-edge: #b3bcc5; --rule: #dfe3e7; --hair: #e1e5ea;
   --ink: #1f2328; --ink2: #5f6b76; --head: #6b7781; --dim: #8a949e;
   --accent: #1a6bbd; --accent-dark: #15559a; --tint: #dbe8f6; --danger: #c62828; --warn: #b8401a; --run-fill: #eaf6ec; --run-ink: #1a7a3a; --hand: #00747f;
-  --traccion: #e24b4a; --compresion: #378add; --deformada: #1d9e75; --carga: #d85a30; --reaccion: #6a1b9a; --corte: #7f77dd; --elegido: #ef9f27; --cero: #888888; --grilla: #e8e8e8;
+  --traccion: #e24b4a; --compresion: #378add; --deformada: #1d9e75; --carga: #d85a30; --reaccion: #6a1b9a; --corte: #7f77dd; --carpinteria: #5b4a8b; --elegido: #ef9f27; --cero: #888888; --grilla: #e8e8e8;
   --r-diseno: #1a6bbd; --r-viento: #b8401a; --r-fuerzas: #3f51b5; --r-estabilidad: #00747f; --r-rigidez: #8a5f00; --r-rototrasl: #6a3d9a; --r-flexion: #ad1457; --r-resumen: #2e7d32; --r-ayuda: #455a64;
+  --losa: #0c8a73;   /* la losa en la planta (no es tracción ni compresión: ni rojo ni azul) */
+  --baranda: #a77a2c; /* barandas (planta y 3D): bronce, ni rojo ni azul */
   --ok: #1a7a3a; --ok-fill: #eaf6ec; --mal: #c62828; --mal-fill: #fbe9e9; --revisar: #8a5f00; --revisar-fill: #fbf1dc; --info-fill: #dbe8f6;
   --num: #a55500;
   /* fondos de franja: el color de rol fuerte en los dos aspectos (lleva texto blanco) */
@@ -39,8 +41,10 @@
     --edge: #3d4d5e; --field-edge: #4a5a6b; --rule: #2c3946; --hair: #2a3542;
     --ink: #dce4ec; --ink2: #9aa8b6; --head: #8b99a7; --dim: #7d8b99;
     --accent: #4aa3ff; --accent-dark: #2f86e0; --tint: #203a57; --danger: #ff6b6b; --warn: #ff8a5c; --run-fill: #1d3326; --run-ink: #5fd47e; --hand: #3fc1c9;
-    --traccion: #ff6b6b; --compresion: #5aa9ff; --deformada: #3dd9a4; --carga: #ff8a5c; --reaccion: #c38bff; --corte: #a9a3ff; --elegido: #ffb547; --cero: #7d8b99; --grilla: #1f2d3a;
+    --traccion: #ff6b6b; --compresion: #5aa9ff; --deformada: #3dd9a4; --carga: #ff8a5c; --reaccion: #c38bff; --corte: #a9a3ff; --carpinteria: #c2b5f2; --elegido: #ffb547; --cero: #7d8b99; --grilla: #1f2d3a;
     --r-diseno: #4aa3ff; --r-viento: #ff8a5c; --r-fuerzas: #8c9eff; --r-estabilidad: #3fc1c9; --r-rigidez: #ffb547; --r-rototrasl: #c38bff; --r-flexion: #ff6fa8; --r-resumen: #5fd47e; --r-ayuda: #9aa8b6;
+    --losa: #3ed6b5;   /* la losa en la planta (no es tracción ni compresión: ni rojo ni azul) */
+    --baranda: #e0b25a;
     --ok: #5fd47e; --ok-fill: #1d3326; --mal: #ff6b6b; --mal-fill: #3a2026; --revisar: #ffb547; --revisar-fill: #3a2f18; --info-fill: #203a57;
     --num: #ffb547;
     color-scheme: dark;
@@ -52,8 +56,10 @@
   --edge: #3d4d5e; --field-edge: #4a5a6b; --rule: #2c3946; --hair: #2a3542;
   --ink: #dce4ec; --ink2: #9aa8b6; --head: #8b99a7; --dim: #7d8b99;
   --accent: #4aa3ff; --accent-dark: #2f86e0; --tint: #203a57; --danger: #ff6b6b; --warn: #ff8a5c; --run-fill: #1d3326; --run-ink: #5fd47e; --hand: #3fc1c9;
-  --traccion: #ff6b6b; --compresion: #5aa9ff; --deformada: #3dd9a4; --carga: #ff8a5c; --reaccion: #c38bff; --corte: #a9a3ff; --elegido: #ffb547; --cero: #7d8b99; --grilla: #1f2d3a;
+  --traccion: #ff6b6b; --compresion: #5aa9ff; --deformada: #3dd9a4; --carga: #ff8a5c; --reaccion: #c38bff; --corte: #a9a3ff; --carpinteria: #c2b5f2; --elegido: #ffb547; --cero: #7d8b99; --grilla: #1f2d3a;
   --r-diseno: #4aa3ff; --r-viento: #ff8a5c; --r-fuerzas: #8c9eff; --r-estabilidad: #3fc1c9; --r-rigidez: #ffb547; --r-rototrasl: #c38bff; --r-flexion: #ff6fa8; --r-resumen: #5fd47e; --r-ayuda: #9aa8b6;
+  --losa: #3ed6b5;   /* la losa en la planta (no es tracción ni compresión: ni rojo ni azul) */
+  --baranda: #e0b25a;
   --ok: #5fd47e; --ok-fill: #1d3326; --mal: #ff6b6b; --mal-fill: #3a2026; --revisar: #ffb547; --revisar-fill: #3a2f18; --info-fill: #203a57;
   --num: #ffb547;
   color-scheme: dark;
@@ -78,10 +84,28 @@ button.peligro { color: var(--danger); border-color: var(--danger); }
 button.peligro:hover { background: var(--mal-fill); }
 button.glifo { width: 30px; height: 28px; padding: 0; display: inline-grid; place-items: center; font-size: 15px; }
 button.mini { padding: 1px 9px; font-size: 12px; }
-.seg { display: inline-flex; border: 1px solid var(--field-edge); border-radius: 999px; overflow: hidden; background: var(--field); flex-wrap: wrap; }
-.seg button { border: 0; border-radius: 0; background: transparent; padding: 4px 12px; }
-.seg button + button { border-left: 1px solid var(--field-edge); }
+/* botones segmentados: una caja con las opciones como pastillas adentro. Si no entran en una línea se parten en filas
+   sin cortar ninguna (la caja pasa de pastilla a rectángulo redondeado y nada queda recortado) */
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--field-edge); border-radius: 17px; background: var(--field); }
+.seg > button, .seg > .menu-mas > button, .seg > .boton { border: 0; border-radius: 999px; background: transparent; padding: 3px 11px; }
+.seg > button:not([aria-pressed="true"]):hover, .seg > .menu-mas > button:not([aria-pressed="true"]):hover { background: var(--tint); }
 .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; }
+/* los pasos de una etapa (1 · …, 2 · …): en filas parejas en lugar de dejar uno solo abajo */
+/* rótulo y botones juntos: si la fila se parte, no queda el rótulo solo al final de la de arriba */
+.par-ctl { display: inline-flex; align-items: center; gap: 6px; }
+.seg.pasos { flex: 0 1 auto; }
+.seg.pasos > button { text-align: center; }
+/* Jerarquía de los botones (misma separación y tamaño en todos; cambia la forma y el color):
+   1. acción principal (button.primario): llena, en el color de la app
+   2. ajustes del cálculo (Método, Planilla, Armado, Viento): caja en pastilla, la opción elegida llena en el color de la app
+   3. pasos de una etapa (subpasos del panel y pasos del centro): la elegida llena con el color de la etapa
+   4. herramientas de la planta: caja de herramientas con esquinas rectas; la elegida en tinte, con el texto en color
+   5. acciones chicas (SVG, PNG, zoom): pastillas con borde
+   6. explicaciones: renglón azul con triángulo */
+.seg.pasos > button[aria-pressed="true"] { background: var(--rolb, var(--accent)); }
+.herr-planta.seg { border-radius: 10px; }
+.herr-planta.seg > button, .herr-planta.seg > .menu-mas > button, .herr-planta.seg > .boton { border-radius: 7px; }
+.herr-planta.seg > button[aria-pressed="true"], .herr-planta .menu-mas > button[aria-pressed="true"] { background: var(--tint); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .seg.chico button { padding: 2px 10px; font-size: 12px; }
 .interruptor { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
 .interruptor input { appearance: none; width: 30px; height: 17px; border-radius: 999px; background: #b9c1c9; position: relative; margin: 0; padding: 0; border: 0; cursor: pointer; transition: background .15s; }
@@ -109,7 +133,7 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 4px 2px; }
 
 /* ------------------------------------------------------------------ disposición */
-.app { flex: 1; min-height: 0; display: grid; grid-template-columns: 76px var(--w-lat, 360px) 12px minmax(0, 1fr) 12px var(--w-der, 300px); }
+.app { flex: 1; min-height: 0; display: grid; grid-template-columns: 76px var(--w-lat, 360px) var(--w-div, 12px) minmax(0, 1fr) var(--w-div, 12px) var(--w-der, 300px); }
 .riel { background: var(--rail); border-right: 1px solid var(--edge); display: flex; flex-direction: column; gap: 2px; padding: 6px 5px; overflow-y: auto; }
 .riel button { position: relative; border: 0; border-radius: 9px; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px 6px; font-size: 11px; color: var(--ink2); white-space: normal; line-height: 1.15; }
 .riel button:hover { background: var(--tint); }
@@ -120,14 +144,17 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 .riel .punto.completa { background: var(--accent); }
 .riel .punto.no-verifica { background: var(--mal); }
 .riel .punto.revisar { background: var(--revisar); }
-.riel .riel-fin { margin-top: auto; }
+.riel .riel-fin { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
+.riel button { min-width: 0; letter-spacing: -0.2px; overflow: visible; }
 
 .lateral { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); }
 .banda { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: var(--rolb); color: #fff; }
 .banda .chip { background: #fff; color: var(--rolb); font-weight: 700; font-family: var(--mono); font-size: 13px; border-radius: 6px; padding: 1px 6px; }
 .banda h2 { margin: 0; font-size: 17px; color: #fff; }
-.subpasos { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 2px; }
-.subpasos button { font-size: 12px; padding: 2px 10px; }
+.subpasos { display: flex; flex-wrap: wrap; width: fit-content; max-width: calc(100% - 20px); gap: 2px; padding: 2px; margin: 8px 10px 2px; border: 1px solid var(--field-edge); border-radius: 17px; background: var(--field); }
+.subpasos[hidden] { display: none; }
+.subpasos button { font-size: 12px; padding: 3px 8px; border: 0; border-radius: 999px; background: transparent; }
+.subpasos button:not([aria-pressed="true"]):hover { background: var(--tint); }
 .subpasos button[aria-pressed="true"] { background: var(--rolb); border-color: var(--rolb); color: #fff; font-weight: 600; }
 .panel { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 22px; display: flex; flex-direction: column; gap: 8px; }
 .panel > * { flex-shrink: 0; }
@@ -145,6 +172,12 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 .derecha .tira { min-height: 34px; }
 .derecha .vista3d { position: relative; height: 44vh; min-height: 240px; background: var(--lienzo); border-bottom: 1px solid var(--edge); flex-shrink: 0; }
 .derecha .vista3d canvas { display: block; width: 100%; height: 100%; }
+/* tirador para agrandar el 3D en vertical */
+.tirador-3d { flex-shrink: 0; height: 10px; cursor: row-resize; touch-action: none; position: relative; background: var(--panel); border-bottom: 1px solid var(--edge); }
+.tirador-3d::after { content: ''; position: absolute; left: 50%; top: 3px; width: 44px; height: 4px; margin-left: -22px; border-radius: 2px; background: var(--edge); }
+.tirador-3d:hover::after, .tirador-3d:focus-visible::after, .tirador-3d.arrastrando::after { background: var(--accent); }
+.bloque3d.plegada > .tirador-3d { display: none; }
+@media (pointer: coarse) { .tirador-3d { height: 18px; } .tirador-3d::after { top: 7px; } }
 .capas { display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px 2px; }
 .chip-capa { font-size: 12px; padding: 2px 9px 2px 7px; display: inline-flex; align-items: center; gap: 6px; }
 .chip-capa i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
@@ -172,9 +205,17 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 .nota.chica { font-size: 11.5px; }
 .error { color: var(--mal); }
 .total { margin: 0; font-weight: 600; }
-.formulario { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; }
+.formulario { display: grid; grid-template-columns: fit-content(42%) minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; }
+/* las casillas («Peso propio…», «Las losas apoyan…») ocupan su fila entera: si no, caen en una columna angosta y se pisan */
+.formulario > .campo-linea { grid-column: 1 / -1; font-weight: normal; margin-top: 0; align-items: flex-start; }
+.formulario > .campo-linea > input[type=checkbox] { margin-top: 2px; flex: none; }
+.formulario > .exo-sigue { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 2px 0; }
+.formulario > .exo-sigue .exo-sigue-rot { font-weight: 600; }
+.formulario > .exo-sigue .nota { flex: 1 1 100%; margin: 0; }
 .formulario .unidad { color: var(--ink2); font-size: 12px; min-width: 2.2em; }
 .formulario .ayuda { grid-column: 2 / 4; margin-top: -4px; font-size: 11.5px; color: var(--ink2); }
+/* un botón dentro del formulario ocupa la fila entera (si no, ensancha la columna de los rótulos) */
+.formulario > button { grid-column: 1 / -1; justify-self: start; white-space: normal; text-align: left; height: auto; }
 .campo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .campo span { font-size: 12px; color: var(--ink2); }
 .campo small { font-size: 11px; color: var(--ink2); }
@@ -188,6 +229,8 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 .tabla td { padding: 3px 6px; border-bottom: 1px solid var(--hair); vertical-align: top; }
 .tabla tbody tr:nth-child(even) td { background: var(--zebra); }
 .tabla td.n { text-align: right; white-space: nowrap; }
+.tabla td.txt { min-width: 11em; }
+.tabla td.corto { white-space: nowrap; }
 .tabla td small { display: block; color: var(--ink2); font-size: 11px; }
 .tabla tr.sel td { background: var(--tint) !important; }
 .tabla tr.grupo td { font-weight: 700; color: var(--accent); padding-top: 9px; background: transparent !important; }
@@ -207,6 +250,12 @@ details.tabla-valores summary { cursor: pointer; color: var(--accent); font-size
 .chip-estado.no-verifica { background: var(--mal-fill); color: var(--mal); }
 .chip-estado.revisar, .chip-estado.atención { background: var(--revisar-fill); color: var(--revisar); }
 .chip-estado.informativo, .chip-estado.pendiente { background: var(--header); color: var(--ink2); }
+/* cálculo en segundo plano: el chip late y los diagramas del centro se atenúan solo si tarda (sin parpadeo en los cortos) */
+.chip-estado.calculando { animation: latido-calculo 1.2s ease-in-out infinite; }
+@keyframes latido-calculo { 50% { opacity: .5; } }
+#centro-dibujos > * { transition: opacity .15s; }
+body.calculando #centro-dibujos > * { opacity: .6; transition: opacity .25s .35s; }
+@media (prefers-reduced-motion: reduce) { .chip-estado.calculando { animation: none; } }
 .estado { font-weight: 600; white-space: nowrap; }
 .estado.verifica { color: var(--ok); } .estado.no-verifica { color: var(--mal); } .estado.atención { color: var(--revisar); } .estado.informativo { color: var(--ink2); }
 p.estado { white-space: normal; margin: 0; }
@@ -252,7 +301,9 @@ dialog .avisos { margin-top: 12px; }
 svg.planta { display: block; width: 100%; height: 100%; background: var(--lienzo); touch-action: none; }
 .planta .g1 { stroke: var(--grilla); stroke-width: .6; }
 .planta .g5 { stroke: var(--grilla); stroke-width: 1.3; }
-.planta .contorno { fill: none; stroke: color-mix(in srgb, var(--ink2) 45%, transparent); stroke-width: 1; stroke-dasharray: 6 4; }
+.planta .contorno { fill: color-mix(in srgb, var(--losa) 9%, transparent); stroke: var(--losa); stroke-width: 1.8; stroke-linejoin: round; pointer-events: none; }
+/* con las áreas de influencia a la vista, la losa no compite: solo una línea fina */
+.planta.con-areas .contorno:not(.editando) { fill: none; stroke: color-mix(in srgb, var(--losa) 55%, transparent); stroke-width: 1; }
 .planta .eje { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 8 5; opacity: .45; }
 .planta .inercia { stroke: var(--elegido); stroke-width: 2; }
 .planta .viento line { stroke: var(--carga); stroke-width: 2.5; }
@@ -342,6 +393,9 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .grilla tbody th { position: sticky; left: 0; top: auto; z-index: 1; text-align: right; cursor: pointer; min-width: 2.2em; font-family: var(--mono); }
 .grilla td { border: 1px solid var(--hair); padding: 2px 6px; min-width: 3.6em; height: 22px; white-space: nowrap; cursor: cell; }
 .grilla td.n { text-align: right; }
+/* textos largos (nombres de nivel, de muro): cortados con «…» para que se vean las columnas de números; al editar se ve entero */
+.grilla td:not(.n) { max-width: 15ch; overflow: hidden; text-overflow: ellipsis; }
+.grilla td:not(.n):has(input, textarea) { max-width: none; overflow: visible; }
 .grilla td.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .grilla td.activa { outline: 2px solid var(--accent); outline-offset: -2px; }
 .grilla td.llenar { background: color-mix(in srgb, var(--accent) 8%, transparent); outline: 1px dashed var(--accent); outline-offset: -1px; }
@@ -352,14 +406,25 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .grilla-aviso:empty { display: none; }
 
 /* ------------------------------------------------------------------ pantallas más chicas */
-@media (max-width: 1280px) {
-  /* tablets: la fila de trabajo (riel, panel, planta) nunca queda más baja que 560 px; el 3D y el avance van debajo y se llega desplazando */
-  .app { grid-template-columns: 70px var(--w-lat, 340px) 12px minmax(0, 1fr); grid-template-rows: minmax(560px, 1fr) auto; overflow: auto; -webkit-overflow-scrolling: touch; }
+/* tablet horizontal y notebook chica (1000 a 1280 px de ancho, apaisada): las tres columnas como en la computadora, con
+   los paneles más angostos. Antes el 3D iba debajo y en la tablet no se podía llegar: el dedo sobre la planta o el túnel
+   no desplaza la página. */
+@media (min-width: 1000px) and (max-width: 1280px) and (orientation: landscape) {
+  .app { grid-template-columns: 70px var(--w-lat, 300px) var(--w-div, 12px) minmax(0, 1fr) var(--w-div, 12px) var(--w-der, 250px); }
+}
+@media (max-width: 999px), (max-width: 1280px) and (orientation: portrait) {
+  /* tablet vertical o pantalla angosta: la fila de trabajo (riel, panel, planta) arriba y el 3D con el avance abajo, los
+     dos a la vista si hay alto (si no, la fila de trabajo no baja de 560 px y se desplaza) */
+  .app { grid-template-columns: 70px var(--w-lat, 340px) var(--w-div, 12px) minmax(0, 1fr); grid-template-rows: minmax(560px, 1fr) max-content; overflow: auto; -webkit-overflow-scrolling: touch; }
   .divisor-der { display: none; }
   .derecha { grid-column: 2 / 5; border-left: 0; border-top: 5px solid var(--edge); flex-direction: row; flex-wrap: wrap; overflow: visible; }
   .derecha .bloque3d { flex: 1 1 380px; }
   .derecha .vista3d { height: 300px; }
   .derecha .avance { flex: 1 1 260px; }
+  /* el riel baja hasta el final (al lado del 3D también) y el mensaje del pie usa todo el ancho, arriba de la versión */
+  .riel { grid-row: 1 / 3; }
+  .estado-linea { flex-wrap: wrap; row-gap: 2px; }
+  .estado-linea #mensaje { flex: 1 1 100%; }
 }
 /* pantallas táctiles: botones y casillas con lugar para el dedo (44 px es lo recomendado) */
 @media (pointer: coarse) {
@@ -372,17 +437,19 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
   .barra-sel button, .barra-lazo button, .barra-lazo label, .colocar-panel button, .capas button, .capas label, .tira button, .tira .seg button,
   .avance button, .seg button, .fila-acciones button, .panel button:not(.esq-abrir):not(.esq-icono):not(.tirador), .esquema li { min-height: 36px; }
   .herr-planta.seg.chico button, .herr-planta.seg.chico .menu-mas > button { padding: 6px 10px; }
+  /* los botones de una letra (σ, p, J de la vista 3D; ⋯ de la planta) también con 36 px de ancho */
+  .tira button.mini, .herr-planta.seg.chico .menu-mas > button { min-width: 36px; }
   .subpasos button { padding: 4px 12px; }
   .capas label, .capas button { padding: 4px 12px; }
   .grilla-caja button, .grilla-pasos button { min-height: 32px; }
   input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height: 0; }
   input[type=range] { min-height: 28px; }
 }
-/* planta angosta (tablet vertical o panel lateral ancho): las herramientas en varias líneas, cada una entera */
-@media (max-width: 1100px) {
-  .herr-planta { display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 20px); border: 0; background: none; box-shadow: none; padding: 0; }
-  .herr-planta button, .herr-planta .boton { flex: 0 0 auto; border: 1px solid var(--edge) !important; border-radius: 999px !important; }
-  .sel-nivel { top: 84px; right: 10px; }
+/* planta angosta (tablet, notebook chica o panel lateral ancho): las herramientas en varias líneas, cada una entera
+   (en una tablet apaisada de 1280 px, «Grilla» y «⋯» quedaban fuera de la vista) */
+@media (max-width: 1280px) {
+  .herr-planta { flex-wrap: wrap; max-width: calc(100% - 20px); }
+  .sel-nivel { top: 106px; right: 10px; }
 }
 @media (max-width: 760px) {
   body { height: auto; }
@@ -392,9 +459,8 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
   /* el grupo del final (Carta, Resumen, Ayuda) también en fila: si no, estira toda la barra */
   .riel .riel-fin { margin-top: 0; margin-left: 0; display: flex; flex-direction: row; gap: 2px; flex: 0 0 auto; }
   /* herramientas de la planta: en varias líneas, cada una entera */
-  .herr-planta { display: flex; flex-wrap: wrap; gap: 4px; max-width: calc(100% - 20px); border: 0; background: none; box-shadow: none; padding: 0; }
-  .herr-planta button, .herr-planta .boton { flex: 0 0 auto; border: 1px solid var(--edge) !important; border-radius: 999px !important; }
-  .sel-nivel { top: 84px; right: 10px; }
+  .herr-planta { flex-wrap: wrap; max-width: calc(100% - 20px); }
+  .sel-nivel { top: 106px; right: 10px; }
   .lateral { border-right: 0; }
   .panel { overflow: visible; }
   .centro { min-height: 70vh; }
@@ -416,14 +482,15 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .rototrasl .rt-cr { fill: var(--elegido); stroke: var(--lienzo); stroke-width: 1.5; }
 .rototrasl .rt-cota { stroke: var(--ink); stroke-width: 1; }
 .rototrasl .rt-accion { stroke: var(--ink2); stroke-width: .8; stroke-dasharray: 2 4; opacity: .7; }
-.rototrasl .rt-J, .rototrasl .rt-tras { stroke: var(--accent); stroke-linecap: butt; }
+.rototrasl .rt-J, .rototrasl .rt-tras { stroke: var(--deformada); stroke-linecap: butt; }
 .rototrasl .rt-rot { stroke: var(--corte); stroke-linecap: butt; }
 .rototrasl .rt-rot.resta { stroke-dasharray: 3 2; }
 .rototrasl .rt-rayo { stroke: var(--ink2); stroke-width: .8; }
 .rototrasl .rt-rayo.extremo { stroke: var(--elegido); stroke-width: 1.5; }
 .rototrasl .rt-funicular { fill: none; stroke: var(--elegido); stroke-width: 2; }
 .rototrasl .rt-funicular.extremo { stroke-width: 1.6; }
-.rototrasl .rt-resultante { stroke: var(--accent); stroke-width: 2; }
+/* la resultante ΣJ, de R al CR por el eje de inercia: en el color del eje (la leyenda lo dice así); el azul es compresión */
+.rototrasl .rt-resultante { stroke: var(--elegido); stroke-width: 2.2; }
 .rototrasl .rt-W { stroke: var(--carga); stroke-width: 3; }
 .rototrasl .rt-Mt { fill: none; stroke: var(--ink); stroke-width: 2; }
 .rototrasl .rt-flecha:hover line { filter: drop-shadow(0 0 3px var(--elegido)); }
@@ -435,8 +502,8 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 /* flechas de la rototraslación: tronco fino y punta bien marcada */
 .rototrasl .rt-flecha-dib .tronco { stroke-linecap: butt; }
 .rototrasl .rt-flecha-dib .punta { stroke: var(--lienzo); stroke-width: 1; stroke-linejoin: round; }
-.rototrasl .rt-J .tronco, .rototrasl .rt-tras .tronco { stroke: var(--accent); }
-.rototrasl .rt-J .punta, .rototrasl .rt-tras .punta { fill: var(--accent); }
+.rototrasl .rt-J .tronco, .rototrasl .rt-tras .tronco { stroke: var(--deformada); }
+.rototrasl .rt-J .punta, .rototrasl .rt-tras .punta { fill: var(--deformada); }
 .rototrasl .rt-rot .tronco { stroke: var(--corte); }
 .rototrasl .rt-rot .punta { fill: var(--corte); }
 .rototrasl .rt-W .tronco { stroke: var(--carga); }
@@ -451,6 +518,24 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .vista3d { position: relative; }
 .vista3d.grande { height: clamp(380px, 62vh, 760px); border: 1px solid var(--edge); border-radius: 10px; overflow: hidden; background: var(--lienzo); }
 .vista3d.grande canvas { display: block; width: 100%; height: 100%; }
+/* la etapa «Vista 3D»: el 3D ocupa todo el alto del centro */
+.vista3d.grande.visor3d { height: calc(100vh - 190px); min-height: 360px; }
+.seg.vistas-visor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 12px; }
+.seg.vistas-visor > button { border-radius: 9px; }
+.visor3d { position: relative; }
+/* etapa «Vista 3D»: esfera de vistas (arriba a la derecha; visor3d.ts). Sin rojo ni azul: son tracción y compresión */
+.esfera-nav { --esf: #3cbf5c; --esf-up: #e9edf1; --esf-a: #e2a72e; --esf-b: #9a5bc0; position: absolute; top: 10px; right: 10px; width: 60px; height: 60px; z-index: 3; touch-action: none; }
+.esfera-nav .esfera-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.esfera-nav .esfera-acc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .esfera-nav { --esf: #2fa64e; } }
+:root[data-theme="dark"] .esfera-nav { --esf: #2fa64e; }
+@media (pointer: coarse) { .esfera-nav { width: 76px; height: 76px; } }
+.leyenda-dato { display: grid; gap: 4px; font-size: 0.85em; }
+.leyenda-dato .escala-dato { height: 12px; border: 1px solid var(--edge); border-radius: 2px; }
+.leyenda-dato .extremos { display: flex; justify-content: space-between; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.info-muro-visor { display: grid; gap: 6px; }
+.info-muro-visor p { margin: 0; }
+.vista-guardada > button:first-child { flex: 1; text-align: left; }
 .info3d { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--edge); font: 11px/1.4 var(--mono); color: var(--ink); pointer-events: none; }
 .info3d b { color: var(--deformada); }
 .controles3d { flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -614,7 +699,7 @@ svg.planta.dibujando .muro { cursor: crosshair; }
 tr.sel td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .perfil .pf-guia { stroke: var(--hair); stroke-width: .8; }
 /* silueta del piso */
-.planta .contorno.editando { stroke: var(--accent); stroke-width: 2; stroke-dasharray: none; fill: color-mix(in srgb, var(--accent) 6%, transparent); cursor: copy; }
+.planta .contorno.editando { stroke: var(--losa); stroke-width: 2.4; stroke-dasharray: none; fill: color-mix(in srgb, var(--losa) 12%, transparent); cursor: copy; pointer-events: auto; }
 .planta .vertice { fill: var(--lienzo); stroke: var(--accent); stroke-width: 1.2; cursor: move; }
 .planta .vertice:hover { stroke-width: 6; stroke-opacity: .35; paint-order: stroke; }
 .planta .vertice:hover { fill: var(--accent); }
@@ -627,16 +712,18 @@ tr.sel td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .carta .ct-base { fill: var(--ink); }
 .carta .ct-base-planta { fill: var(--zebra); stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 4 2; }
 .carta .ct-flecha.peso line { stroke: var(--ink); } .carta .ct-flecha.peso polygon { fill: var(--ink); }
-.carta .ct-flecha.resultante-r line { stroke: var(--mal); } .carta .ct-flecha.resultante-r polygon { fill: var(--mal); }
-.carta .ct-r-punteada { stroke: var(--mal); stroke-width: 1.6; stroke-dasharray: 2 3; }
+/* R = W + P, el volcador y el equilibrante no son tracción ni compresión: colores de las cargas (el rojo es solo tracción) */
+.carta .ct-flecha.resultante-r line { stroke: var(--ink); } .carta .ct-flecha.resultante-r polygon { fill: var(--ink); }
+.carta .ct-r-punteada { stroke: var(--ink); stroke-width: 1.6; stroke-dasharray: 2 3; }
 .carta .ct-rojo { fill: var(--mal); }
 .carta .ct-amarillo { fill: var(--revisar); }
+.carta .ct-carga { fill: var(--carga); } .carta .ct-peso { fill: var(--ink2); }
 .carta .ct-nucleo.ok { fill: color-mix(in srgb, var(--ok) 45%, transparent); }
 .carta .ct-nucleo.mal { fill: color-mix(in srgb, var(--mal) 45%, transparent); }
 .carta .ct-giro { fill: var(--ink); stroke: var(--lienzo); stroke-width: 1.5; }
 .arco-momento .arco-trazo { fill: none; }
-.carta .ct-arco.volcador .arco-trazo { stroke: var(--mal); } .carta .ct-arco.volcador .arco-punta { fill: var(--mal); }
-.carta .ct-arco.equilibrante .arco-trazo { stroke: var(--revisar); } .carta .ct-arco.equilibrante .arco-punta { fill: var(--revisar); }
+.carta .ct-arco.volcador .arco-trazo { stroke: var(--carga); } .carta .ct-arco.volcador .arco-punta { fill: var(--carga); }
+.carta .ct-arco.equilibrante .arco-trazo { stroke: var(--ink2); } .carta .ct-arco.equilibrante .arco-punta { fill: var(--ink2); }
 .carta .ct-suelo-t { fill: color-mix(in srgb, var(--compresion) 22%, transparent); stroke: var(--compresion); stroke-width: 1.4; }
 .carta .ct-suelo-t.traccion { fill: color-mix(in srgb, var(--traccion) 22%, transparent); stroke: var(--traccion); }
 .et3d.giro { color: var(--ink); background: color-mix(in srgb, var(--lienzo) 80%, transparent); padding: 0 3px; border-radius: 3px; text-shadow: none; }
@@ -716,8 +803,7 @@ text[data-par].ultimo { font-size: 15px; }
 .rototrasl .rt-flecha-dib .punta { stroke: var(--lienzo); stroke-width: 1.2; stroke-linejoin: round; }
 .rototrasl.paso-1 .rt-muro.paralelo { fill: var(--ink2); opacity: .32; }
 .rototrasl.paso-1 .rt-muro { opacity: .2; }
-.rototrasl .rt-J .tronco { stroke: var(--serie-1); }
-.rototrasl .rt-J .punta { fill: var(--serie-1); }
+/* los vectores J van en el verde de la leyenda («J de cada tabique»): ni rojo ni azul, que son tracción y compresión */
 /* contraste de los elementos en los otros dibujos de planta */
 .rototrasl .rt-muro, .rototrasl .rt-muro.paralelo { stroke: var(--ink); stroke-width: 1.2; }
 .rototrasl.paso-1 .rt-muro, .rototrasl.paso-1 .rt-muro.paralelo { stroke-opacity: .5; }
@@ -730,10 +816,10 @@ text[data-par].ultimo { font-size: 15px; }
 .planta .cad .cad-referencia { stroke: color-mix(in srgb, var(--ink2) 45%, transparent); }
 .planta .cad .cad-muros { stroke: color-mix(in srgb, var(--ink) 70%, transparent); }
 .planta .cad .cad-losa { stroke: color-mix(in srgb, var(--ink2) 60%, transparent); stroke-dasharray: 5 3; }
-.planta .cad .cad-carpinteria { stroke: var(--serie-1); stroke-width: 1.6; }
-.planta .carpinteria { fill: none; stroke: var(--serie-1); stroke-width: 2.2; pointer-events: none; }
+.planta .cad .cad-carpinteria { stroke: var(--carpinteria); stroke-width: 1.6; }
+.planta .carpinteria { fill: none; stroke: var(--carpinteria); stroke-width: 2.2; pointer-events: none; }
 .planta .caja-carpinteria { fill: none; stroke: var(--elegido); stroke-width: 1.2; stroke-dasharray: 6 4; pointer-events: none; }
-.planta .caja-txt { fill: var(--serie-1); }
+.planta .caja-txt { fill: var(--carpinteria); }
 .planta .iman-txt { fill: var(--elegido); font-weight: 600; }
 .cad-panel { width: 270px; max-height: calc(100% - 60px); overflow: auto; }
 .cad-panel .capas-cad { display: grid; gap: 3px; margin: 4px 0; }
@@ -746,10 +832,11 @@ text[data-par].ultimo { font-size: 15px; }
 .dock-planta { position: absolute; top: 44px; left: 10px; z-index: 2; display: flex; flex-direction: column; gap: 6px; max-height: calc(100% - 90px); overflow: auto; pointer-events: none; }
 .dock-planta > * { pointer-events: auto; }
 .dock-planta .calco-panel { position: static; max-height: none; }
-.dock-planta .calco-panel > b { cursor: pointer; }
-.dock-planta .calco-panel > b::after { content: ' ▾'; color: var(--ink2); font-weight: 400; }
-.dock-planta .calco-panel.plegado > b::after { content: ' ▸'; }
-.dock-planta .calco-panel.plegado > :not(b) { display: none !important; }
+.calco-panel > b:first-of-type { cursor: pointer; }
+.calco-panel > b:first-of-type::after { content: ' ▾'; color: var(--ink2); font-weight: 400; }
+.calco-panel.plegado > b:first-of-type::after { content: ' ▸'; }
+.calco-panel.plegado > :not(b):not(.asa-mover):not(.carta-botones) { display: none !important; }
+.calco-panel.plegado { height: auto !important; max-height: none !important; }
 @media (max-width: 760px) { .dock-planta { position: static; max-height: none; margin: 6px 10px; } }
 /* nodos del elemento elegido */
 .planta .nodos rect, .planta .nodos polygon { fill: var(--lienzo); stroke: var(--accent); stroke-width: 1.1; pointer-events: none; }
@@ -765,10 +852,11 @@ text[data-par].ultimo { font-size: 15px; }
 .corte-tabla { border-collapse: collapse; font-size: 12px; margin: 6px 0; }
 .corte-tabla th, .corte-tabla td { padding: 2px 8px; border-bottom: 1px solid var(--line); text-align: right; }
 .corte-tabla th:nth-child(2), .corte-tabla td:nth-child(2) { text-align: left; }
-.planta .carpinteria.editando { stroke-width: 3; fill: color-mix(in srgb, var(--serie-1) 6%, transparent); pointer-events: visiblePainted; cursor: copy; }
-.planta .vertice.vertice-carp { stroke: var(--serie-1); }
+.planta .carpinteria.editando { stroke-width: 3; fill: color-mix(in srgb, var(--carpinteria) 6%, transparent); pointer-events: visiblePainted; cursor: copy; }
+.planta .vertice.vertice-carp { stroke: var(--carpinteria); }
 .planta .vertice.vertice-carp:hover { fill: var(--serie-1); }
 .silueta-panel .seg { display: flex; flex-wrap: nowrap; } .silueta-panel .seg button { flex: 1; }
+.silueta-panel .pestanas-losa { margin-top: 6px; border-radius: 10px; } .silueta-panel .pestanas-losa button { border-radius: 8px; font-weight: 600; }
 .planta .nodos .ref rect, .planta .nodos .ref polygon { fill: var(--elegido); stroke: var(--elegido); }
 .prec-panel { width: 262px; left: auto; right: 10px; top: 84px; }
 @media (max-width: 760px) { .prec-panel { position: static; width: auto; margin: 6px 10px; } }
@@ -829,7 +917,7 @@ text[data-par].ultimo { font-size: 15px; }
 .tabla-cmp .cmp-info { color: var(--dim); font-size: 11px; }
 .tabla-cmp tr.cmp-cambia td { background: color-mix(in srgb, #f5c400 18%, transparent); }
 .areas-panel { width: 240px; }
-.areas-panel .areas-tabla { display: block; max-height: 150px; overflow: auto; }
+.areas-panel .areas-tabla { display: block; max-height: 150px; overflow: auto; flex-shrink: 0; }
 .areas-panel button { font-size: 12px; white-space: normal; }
 .planta .nodos-hover rect, .planta .nodos-hover polygon { stroke: var(--ink2); }
 .planta .iman-destino { fill: none; stroke: var(--elegido); stroke-width: 2; pointer-events: none; }
@@ -877,6 +965,7 @@ dialog.tarjeta[open] { display: grid; grid-template-columns: 28px minmax(0, 1fr)
 dialog.tarjeta .insignia { margin-top: 1px; }
 dialog.tarjeta .insignia.pregunta, dialog.tarjeta .insignia.info { background: var(--accent); }
 dialog.tarjeta h2 { font-size: 15px; font-weight: 700; margin: 2px 0 4px; }
+dialog.tarjeta .tarjeta-lista { max-height: 40vh; overflow: auto; margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--hair); border-radius: 8px; background: var(--field); font: 12px/1.5 var(--mono); white-space: pre; }
 dialog.tarjeta p { margin: 0; color: var(--ink); }
 dialog.tarjeta input { width: 100%; margin-top: 12px; }
 .tarjeta-botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
@@ -907,11 +996,13 @@ svg.planta, .vista3d, .grafico, .funicular, .rototrasl { -webkit-user-select: no
 .divisor > i { width: 4px; height: 44px; border-radius: 2px; background: color-mix(in srgb, var(--ink2) 45%, transparent); background: var(--dim); opacity: .6; }
 .divisor:hover > i, .divisor.arrastrando > i, .divisor:focus-visible > i { background: var(--accent); opacity: 1; }
 .divisor:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-.divisor-flecha { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 22px; height: 34px; padding: 0; border-radius: 7px; font-size: 15px; line-height: 1; background: var(--field); border: 1px solid var(--edge); color: var(--ink2); }
+/* la flecha es una pestaña del ancho del divisor (12 px): no se sale encima del texto del panel ni del centro */
+.divisor-flecha { position: absolute; top: 8px; left: 0; right: 0; width: 100%; min-width: 0; height: 44px; padding: 0; border-radius: 6px; font-size: 13px; line-height: 1; background: var(--field); border: 1px solid var(--edge); color: var(--ink2); display: flex; align-items: center; justify-content: center; }
 .divisor-flecha:hover { color: var(--accent); border-color: var(--accent); }
 .app.sin-lat > .lateral, .app.sin-der > .derecha { visibility: hidden; overflow: hidden; }
 body.arrastrando-divisor, body.arrastrando-divisor * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
-@media (pointer: coarse) { .divisor-flecha { width: 30px; height: 44px; font-size: 18px; } .divisor > i { height: 64px; } }
+/* con el dedo, el divisor (y su flecha) es más ancho: 30 px para tocarlo sin tapar el texto de los costados */
+@media (pointer: coarse) { .app { --w-div: 30px; } .divisor-flecha { height: 64px; font-size: 18px; } .divisor > i { height: 64px; } }
 @media (max-width: 760px) { .divisor { display: none; } .app.sin-lat > .lateral, .app.sin-der > .derecha { visibility: visible; } }
 
 /* ------------------------------------------------------------------ paneles plegables */
@@ -922,10 +1013,12 @@ body.arrastrando-divisor, body.arrastrando-divisor * { cursor: col-resize !impor
 .seccion.plegada > .cab { border-bottom: 0; }
 .avance.plegada > .lista-avance { display: none; }
 .cab-avance { display: flex; align-items: center; gap: 6px; }
+.avance .cab-avance .b-ventana-planilla { display: inline-flex; width: auto; flex: 0 0 auto; margin-left: auto; min-height: 0; padding: 1px 7px; gap: 4px; font-size: 11.5px; font-weight: 500; line-height: 16px; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); color: var(--ink2); white-space: nowrap; }
+.avance .cab-avance .b-ventana-planilla:hover { color: var(--accent); border-color: var(--accent); }
 .bloque3d.plegada > .vista3d, .bloque3d.plegada > .capas { display: none; }
 .bloque3d > .tira .plegar { margin-left: 6px; }
 @media (prefers-reduced-motion: reduce) { .plegar { transition: none; } }
-@media (max-width: 1280px) { .divisor-der { display: none; } .app.sin-der > .derecha { visibility: visible; } }
+@media (max-width: 999px), (max-width: 1280px) and (orientation: portrait) { .divisor-der { display: none; } .app.sin-der > .derecha { visibility: visible; } }
 /* paneles flotantes de la planta: nunca más altos que la planta (se desplazan por dentro) y sin tapar los botones de zoom */
 .calco-panel { max-height: calc(100% - 60px); overflow-y: auto; overscroll-behavior: contain; z-index: 3; }
 .piezas-panel { right: 58px !important; left: auto !important; top: 84px !important; max-height: calc(100% - 140px) !important; }
@@ -950,7 +1043,10 @@ svg.zoomable.acercado:active { cursor: grabbing; }
 .planta .hueco-vano { stroke: none; }
 svg.planta.calando g.muro { cursor: crosshair; }
 .calar-panel span { color: var(--ink2); font-size: 11.5px; }
-.calar-panel .seg { display: flex; } .calar-panel .seg button { flex: 1; font-size: 11.5px; }
+.calar-panel .seg { display: flex; flex-wrap: nowrap; } .calar-panel .seg button { flex: 1; font-size: 11.5px; padding: 4px 6px; white-space: nowrap; }
+.calar-panel label.fila-vertices { display: grid; grid-template-columns: 1fr 74px auto; gap: 6px; align-items: center; }
+.calar-panel .calar-ayuda summary { cursor: pointer; font-size: 11.5px; color: var(--accent); margin-top: 4px; min-height: 24px; }
+.calar-panel .calar-ayuda span { display: block; margin-top: 4px; }
 
 /* recuadro «J de la planta» (Diseño) */
 .recuadro-j .j-fila { display: grid; gap: 3px; padding: 6px 0; border-bottom: 1px solid var(--hair); }
@@ -963,6 +1059,7 @@ svg.planta.calando g.muro { cursor: crosshair; }
 .recuadro-j .j-fila.mal .j-barra i { background: var(--mal); }
 .recuadro-j .j-barra b { position: absolute; top: -3px; width: 2px; height: 12px; background: var(--ink); }
 .recuadro-j .j-cambio { font: 600 11.5px var(--mono); }
+.recuadro-j .j-exo { margin: 2px 0 4px; flex-wrap: wrap; }
 .recuadro-j .j-cambio.sube { color: var(--ok); } .recuadro-j .j-cambio.baja { color: var(--mal); }
 
 .grilla-con-pasos { display: flex; gap: 4px; align-items: stretch; min-width: 0; }
@@ -1047,6 +1144,8 @@ button.peligro { color: var(--mal); }
 .planta .camino { fill: none; stroke: var(--serie-5, #6a3d9a); stroke-width: 1.6; stroke-dasharray: 7 3; }
 .planta .camino.sel { stroke-width: 2.6; stroke-dasharray: none; }
 .planta .camino.previa { stroke: var(--accent); }
+.planta .muro-curvo-previa { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); stroke-width: 1.2; }
+.col-just button[aria-pressed="true"] { font-weight: 600; }
 .planta .camino-ini { fill: var(--serie-5, #6a3d9a); }
 .planta .camino-rot { font: 600 10.5px var(--fuente, sans-serif); fill: var(--serie-5, #6a3d9a); paint-order: stroke; stroke: var(--lienzo, #fff); stroke-width: 3px; }
 .planta .camino-vert { fill: var(--window, #fff); stroke: var(--accent); stroke-width: 1.4; }
@@ -1091,10 +1190,14 @@ button.peligro { color: var(--mal); }
 .planta .capa-contorno .ctrl-lin { stroke: var(--carga, #d85a30); stroke-width: 1; stroke-dasharray: 3 2; }
 .contorno-panel .contorno-datos { font-family: var(--mono, monospace); font-size: 11px; }
 .contorno-panel { position: absolute !important; top: 84px; right: 10px; left: auto; z-index: 7; width: 260px; pointer-events: auto; }
+.contorno-panel { max-height: calc(100% - 100px); overflow-y: auto; width: 290px; }
+.contorno-panel .contorno-cad { margin-top: 6px; border-top: 1px solid var(--hair); padding-top: 4px; }
+.contorno-panel .contorno-cad summary { cursor: pointer; font-weight: 600; font-size: 12px; color: var(--ink2); padding: 2px 0; }
+.contorno-panel select { font: inherit; font-size: 12px; }
 .controles-def { width: 100%; margin-top: 4px; gap: 4px 12px; } .controles-def .desliz-def { font-size: 12px; display: inline-flex; gap: 6px; align-items: center; } .controles-def input[type=range] { width: 110px; }
 .colocar-panel.compacto { width: auto; max-width: 320px; }
 .con-contorno .prec-panel { display: none !important; }
-.herr-planta .menu-mas > button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
 .barra-dib { right: auto; left: 50%; transform: translateX(-50%); }
 
 /* ---------- huecos de losa ---------- */
@@ -1103,8 +1206,10 @@ button.peligro { color: var(--mal); }
 .planta .hueco-losa.sel polygon { stroke: var(--accent); stroke-width: 2.2; }
 .planta .hueco-txt { font-size: 10px; fill: var(--ink2); }
 .planta .hueco-previa { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-dasharray: 4 3; stroke-width: 1.2; }
-.areas-leyenda { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; max-height: 160px; overflow: auto; }
-.areas-ley-fila { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; align-items: center; font-size: 11.5px; }
+.areas-leyenda { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; max-height: 160px; overflow: auto; flex-shrink: 0; }
+.areas-ley-fila { display: grid; grid-template-columns: 16px 1fr; column-gap: 6px; align-items: center; font-size: 11.5px; }
+/* el área y el peso, debajo del nombre: con nombres largos (el exo) no se aprietan */
+.areas-ley-fila .n { grid-column: 2; }
 .areas-ley-fila .n { font-family: var(--mono, monospace); font-size: 11px; color: var(--ink2); }
 .areas-leyenda .muestra { width: 14px; height: 12px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 22%, transparent); background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--c) 60%, transparent) 0 1.4px, transparent 1.4px 6px); }
 .areas-leyenda .muestra.r-d135 { background-image: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 60%, transparent) 0 1.4px, transparent 1.4px 6px); }
@@ -1119,16 +1224,15 @@ button.peligro { color: var(--mal); }
 .prec-panel .prec-sub { font-size: 11px; font-weight: 600; color: var(--ink2); text-transform: uppercase; letter-spacing: .03em; margin-top: 2px; }
 
 /* ---- al final para ganar a las reglas de arriba: pantallas angostas y táctiles ---- */
-@media (max-width: 1100px) {
-  .herr-planta { flex-wrap: wrap; gap: 4px; max-width: calc(100% - 20px); border: 0; background: none; box-shadow: none; padding: 0; }
-  .herr-planta button, .herr-planta .boton { flex: 0 0 auto; border: 1px solid var(--edge) !important; border-radius: 999px !important; }
+@media (max-width: 1280px) {
+  .herr-planta { flex-wrap: wrap; max-width: calc(100% - 20px); }
   .herr-planta.seg.chico button, .herr-planta.seg.chico .menu-mas > button { min-height: 30px; }
 }
 @media (pointer: coarse) {
   .herr-planta.seg.chico button, .herr-planta.seg.chico .menu-mas > button, .menu-mas .lista button { min-height: 36px; padding: 6px 10px; }
   .zoom-dibujo button, .exportar-dibujo button { min-height: 34px; min-width: 36px; }
   .avance .cab-avance, .plegable > .cab, .bloque3d.plegable > .tira { min-height: 36px; }
-  .b-lat, .divisor-flecha { min-width: 36px; }
+  .b-lat { min-width: 36px; }
   .barra .deshacer button, .barra button.icono, #b-deshacer, #b-rehacer { min-width: 38px; }
 }
 
@@ -1161,25 +1265,28 @@ button.peligro { color: var(--mal); }
 .exo-dibujo .ex-subtitulo { font: 600 12.5px var(--fuente); fill: var(--ink); }
 .exo-dibujo .ex-nota { font: 11px var(--fuente); fill: var(--ink2); }
 .exo-dibujo .ex-valor { font: 600 11px var(--mono); }
-.exo-dibujo .ex-valor.traccion { fill: var(--compresion); } .exo-dibujo .ex-valor.compresion { fill: var(--traccion); }
+.exo-dibujo .ex-valor.traccion { fill: var(--traccion); } .exo-dibujo .ex-valor.compresion { fill: var(--compresion); }
 .exo-dibujo .ex-torre { fill: color-mix(in srgb, var(--ink2) 7%, transparent); stroke: var(--edge); }
 .exo-dibujo .ex-losa { stroke: var(--hair); stroke-width: .8; }
 .exo-dibujo .ex-barra { stroke-linecap: round; cursor: help; }
-.exo-dibujo .ex-barra.traccion { stroke: var(--compresion); } .exo-dibujo .ex-barra.compresion { stroke: var(--traccion); }
+.exo-dibujo .ex-barra.traccion { stroke: var(--traccion); } .exo-dibujo .ex-barra.compresion { stroke: var(--compresion); }
 .exo-dibujo .ex-barra:hover { stroke: var(--elegido); }
 .exo-dibujo .ex-momento { fill: color-mix(in srgb, var(--reaccion) 20%, transparent); stroke: var(--reaccion); stroke-width: .7; }
 .exo-dibujo .ex-apoyo { fill: var(--ink2); }
 .exo-dibujo .ex-viento { stroke: var(--carga); stroke-width: 1.4; } .exo-dibujo .ex-viento-punta { fill: var(--carga); }
 .exo-dibujo .ex-eje { stroke: var(--ink2); stroke-width: 1; }
 .exo-dibujo .ex-limite { stroke: var(--mal); stroke-dasharray: 5 3; stroke-width: 1.2; }
-.exo-dibujo .ex-serie.tab { fill: var(--accent); } .exo-dibujo .ex-serie.exo { fill: var(--carga); }
+/* quién toma el viento: no es tracción ni compresión, así que ni rojo ni azul (tabiques gris, exo violeta como en el 3D) */
+.exo-dibujo .ex-serie.tab { fill: var(--ink2); } .exo-dibujo .ex-serie.exo { fill: var(--reaccion); }
 .exo-dibujo .ex-serie.sin { fill: var(--dim); } .exo-dibujo .ex-serie.con { fill: var(--deformada); }
 .exo-dibujo .ex-linea { fill: none; stroke-width: 2.2; } .exo-dibujo .ex-linea.sin { stroke: var(--dim); stroke-dasharray: 5 3; } .exo-dibujo .ex-linea.con { stroke: var(--deformada); }
 .tarjeta-vacia { border: 1px dashed var(--edge); border-radius: 10px; padding: 18px; margin: 16px; background: var(--panel); }
 
 /* exoesqueleto: modos del alzado y detalle de barra */
-.exo-dibujo { --ex-trac: var(--compresion); --ex-comp: var(--traccion); --ex-neutro: color-mix(in srgb, var(--ink2) 18%, var(--lienzo)); }
+/* convención de toda la app: rojo tracción, azul compresión */
+.exo-dibujo { --ex-trac: var(--traccion); --ex-comp: var(--compresion); --ex-neutro: color-mix(in srgb, var(--ink2) 18%, var(--lienzo)); }
 .exo-dibujo .ex-barra.neutra { stroke: var(--dim); }
+.exo-dibujo .ex-barra.nucleo { stroke: var(--dim); stroke-width: 7; stroke-opacity: 0.45; stroke-linecap: butt; cursor: default; }
 .exo-dibujo .ex-toque { stroke: transparent; stroke-width: 14; cursor: pointer; }
 .exo-dibujo .ex-g-barra:hover .ex-barra, .exo-dibujo .ex-g-barra.elegida .ex-barra { stroke: var(--elegido); }
 .exo-dibujo .ex-g-barra.elegida .ex-toque { stroke: color-mix(in srgb, var(--elegido) 22%, transparent); }
@@ -1219,7 +1326,7 @@ button.peligro { color: var(--mal); }
 .prec-panel > b, .med-panel > b { cursor: pointer; }
 .prec-panel > b::after, .med-panel > b::after { content: ' ▾'; color: var(--ink2); font-weight: 400; }
 .prec-panel.plegado > b::after, .med-panel.plegado > b::after { content: ' ▸ (tocá para ver)'; }
-.prec-panel.plegado > :not(b), .med-panel.plegado > :not(b) { display: none !important; }
+.prec-panel.plegado > :not(b):not(.carta-botones), .med-panel.plegado > :not(b):not(.carta-botones) { display: none !important; }
 .prec-panel.plegado, .med-panel.plegado { width: auto; }
 
 .barra-transformar.angosta { gap: 0; max-width: calc(100% - 64px); }
@@ -1229,9 +1336,11 @@ button.peligro { color: var(--mal); }
 
 .exo-dibujo .ex-g-barra.ala .ex-barra, .exo-dibujo .ex-g-barra.ala .ex-liston-borde { stroke-dasharray: 6 4; }
 .exo-dibujo .ex-g-barra.ala .ex-liston { opacity: .55; }
-.exo-dibujo .ex-nudo-toque { fill: color-mix(in srgb, var(--accent) 18%, var(--lienzo)); stroke: var(--accent); stroke-width: 1.4; cursor: pointer; }
-.exo-dibujo .ex-nudo-toque.elegido { fill: var(--accent); }
-@media (pointer: coarse) { .exo-dibujo .ex-nudo-toque { r: 10; } }
+.exo-dibujo .ex-nudo-toque { cursor: pointer; }
+.exo-dibujo .ex-nudo-zona { fill: transparent; stroke: none; }
+.exo-dibujo .ex-nudo-punto { fill: color-mix(in srgb, var(--accent) 18%, var(--lienzo)); stroke: var(--accent); stroke-width: 1.2; pointer-events: none; }
+.exo-dibujo .ex-nudo-toque:hover .ex-nudo-punto { fill: color-mix(in srgb, var(--accent) 45%, var(--lienzo)); }
+.exo-dibujo .ex-nudo-toque.elegido .ex-nudo-punto { fill: var(--accent); }
 .prec-panel .prec-espesores { display: flex; flex-direction: column; gap: 4px; }
 .prec-panel .prec-tramo { grid-template-columns: 1fr 64px auto auto !important; }
 .prec-panel .prec-tramo select { min-width: 0; }
@@ -1269,11 +1378,24 @@ button.peligro { color: var(--mal); }
 /* capa de tensiones del 3D */
 .vista3d .leyenda-tensiones3d { position: absolute; left: 8px; bottom: 8px; z-index: 3; max-width: 260px; padding: 6px 8px; border: 1px solid var(--edge); border-radius: 8px; background: color-mix(in srgb, var(--panel) 92%, transparent); font-size: 11px; line-height: 1.35; color: var(--ink); pointer-events: none; }
 .vista3d .leyenda-tensiones3d[hidden] { display: none; }
+.vista3d .leyenda-tensiones3d.arriba { top: 8px; bottom: auto; }
 .leyenda-tensiones3d .escala { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
 .leyenda-tensiones3d .escala i { flex: 1; height: 8px; border-radius: 4px; }
 .leyenda-tensiones3d .escala i.c { background: linear-gradient(90deg, var(--compresion), color-mix(in srgb, var(--compresion) 15%, #eceef0)); }
 .leyenda-tensiones3d .escala i.t { background: linear-gradient(90deg, color-mix(in srgb, var(--traccion) 15%, #eceef0), var(--traccion)); }
 .leyenda-tensiones3d small { color: var(--ink2); }
+.vista3d .leyenda-presiones3d { position: absolute; left: 8px; bottom: 8px; z-index: 3; max-width: min(270px, 62%); padding: 6px 8px; border: 1px solid var(--edge); border-radius: 8px; background: color-mix(in srgb, var(--panel) 92%, transparent); font-size: 11px; line-height: 1.35; color: var(--ink); }
+.vista3d .leyenda-presiones3d[hidden] { display: none; }
+.vista3d .leyenda-presiones3d.arriba { top: 8px; bottom: auto; }
+.leyenda-presiones3d .escala { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.leyenda-presiones3d .escala i { flex: 1; height: 8px; border-radius: 4px; }
+.leyenda-presiones3d .escala i.s { background: linear-gradient(90deg, var(--traccion), color-mix(in srgb, var(--traccion) 15%, #eceef0)); }
+.leyenda-presiones3d .escala i.p { background: linear-gradient(90deg, color-mix(in srgb, var(--compresion) 15%, #eceef0), var(--compresion)); }
+.leyenda-presiones3d small { display: block; color: var(--ink2); }
+.leyenda-presiones3d select.corte { display: block; margin: 5px 0 2px; font-size: 11px; max-width: 100%; }
+.leyenda-presiones3d .casos { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; }
+.leyenda-presiones3d .casos small { margin-left: 4px; line-height: 1.2; }
+.leyenda-presiones3d .casos .mini[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .campo-nivel-flex { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; }
 .campo-nivel-flex select { max-width: 100%; }
 .notas-fuentes { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.45; color: var(--ink); }
@@ -1309,6 +1431,8 @@ svg [data-zoom-min] { display: none; }
   padding: 6px 10px; margin-bottom: 8px; border-radius: 8px; background: color-mix(in srgb, #f59e0b 16%, var(--field, #fff)); border: 1px solid #f59e0b; font-size: 13px; }
 .panel-viejo { margin: 0 0 10px; }
 .vista-vieja { position: relative; }
+/* en vivo, calculando en segundo plano: el 3D no avisa (se actualiza solo en un momento) */
+body.calculando .vista-vieja::after { display: none; }
 .vista-vieja::after { content: '3D del último cálculo · F9 para actualizar'; position: absolute; left: 8px; top: 8px; z-index: 5; padding: 3px 8px; border-radius: 6px;
   font-size: 12px; background: color-mix(in srgb, #f59e0b 22%, #fff); border: 1px solid #f59e0b; color: #1f2937; pointer-events: none; }
 /* barra superior con el modo de cálculo: el nombre del proyecto se acorta antes de que la barra pase a dos renglones */
@@ -1320,3 +1444,1159 @@ svg [data-zoom-min] { display: none; }
 .grilla tr.resaltada > th { color: var(--accent); font-weight: 700; }
 .nota-conjunto:empty { display: none; }
 .nota-conjunto { color: var(--accent); font-weight: 600; margin: 4px 0; }
+/* ---------- calar: abertura o vano elegido, sus cotas ---------- */
+.planta .abertura-sel { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+.planta .cotas-vano { pointer-events: none; }
+.planta .cotas-vano.previa .cota-lin, .planta .cotas-vano.previa .cota-ext, .planta .cotas-vano.previa .cota-marca { stroke: var(--accent); }
+.planta .cotas-vano.sel .cota-lin, .planta .cotas-vano.sel .cota-marca { stroke: var(--accent); stroke-width: 1.4; }
+.planta .cotas-vano .cota-ancho { font-weight: 700; fill: var(--accent); }
+svg.planta.calando.sobre-calado { cursor: grab; }
+.calar-elegido { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line, #ccc); }
+.calar-elegido button { align-self: flex-start; }
+.planta .cotas-vano .cota-ext.guia { stroke: var(--accent); stroke-dasharray: 3 2; }
+.planta .cotas-vano .cota-ext.calado { stroke: var(--ink); }
+.planta .cotas-vano .cota-txt.guia { fill: var(--accent); }
+.planta .cotas-vano .cota-txt.en-guia { font-size: 10px; fill: var(--accent); }
+
+/* ---------- vista previa de la planilla (otra pestaña, #planilla) ---------- */
+body.vista-planilla { display: flex; flex-direction: column; height: 100vh; margin: 0; overflow: hidden; background: var(--lienzo, #f5f5f3); color: var(--ink); font-family: var(--sans, system-ui, sans-serif); }
+.vp-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px; border-bottom: 1px solid var(--line, #ccc); background: var(--panel, #fff); }
+.vp-barra .vp-nombre { color: var(--ink2); }
+.vp-barra label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.vp-barra select { font: inherit; }
+.vp-zoom { display: inline-flex; align-items: center; gap: 4px; }
+.vp-zoom button { min-width: 28px; }
+.vp-zoom .mono { min-width: 46px; text-align: center; font-size: 12px; }
+.vp-estado { font-size: 12px; color: var(--ink2); margin-left: auto; }
+.vp-estado.vp-mal { color: var(--mal, #c62828); }
+.vp-barra-f { display: flex; gap: 10px; align-items: baseline; padding: 4px 14px; border-bottom: 1px solid var(--line, #ccc); background: var(--panel, #fff); font: 12px/1.6 var(--mono, monospace); min-height: 22px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.vp-barra-f .vp-ref { min-width: 54px; font-weight: 700; color: var(--accent); }
+.vp-hoja { flex: 1; overflow: auto; background: #fff; }
+.vp-tabla { border-collapse: collapse; table-layout: fixed; font: 13px/1.25 Arial, 'Liberation Sans', sans-serif; color: #000; background: #fff; }
+.vp-tabla th { position: sticky; background: #eef0f2; color: #555; font: 11px/1.4 var(--mono, monospace); font-weight: 400; border: 1px solid #d0d4d8; padding: 0 4px; z-index: 1; }
+.vp-tabla thead th { top: 0; z-index: 2; text-align: center; }
+.vp-tabla tbody th { left: 0; text-align: right; }
+.vp-tabla .vp-esq { left: 0; z-index: 3; }
+.vp-tabla td { border: 1px solid #e3e3e3; padding: 1px 3px; white-space: nowrap; overflow: hidden; text-overflow: clip; max-width: 0; vertical-align: bottom; cursor: cell; }
+.vp-tabla td.vp-error { color: #c62828; }
+.vp-resaltar .vp-tabla td.vp-dato { box-shadow: inset 0 0 0 2px #1a6bbd; }
+.vp-tabla td.vp-sel { outline: 2px solid #1a7f37; outline-offset: -2px; }
+.vp-pestanas { display: flex; gap: 2px; padding: 0 10px; border-top: 1px solid var(--line, #ccc); background: var(--panel, #fff); overflow-x: auto; }
+.vp-pestanas button { border: 1px solid transparent; border-top: none; border-radius: 0 0 6px 6px; background: transparent; padding: 5px 12px; font-size: 13px; white-space: nowrap; cursor: pointer; color: var(--ink2); }
+.vp-pestanas button[aria-pressed="true"] { background: #fff; color: #000; border-color: var(--line, #ccc); font-weight: 600; }
+.vp-nota { margin: 0; padding: 4px 14px 6px; font-size: 11px; color: var(--ink2); background: var(--panel, #fff); }
+.vp-tabla td.vp-desborda { overflow: visible; position: relative; z-index: 0; }
+.par-perp .fila-acciones { flex-wrap: wrap; gap: 6px; }
+.par-perp select { min-width: 7em; }
+
+/* ---------- menú contextual (clic derecho) ---------- */
+.menu-contextual { position: fixed; z-index: 1000; min-width: 210px; max-width: 320px; padding: 4px; border: 1px solid var(--line, #ccc); border-radius: 8px; background: var(--panel, #fff); color: var(--ink); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 13px; }
+.menu-contextual .mc-titulo { padding: 6px 10px 4px; font-weight: 700; color: var(--ink2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-contextual .mc-sep { height: 1px; margin: 4px 6px; background: var(--line, #ddd); }
+.menu-contextual .mc-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 10px 5px 4px; border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.menu-contextual .mc-item:hover:not([disabled]), .menu-contextual .mc-item:focus-visible, .menu-contextual .mc-sub.abierto > .mc-item { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
+.menu-contextual .mc-item[disabled] { opacity: .45; cursor: default; }
+.menu-contextual .mc-item.peligro { color: var(--mal, #c62828); }
+.menu-contextual .mc-marca { width: 16px; text-align: center; color: var(--accent); flex: none; }
+.menu-contextual .mc-texto { flex: 1; }
+.menu-contextual .mc-atajo { color: var(--ink2); font-size: 11px; margin-left: 12px; }
+.menu-contextual .mc-sub { position: relative; }
+.menu-contextual .mc-sub > .mc-hijo { display: none; position: absolute; left: 100%; top: -5px; }
+.menu-contextual .mc-sub.abierto > .mc-hijo { display: block; }
+
+/* método Combinado: estado de cada método en la tabla de comparación */
+.tabla td.n.ok { color: var(--ok); font-weight: 600; } .tabla td.n.mal { color: var(--mal); font-weight: 600; } .tabla td.n.revisar { color: var(--revisar); font-weight: 600; }
+
+/* túnel de viento 2D (simulador de viento, V2) */
+.tunel-marco { border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; background: var(--lienzo); }
+/* el dedo mueve y pellizca el túnel (no la página): los gestos los maneja el lienzo */
+canvas.tunel2d { display: block; width: 100%; height: auto; touch-action: none; }
+.cartel-tunel { margin: 0 0 6px; padding: 5px 10px; border-left: 4px solid var(--revisar, #b7791f); background: color-mix(in srgb, var(--revisar, #b7791f) 10%, transparent); border-radius: 0 6px 6px 0; font-size: 12px; }
+canvas.corte-gpu { display: block; width: 100%; height: auto; image-rendering: pixelated; border: 1px solid var(--edge); border-radius: 6px; }
+.tunel3d canvas { display: block; width: 100%; height: auto; cursor: grab; }
+
+/* «¿Qué pasa si…?» */
+rect.fantasma { fill: color-mix(in srgb, var(--elegido) 18%, transparent); stroke: var(--elegido); stroke-width: 2; stroke-dasharray: 6 4; pointer-events: none; }
+.que-pasa .deslizador, .deslizador.ec { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin: 4px 0; }
+.que-pasa .deslizador input, .deslizador.ec input { grid-column: 1 / -1; width: 100%; }
+.que-pasa .deslizador output, .deslizador.ec output { font-variant-numeric: tabular-nums; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.que-pasa td.mejor { color: var(--ok); font-weight: 600; } .que-pasa td.peor { color: var(--mal, #c62828); font-weight: 600; }
+.que-pasa .calculando { color: var(--ink2); font-size: 12px; }
+
+/* Diseño → Piezas: una tarjeta por pieza */
+.lista-piezas { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
+.pieza-item { border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; background: var(--lienzo); cursor: pointer; }
+.pieza-item:hover { border-color: var(--accent); }
+.pieza-item.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pieza-item.resaltada { background: color-mix(in srgb, var(--elegido) 12%, var(--lienzo)); }
+.pieza-item.fuera { opacity: 0.6; }
+.pieza-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pieza-cab { display: grid; grid-template-columns: minmax(60px, 0.7fr) minmax(0, 1.6fr) auto; gap: 6px; align-items: center; }
+.pieza-cab input.nombre-pieza, .pieza-cab select { width: 100%; min-width: 0; min-height: 32px; }
+.pieza-enj { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; min-height: 32px; }
+.pieza-enj input { width: 18px; height: 18px; }
+.pieza-datos { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.pieza-datos b { font-weight: 600; color: var(--ink); }
+.pieza-aviso { margin: 5px 0 0; padding: 4px 8px; border-left: 3px solid var(--revisar, #b7791f); background: color-mix(in srgb, var(--revisar, #b7791f) 9%, transparent); border-radius: 0 4px 4px 0; font-size: 12px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+
+/* controles: una tarjeta por control */
+.lista-controles { display: flex; flex-direction: column; gap: 6px; }
+.ctrl-item { border: 1px solid var(--hair); border-radius: 8px; padding: 6px 8px; background: var(--lienzo); }
+.ctrl-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ctrl-nombre { font-weight: 600; font-size: 13px; line-height: 1.3; }
+.ctrl-cab .chip { flex: none; }
+.ctrl-criterio { font-size: 11.5px; color: var(--ink2); margin-top: 2px; line-height: 1.35; }
+.ctrl-valores { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; font-size: 12.5px; font-variant-numeric: tabular-nums; font-family: var(--mono); }
+.ctrl-valores b { font-family: var(--fuente); font-weight: 600; font-size: 11.5px; color: var(--ink2); }
+.ctrl-nota { margin: 5px 0 0; font-size: 12px; color: var(--ink2); line-height: 1.4; border-left: 3px solid var(--revisar, #b7791f); padding-left: 7px; overflow-wrap: anywhere; }
+
+/* Resumen: tabla de controles si el centro es ancho, tarjetas si es angosto (tablet vertical) */
+.controles-adapt { container-type: inline-size; }
+.controles-adapt > .solo-angosto { display: none; }
+@container (max-width: 560px) {
+  .controles-adapt > .solo-ancho { display: none; }
+  .controles-adapt > .solo-angosto { display: flex; }
+}
+
+/* rototraslación animada */
+.roto-animada .roto-barra { flex: 1; min-width: 140px; }
+.rototrasl.animada .rt-fase { font: 600 14px var(--fuente); fill: var(--ink); }
+.rototrasl.animada .rt-Mt { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+.rototrasl.animada .rt-Mt-punta { fill: var(--ink); }
+.rototrasl.animada .rt-girada { stroke-dasharray: 5 4; }
+@media (pointer: coarse) { .roto-animada .roto-barra { height: 32px; } }
+.rototrasl.animada .rt-sub { font: 12px var(--fuente); fill: var(--ink2); }
+
+/* ---------------------------------------------------------------- Ecuaciones: grafo de fórmulas */
+:root {
+  --gc-0: #1d9e75; --gc-1: #c26a00; --gc-2: #6d5fd3; --gc-3: #00838f; --gc-4: #9a7b00; --gc-5: #b0408a; --gc-6: #6d4c41; --gc-7: #558b2f;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --gc-0: #4fd1a5; --gc-1: #ffa64d; --gc-2: #a9a3ff; --gc-3: #4dd0e1; --gc-4: #e3c35a; --gc-5: #f48fc8; --gc-6: #bcaaa4; --gc-7: #9ccc65; } }
+:root[data-theme="dark"] { --gc-0: #4fd1a5; --gc-1: #ffa64d; --gc-2: #a9a3ff; --gc-3: #4dd0e1; --gc-4: #e3c35a; --gc-5: #f48fc8; --gc-6: #bcaaa4; --gc-7: #9ccc65; }
+.gc-0 { --c: var(--gc-0); } .gc-1 { --c: var(--gc-1); } .gc-2 { --c: var(--gc-2); } .gc-3 { --c: var(--gc-3); }
+.gc-4 { --c: var(--gc-4); } .gc-5 { --c: var(--gc-5); } .gc-6 { --c: var(--gc-6); } .gc-7 { --c: var(--gc-7); }
+.gr-marco { overflow-x: auto; padding: 4px 2px 10px; }
+.gr-tablero { position: relative; margin: 0 auto; min-height: 120px; }
+.gr-tablero > .gr-nodo, .gr-tablero > .gr-param { position: absolute; }
+.gr-flechas { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.gr-arista path { fill: none; stroke: var(--c, var(--ink2)); stroke-width: 1.6; }
+.gr-arista .punta { fill: var(--c, var(--ink2)); stroke: none; }
+.gr-arista.gr-dato { --c: var(--dim); }
+.gr-arista.gr-dato path:not(.punta) { stroke-dasharray: 3 3; }
+.gr-tablero.enfocado .gr-arista:not(.activo) { opacity: .12; }
+.gr-tablero.enfocado .gr-nodo:not(.activo), .gr-tablero.enfocado .gr-param:not(.activo) { opacity: .35; }
+.gr-nodo { z-index: 1; background: var(--lienzo); border: 1px solid var(--edge); border-radius: 10px; padding: 7px 12px 8px; min-width: 120px; cursor: pointer; box-shadow: 0 1px 3px rgb(0 0 0 / .06); transition: opacity .15s; }
+.gr-nodo:hover, .gr-nodo:focus-visible { border-color: var(--ink2); outline: none; }
+.gr-nodo.elegido { border-color: var(--elegido); box-shadow: 0 0 0 2px color-mix(in srgb, var(--elegido) 45%, transparent); }
+.gr-nodo.externo { background: var(--zebra); border-style: dashed; }
+.gr-nodo.traccion { border-left: 4px solid var(--traccion); }
+.gr-nodo.compresion { border-left: 4px solid var(--compresion); }
+.gr-nodo.control.verifica { box-shadow: inset 0 -3px 0 var(--ok); }
+.gr-nodo.control.no-verifica { box-shadow: inset 0 -3px 0 var(--mal); background: var(--mal-fill); }
+.gr-tit { font: 600 11px var(--fuente); color: var(--head); text-transform: none; margin-bottom: 3px; }
+.gr-de { font: 11px var(--fuente); color: var(--dim); margin-top: 2px; }
+.gr-ec { font: 15px var(--math); color: var(--ink); white-space: nowrap; line-height: 1.6; }
+.gr-ec sub, .gr-cond sub { font-size: 70%; }
+.gr-sal { font-weight: 600; color: var(--c, var(--ink)); padding: 0 1px; border-radius: 3px; }
+.gr-sal.gc-0, .gr-sal.gc-1, .gr-sal.gc-2, .gr-sal.gc-3, .gr-sal.gc-4, .gr-sal.gc-5, .gr-sal.gc-6, .gr-sal.gc-7 { background: color-mix(in srgb, var(--c) 14%, transparent); }
+.gr-uso { color: var(--c, var(--ink)); font-weight: 600; border-radius: 3px; padding: 0 1px; transition: background .15s; }
+.gr-uso.gr-dato { color: var(--ink); font-weight: 500; }
+.gr-uso.ligado { background: color-mix(in srgb, var(--elegido) 35%, transparent); }
+.gr-uso.revelado, .gr-sal.revelado { font-family: var(--mono); font-size: 12.5px; color: var(--num); background: color-mix(in srgb, var(--num) 12%, transparent); }
+.gr-cond { font: 13px var(--math); color: var(--ink2); margin-top: 2px; white-space: nowrap; }
+.gr-valor { display: flex; align-items: center; gap: 6px; margin-top: 4px; font: 12.5px var(--mono); color: var(--num); }
+.gr-valor .u { color: var(--dim); font-family: var(--fuente); }
+.gr-valor .chip-estado { margin-left: auto; }
+.gr-param { z-index: 1; display: inline-flex; white-space: nowrap; align-items: baseline; gap: 2px; padding: 5px 10px; border: 1px solid var(--field-edge); border-radius: 999px; background: var(--field); font: 14px var(--math); color: var(--ink); cursor: ew-resize; touch-action: none; user-select: none; }
+.gr-param .gr-num { font: 12.5px var(--mono); color: var(--num); }
+.gr-param .gr-nombre { display: none; }
+.gr-param.fijo { cursor: pointer; background: var(--zebra); border-style: dashed; }
+.gr-param:hover { border-color: var(--ink2); }
+.gr-param.arrastrando { border-color: var(--num); box-shadow: 0 0 0 2px color-mix(in srgb, var(--num) 30%, transparent); }
+.gr-param.elegido { border-color: var(--elegido); }
+.señalado { animation: senalar 1.6s ease-out 2; }
+@keyframes senalar { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--elegido) 70%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .señalado { animation: none; outline: 3px solid var(--elegido); } }
+.gr-leyenda { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.gr-ley { padding-left: 8px; border-left: 4px solid; }
+.gr-ley.traccion { border-color: var(--traccion); } .gr-ley.compresion { border-color: var(--compresion); }
+.gr-ley.control { border-color: var(--ok); }
+.ec-capitulos { display: flex; flex-direction: column; gap: 4px; }
+.ec-capitulos .boton { text-align: left; }
+.ec-capitulos .boton[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
+.ec-detalle h4 { margin: 0 0 6px; font: 600 14px var(--fuente); }
+.gr-detalle-ec { font: 14px var(--math); margin: 4px 0; overflow-x: auto; }
+.ec-control { display: flex; gap: 8px; align-items: center; margin: 8px 0 4px; flex-wrap: wrap; }
+.ec-sino { margin: 4px 0 8px; padding-left: 18px; }
+.ec-sino li { margin: 3px 0; }
+.mini.enlace { font: 13px var(--math); padding: 1px 6px; margin: 0 2px; }
+.deslizador.movido output { color: var(--num); font-weight: 600; }
+@media (pointer: coarse) { .gr-param { padding: 8px 12px; } .gr-nodo { padding: 9px 13px 10px; } }
+
+/* datos compartidos por varias cuentas: con su color, para seguirlos de una cuenta a otra */
+.gr-param.compartido { border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 9%, var(--field)); }
+.gr-param.compartido .gr-sal { background: none; }
+.gr-uso:not(.gr-dato) { background: color-mix(in srgb, var(--c) 10%, transparent); }
+
+.gr-zoom { display: flex; gap: 4px; align-items: center; margin: 2px 0 6px; }
+.gr-zoom output { font: 12px var(--mono); color: var(--ink2); min-width: 44px; text-align: center; }
+
+/* ---------------------------------------------------------------- guía de un método, para imprimir */
+body.con-guia { height: auto; display: block; overflow: visible; }
+body.con-guia > :not(.guia-impresion) { display: none !important; }
+.guia-impresion { background: #fff; color: var(--ink); max-width: 1000px; margin: 0 auto; padding: 0 28px 40px; font: 13.5px/1.55 var(--fuente); }
+.guia-barra { position: sticky; top: 0; z-index: 5; display: flex; gap: 12px; align-items: center; padding: 10px 0; background: #fff; border-bottom: 1px solid var(--edge); margin-bottom: 18px; }
+.guia-barra strong { margin-right: auto; }
+.guia-portada h1 { font-size: 28px; margin: 4px 0; }
+.guia-sobre { font: 600 12px var(--fuente); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); margin: 24px 0 0; }
+.guia-sub { font-size: 15px; color: var(--ink2); margin: 0 0 14px; }
+.guia-impresion h2 { font-size: 19px; margin: 22px 0 8px; border-bottom: 2px solid var(--r-ayuda); padding-bottom: 3px; }
+.guia-impresion h3 { font-size: 15px; margin: 16px 0 6px; }
+.guia-cap { break-before: page; }
+.guia-diagrama { break-before: page; break-after: page; page: diagrama; }
+.guia-tablero { overflow: hidden; }
+.guia-tablero .gr-tablero { margin: 0; }
+.guia-paso { break-inside: avoid; border-left: 3px solid var(--edge); padding: 4px 0 4px 12px; margin: 10px 0; }
+.guia-paso.traccion { border-left-color: var(--traccion); } .guia-paso.compresion { border-left-color: var(--compresion); }
+.guia-paso.externo { border-left-style: dashed; }
+.guia-paso h4 { margin: 0 0 2px; font: 600 14px var(--fuente); }
+.guia-paso p { margin: 3px 0; }
+.guia-paso .ec { font: 14.5px var(--math); }
+.guia-control { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0 2px; font: 14px var(--math); }
+@page diagrama { size: A3 landscape; margin: 10mm; }
+@page diagramaV { size: A3 portrait; margin: 10mm; }
+.guia-diagrama.vertical { page: diagramaV; }
+@media print {
+  .guia-barra { display: none; }
+  .guia-impresion { max-width: none; padding: 0; }
+  .guia-impresion, .guia-impresion * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .guia-portada { break-after: page; }
+}
+
+/* sectores del procedimiento: polígonos ortogonales al 40 % debajo de tarjetas y flechas (ni rojo ni azul) */
+:root { --gs-0: #f2c94c; --gs-1: #6fcf97; --gs-2: #bb9bdc; --gs-3: #f2994a; --gs-4: #56ccc2; --gs-5: #c5d86d; --gs-6: #e8a0c8; }
+.gr-sectores { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.gr-sector { opacity: .4; }
+.gr-sector rect { fill: var(--gsc); stroke: none; }
+.gr-sector-nombre { font: 700 11px var(--fuente); fill: color-mix(in srgb, var(--gsc) 55%, var(--ink)); }
+.gs-0 { --gsc: var(--gs-0); } .gs-1 { --gsc: var(--gs-1); } .gs-2 { --gsc: var(--gs-2); } .gs-3 { --gsc: var(--gs-3); }
+.gs-4 { --gsc: var(--gs-4); } .gs-5 { --gsc: var(--gs-5); } .gs-6 { --gsc: var(--gs-6); }
+
+/* corte: altura de cada muro */
+.corte-muros .corte-nivel { stroke: var(--rule); stroke-width: 1; }
+.corte-muros .corte-nivel.pb { stroke: var(--ink2); stroke-width: 1.6; }
+.corte-muros .corte-nivel.fund { stroke: var(--ink); stroke-width: 2; }
+.corte-muros .barra { fill: color-mix(in srgb, var(--ink2) 55%, var(--lienzo)); stroke: var(--ink); stroke-width: 1; cursor: pointer; }
+.corte-muros .corte-muro.fuera .barra { fill: none; stroke-dasharray: 4 3; stroke: var(--ink2); }
+.corte-muros .corte-muro.sel .barra { fill: var(--elegido); }
+.corte-muros .mango { fill: var(--field); stroke: var(--ink2); stroke-width: 1; cursor: ns-resize; touch-action: none; }
+.corte-muros .mango:hover, .corte-muros .mango.activo { fill: var(--elegido); stroke: var(--ink); }
+.corte-muros .corte-id { font-size: 11px; }
+@media (pointer: coarse) { .corte-muros .mango { stroke-width: 6px; stroke: transparent; paint-order: stroke; } }
+.estado-linea .compilacion { font: 11px var(--mono); color: var(--dim); margin-right: 12px; white-space: nowrap; }
+
+/* mover burbujas: los datos no se arrastran de valor; cada tarjeta se mueve */
+.gr-tablero.moviendo > .gr-nodo, .gr-tablero.moviendo > .gr-param { cursor: move; touch-action: none; user-select: none; }
+.gr-tablero.moviendo > .arrastrando { z-index: 3; box-shadow: 0 4px 14px rgb(0 0 0 / .18); opacity: .95; }
+.gr-tablero.moviendo { background-image: radial-gradient(circle, color-mix(in srgb, var(--dim) 35%, transparent) 1px, transparent 1px); background-size: 16px 16px; }
+
+/* Contornos: esquinas de la torre (redondeadas, chaflán, sustraídas) */
+.esquinas-torre { margin-top: 6px; border-top: 1px solid var(--rule); padding-top: 6px; }
+.esquinas-torre summary { cursor: pointer; font-weight: 600; }
+.esquinas-torre .campo-esq { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 4px 0; }
+.esquinas-torre .campo-esq select { max-width: 62%; }
+.esquinas-torre > button { width: 100%; margin: 4px 0; }
+.loft-losas .loft-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 0; padding-top: 6px; border-top: 1px dashed var(--rule); }
+.loft-losas .loft-item span { flex: 1 1 100%; font-size: 0.92em; }
+.aviso-loft { border-left: 3px solid var(--revisar); padding-left: 6px; }
+
+/* Panel de la etapa angosto (menos de ~340 px, mouse o tablet): cada rótulo arriba de su campo, a todo el ancho;
+   las grillas de dos columnas pasan a una; las tablas y los botones largos no se salen del panel. */
+.lateral { container-type: inline-size; container-name: lateral; }
+@container lateral (max-width: 340px) {
+  .formulario { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; }
+  .formulario > label { grid-column: 1 / -1; margin-top: 6px; font-weight: 600; }
+  .formulario > input, .formulario > select { width: 100%; min-width: 0; }
+  .formulario .ayuda { grid-column: 1 / -1; margin-top: 0; }
+  .grilla2 { grid-template-columns: minmax(0, 1fr); }
+  .grilla2 select, .grilla2 input:not([type=checkbox]):not([type=range]) { width: 100%; min-width: 0; }
+  .panel .boton.primario, .panel button.primario { white-space: normal; text-align: center; height: auto; }
+  .panel .tabla { font-size: 11.5px; }
+  .panel .tabla td, .panel .tabla th { padding-left: 4px; padding-right: 4px; }
+  .panel .tabla .chip-estado { padding: 1px 5px; font-size: 10.5px; }
+  .esquinas-torre .campo-esq { flex-wrap: wrap; }
+  .esquinas-torre .campo-esq select { max-width: 100%; width: 100%; }
+}
+
+/* Cuadros flotantes de la planta: asa para moverlos (flotantes.ts) */
+.asa-mover { touch-action: none; cursor: grab; border: 0; background: none; padding: 0; color: var(--ink2); }
+.asa-mover:active, .moviendose .asa-mover { cursor: grabbing; }
+.movible.borde-mover, .movible.moviendose { cursor: move; }
+.asa-mover:not(.en-linea) { position: absolute; top: 1px; left: 50%; transform: translateX(-50%); width: 56px; height: 14px; z-index: 1; pointer-events: auto; }
+.asa-mover:not(.en-linea)::before { content: ''; position: absolute; left: 12px; right: 12px; top: 5px; height: 4px; border-radius: 2px; background: var(--edge); }
+.asa-mover:not(.en-linea):hover::before, .asa-mover:not(.en-linea):focus-visible::before { background: var(--accent); }
+.asa-mover.en-linea { align-self: stretch; padding: 0 2px; font-size: 14px; line-height: 1; min-height: 0 !important; }
+.asa-mover.en-linea:hover { color: var(--accent); }
+.calco-panel.movible:not(.dock-planta *), .contorno-panel.movible { padding-top: 15px; }
+.dock-planta.movible { padding-top: 15px; }
+.dock-planta.movible:not(:has(> .calco-panel:not([hidden]))) { padding-top: 0; }
+.dock-planta.movible:not(:has(> .calco-panel:not([hidden]))) > .asa-mover { display: none; }
+.moviendose { box-shadow: 0 6px 20px rgba(0,0,0,.22); opacity: .96; }
+@media (max-width: 760px) { .asa-mover { display: none; } }
+/* Ecuaciones: acomodos guardados y exportar el esquema */
+.gr-zoom { flex-wrap: wrap; }
+.gr-acomodos select { font-size: 12px; max-width: 260px; }
+.gr-acomodos .nota { margin: 0 2px 0 6px; }
+.gr-zoom .espacio { flex: 1; }
+/* rototraslación: llave de los muros (los mismos tonos que .rt-muro) */
+.leyenda i.caja.rt-ley-alma { background: color-mix(in srgb, var(--ink) 80%, var(--lienzo)); border-color: var(--ink); }
+.leyenda i.caja.rt-ley-ala { background: color-mix(in srgb, var(--ink2) 35%, var(--lienzo)); border-color: color-mix(in srgb, var(--ink2) 50%, var(--lienzo)); }
+.rototrasl .rt-guia { fill: none; stroke: var(--ink2); stroke-width: .7; opacity: .6; }
+.rototrasl .rt-rotulo .rt-rot-nombre { fill: var(--ink2); font-weight: 400; }
+.grafico .d-hueco { fill: var(--lienzo); stroke-width: 1.6; }
+.grafico .d-pieza-alma { fill: var(--ink2); opacity: .75; }
+.grafico .d-pieza-ala { fill: var(--ink); opacity: .85; }
+.grafico .d-pieza-g { fill: var(--lienzo); stroke: var(--ink); stroke-width: 1.2; }
+details.como-leer { font-size: 12.5px; color: var(--ink2); margin: 4px 0 6px; }
+details.como-leer summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+details.como-leer ul { margin: 4px 0 0; padding-left: 18px; }
+details.como-leer li { margin: 2px 0; }
+/* explicaciones del centro detrás de «?» (comp.ts, plegarExplicaciones) */
+/* el mismo aspecto que «Cómo leer este gráfico» y «Más detalle»: un renglón azul con su triángulo */
+.ayuda-plegable { display: block; margin: 2px 0 6px; }
+/* «Ver la explicación»: un botón con su recuadro (no una palabra suelta), del tamaño del dedo en tablet */
+.ayuda-boton { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--field-edge); border-radius: 999px; background: var(--field); font-size: 12.5px; font-weight: 600; color: var(--accent); min-height: 30px; }
+.ayuda-boton:hover { background: var(--tint); }
+.ayuda-boton::before { content: '▸'; font-size: 11px; }
+.ayuda-boton[aria-expanded="true"]::before { content: '▾'; }
+.ayuda-texto { margin-top: 4px; padding-left: 14px; border-left: 2px solid var(--edge); display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--ink2); }
+.ayuda-texto[hidden] { display: none; }
+.ayuda-texto ul { margin: 0; padding-left: 18px; }
+@media (pointer: coarse) { .ayuda-boton { min-height: 44px; padding: 0 16px; font-size: 13.5px; } }
+/* llaves para leer los dibujos: siempre a la vista, junto al dibujo */
+#centro-dibujos .llave { color: var(--ink2); font-size: 12.5px; margin: 2px 0; }
+/* túnel 2D: torre piso por piso */
+.pp-fila { display: flex; flex-direction: column; gap: 2px; font-size: 12px; margin: 3px 0; }
+.pp-barra { display: block; height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.pp-barra > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+/* túnel 2D: reproductor de grabaciones */
+.repro .fila-acciones { align-items: center; flex-wrap: wrap; }
+.repro input[type=range] { flex: 1; min-width: 160px; }
+/* ventana de detalle del túnel 2D */
+canvas.tunel2d.marcando { cursor: crosshair; touch-action: none; outline: 2px dashed var(--elegido); }
+.ventana-detalle { margin: 10px 0 14px; }
+.ventana-detalle canvas.tunel2d { margin: 0 auto; }
+.ventana-detalle .tunel-marco { width: fit-content; max-width: 100%; margin: 0 auto 6px; }
+.grafico .d-pico { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+/* herramientas de CAD del contorno: grupos con rótulo y botones con ícono */
+.contorno-panel .cad-grupo { display: grid; gap: 4px; margin-top: 7px; }
+.contorno-panel .cad-rot { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink3, var(--ink2)); }
+.contorno-panel button.con-icono { display: inline-flex; align-items: center; gap: 4px; }
+.contorno-panel button.con-icono svg { flex: none; }
+/* llaves de colores sobre las simulaciones (3D) y botones de zoom del túnel 2D */
+.tunel-marco { position: relative; }
+.llave-sim { position: absolute; left: 8px; bottom: 8px; background: color-mix(in srgb, var(--lienzo) 88%, transparent); border-radius: 6px; padding: 5px 7px; font-size: 11px; color: var(--ink); min-width: 290px; pointer-events: none; }
+.llave-sim + .llave-sim { bottom: auto; top: 8px; }
+.llave-sim b { display: block; font-size: 11px; margin-bottom: 3px; }
+.llave-sim-barra { height: 9px; border-radius: 2px; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+.llave-sim-marcas { position: relative; height: 14px; }
+.llave-sim-marcas span { position: absolute; top: 1px; white-space: nowrap; }
+.llave-sim-extras { display: flex; flex-wrap: wrap; gap: 3px 10px; margin-top: 2px; }
+.llave-sim-extras i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent); }
+.zoom-tunel { position: absolute; top: 6px; left: 6px; display: flex; gap: 3px; }
+.zoom-tunel button { min-width: 28px; height: 26px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--edge); background: color-mix(in srgb, var(--lienzo) 90%, transparent); color: var(--ink); cursor: pointer; font-size: 14px; line-height: 1; }
+.zoom-tunel span { align-self: center; font-size: 11px; color: var(--ink2); background: color-mix(in srgb, var(--lienzo) 80%, transparent); padding: 1px 5px; border-radius: 4px; }
+canvas.tunel2d.arrastrable { cursor: grab; }
+canvas.tunel2d.arrastrable:active { cursor: grabbing; }
+
+/* diseñador 3D del exoesqueleto (etapa 08) */
+.exo3d { display: flex; flex-direction: column; gap: 6px; container-type: inline-size; }
+.exo3d-herr { flex-wrap: wrap; }
+.exo3d-kpis { display: flex; flex-wrap: wrap; gap: 6px; }
+.exo3d-kpi { display: flex; flex-direction: column; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); font-size: 0.85em; min-width: 120px; }
+.exo3d-kpi span { color: var(--ink2); }
+.exo3d-kpi.ok b { color: var(--ok); }
+.exo3d-kpi.mal b { color: var(--mal); }
+.exo3d-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 8px; }
+.exo3d-lienzo { position: relative; height: min(72vh, 760px); min-height: 380px; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; background: var(--window); }
+.exo3d-lienzo canvas { display: block; touch-action: none; }
+.exo3d-etiquetas { position: absolute; inset: 0; pointer-events: none; }
+.exo3d-zona { font-size: 11px; color: var(--corte); background: var(--panel); border: 1px solid var(--corte); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+.exo3d-lateral { display: flex; flex-direction: column; gap: 8px; max-height: min(72vh, 760px); overflow: auto; }
+.exo3d-caja { border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; background: var(--panel); }
+.exo3d-caja > button { text-align: left; }
+.exo3d-n.traccion { color: var(--traccion); font-weight: 600; }
+.exo3d-n.compresion { color: var(--compresion); font-weight: 600; }
+.exo3d-pincel { display: flex; flex-wrap: wrap; gap: 3px; }
+.exo3d-pincel button { font-size: 0.8em; padding: 2px 5px; }
+.exo3d-zona-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-top: 1px dashed var(--rule); padding-top: 4px; }
+.exo3d-zona-fila select { max-width: 100%; }
+.exo3d-desde { flex: 1 1 100%; font-size: 0.85em; color: var(--corte); }
+@media (max-width: 900px) { .exo3d-cuerpo { grid-template-columns: 1fr; } .exo3d-lateral { max-height: none; } }
+.formulario > .nota-ancha { grid-column: 1 / -1; }
+.exo3d-lateral > button, .exo3d-caja > button { white-space: normal; text-align: left; }
+.exo3d-aviso { flex: 1 1 100%; margin: 0; padding: 6px 8px; border-left: 3px solid var(--revisar); background: var(--panel); font-size: 0.9em; }
+.exo3d-txt { margin: 0; font-size: 0.85em; color: var(--ink2); line-height: 1.35; }
+.exo3d-ayuda { padding: 4px 2px; }
+
+/* cartas que cambian de tamaño: tirador abajo a la derecha, siempre a la vista aunque la carta se desplace por dentro */
+.calco-panel.redimensionable { min-width: 170px; }
+.calco-panel.con-tamano { overflow: auto; }
+.dock-planta .calco-panel.con-tamano { flex: none; }
+.asa-tamano { position: sticky; bottom: -6px; align-self: flex-end; margin: 2px -8px -6px auto; width: 16px; height: 16px; min-height: 0 !important; padding: 0; border: 0; background: none; cursor: nwse-resize; touch-action: none; flex: none; z-index: 2; }
+.asa-tamano::before { content: ''; position: absolute; inset: 3px; background: linear-gradient(135deg, transparent 0 45%, var(--edge) 45% 55%, transparent 55% 70%, var(--edge) 70% 80%, transparent 80%); }
+.asa-tamano:hover::before, .cambiando-tamano .asa-tamano::before { background: linear-gradient(135deg, transparent 0 45%, var(--accent) 45% 55%, transparent 55% 70%, var(--accent) 70% 80%, transparent 80%); }
+@media (max-width: 760px) { .asa-tamano { display: none; } }
+
+/* indicación de la herramienta activa (planta) */
+.indicacion-planta { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 2; max-width: min(640px, calc(100% - 120px)); display: flex; gap: 6px; align-items: flex-start; padding: 4px 6px 4px 10px; border: 1px solid var(--edge); border-left: 3px solid var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--panel) 94%, transparent); font-size: 12px; line-height: 1.35; color: var(--ink); pointer-events: auto; }
+.indicacion-planta[hidden] { display: none; }
+.indicacion-planta button { border: 0; background: none; padding: 0 2px; color: var(--ink2); min-height: 0; cursor: pointer; }
+.herr-planta .b-indic { font-weight: 700; min-width: 26px; }
+@media (max-width: 760px) { .indicacion-planta { position: static; transform: none; max-width: none; margin: 4px 10px; } }
+
+/* arco elegido en el editor de contornos: centro, radios y mediatriz */
+.capa-contorno .mediatriz { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 3 4; fill: none; pointer-events: none; }
+.capa-contorno .radio-arco { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 6 3; fill: none; pointer-events: none; }
+.capa-contorno .h-centro { cursor: move; }
+.capa-contorno .h-centro line { stroke: var(--accent); stroke-width: 2; pointer-events: none; }
+.capa-contorno .h-centro-fondo { fill: color-mix(in srgb, var(--accent) 15%, var(--lienzo)); stroke: var(--accent); stroke-width: 1.2; }
+.capa-contorno .rot-centro { font-size: 11px; fill: var(--accent); pointer-events: none; paint-order: stroke; stroke: var(--lienzo); stroke-width: 3px; }
+
+/* losa desde cero */
+.losa-cero .nota-losa { margin: 6px 0 2px; font-size: 11.5px; color: var(--ink2); line-height: 1.35; }
+.galeria-formas { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; }
+.galeria-formas button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; font-size: 10.5px; line-height: 1.15; min-height: 0; border-radius: 6px; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.galeria-formas svg polygon { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 1.2; }
+.galeria-formas button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
+.campos-forma { display: flex; flex-direction: column; }
+.planta .lado-saliente { stroke: var(--elegido, #e8a317); stroke-width: 5; stroke-linecap: round; opacity: .8; pointer-events: none; }
+.planta .trazo-losa polyline { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 2; }
+.planta .trazo-losa .cierre { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 4; }
+.planta .trazo-losa circle { fill: var(--lienzo); stroke: var(--accent); stroke-width: 1.5; }
+.planta .trazo-losa circle.primero { fill: var(--accent); }
+.planta .trazo-losa .medida-trazo { font-size: 11px; fill: var(--accent); paint-order: stroke; stroke: var(--lienzo); stroke-width: 3px; }
+
+.losa-cero .error-losa { margin: 2px 0; font-size: 11.5px; color: var(--ink2); min-height: 0; }
+.losa-cero .error-losa:empty { display: none; }
+.planta .previa-losa polygon { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 2; stroke-dasharray: 7 5; pointer-events: none; }
+.planta .previa-losa text { font-size: 11.5px; fill: var(--accent); paint-order: stroke; stroke: var(--lienzo); stroke-width: 3px; pointer-events: none; }
+.losa-cero .error-losa.mal { color: var(--revisar); font-weight: 600; }
+
+/* pantallas táctiles: los tiradores de las cartas, más grandes para el dedo */
+@media (pointer: coarse) {
+  .asa-tamano { width: 28px; height: 28px; margin: 2px -8px -6px auto; }
+  .asa-tamano::before { inset: 6px; }
+  .asa-mover:not(.en-linea) { height: 22px; width: 72px; }
+  .asa-mover:not(.en-linea)::before { top: 9px; }
+}
+
+/* avisos de diseño */
+.herr-planta .b-avisos { min-width: 30px; font-weight: 600; color: var(--ok); }
+.herr-planta .b-avisos.hay { color: var(--revisar); border-color: var(--revisar); }
+.avisos-panel { right: 58px; left: auto; top: 84px; width: 300px; max-height: calc(100% - 140px); }
+.avisos-panel .aviso-item { display: flex; flex-direction: column; gap: 3px; padding: 6px 0; border-top: 1px solid var(--hair); }
+.avisos-panel .aviso-item button { align-self: flex-start; }
+.avisos-panel .nota-losa { font-size: 11.5px; color: var(--ink2); line-height: 1.35; }
+.planta .muro.con-aviso polygon, .planta .muro.con-aviso rect, .planta .muro.con-aviso path { stroke: var(--revisar); stroke-width: 2.5; stroke-dasharray: 5 3; }
+
+/* perfil de la torre (alzado) y carpintería que sigue a la losa */
+.galeria-perfiles { display: flex; flex-wrap: wrap; gap: 4px; }
+.galeria-perfiles button { font-size: 11px; padding: 2px 8px; }
+.alzado-perfil { width: 100%; max-width: 280px; height: auto; align-self: center; touch-action: none; background: var(--lienzo); border: 1px solid var(--hair); border-radius: 6px; cursor: crosshair; }
+.alzado-perfil .nivel { stroke: var(--hair); stroke-width: 1; }
+.alzado-perfil .eje { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 3 4; }
+.alzado-perfil .torre { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; }
+.alzado-perfil .cara-y { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.alzado-perfil .punto { fill: var(--lienzo); stroke: var(--accent); stroke-width: 2; cursor: grab; }
+.alzado-perfil .punto.sel { fill: var(--accent); }
+.alzado-perfil .rot { font-size: 10px; fill: var(--ink2); }
+.perfil-torre-carta .punto-perfil { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; border-top: 1px dashed var(--rule); }
+.sigue-losa { display: flex; flex-direction: column; gap: 2px; padding: 4px 0; border-bottom: 1px solid var(--hair); }
+
+/* inferencias al dibujar: guía de puntos desde el punto con el que se alinea */
+.planta .guia-inferencia { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 2 4; pointer-events: none; }
+.planta .guia-inferencia-punto { fill: none; stroke: var(--accent); stroke-width: 1.2; pointer-events: none; }
+
+/* corte de la torre (sobre la planta) */
+.corte-torre { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--lienzo); }
+.corte-torre[hidden] { display: none; }
+.corte-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--rule); background: var(--panel); font-size: 12.5px; }
+.corte-barra > b { margin-right: 6px; }
+.corte-svg { flex: 1; width: 100%; min-height: 0; touch-action: none; display: block; cursor: grab; }
+.corte-pie { padding: 4px 10px; font-size: 12px; color: var(--ink2); border-top: 1px solid var(--rule); background: var(--panel); }
+.corte-svg .terreno { stroke: #6b4f2a; stroke-width: 1.4; }
+.corte-svg .eje { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 6 5; opacity: .6; }
+.corte-svg .muro-cortado { fill: color-mix(in srgb, var(--ink) 22%, transparent); }
+.corte-svg .losa { fill: var(--dim); }
+.corte-svg .losa.generada { fill: color-mix(in srgb, var(--accent) 45%, var(--dim)); }
+.corte-svg .losa.manual { fill: var(--ink2); }
+.corte-svg .fachada { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.corte-svg .carp { fill: none; stroke: var(--carpinteria); stroke-width: 1.2; stroke-dasharray: 5 4; }
+.corte-svg .manija { fill: var(--lienzo); stroke: var(--accent); stroke-width: 2; cursor: ew-resize; }
+.corte-svg .manija:hover { fill: var(--accent); }
+.corte-svg .calib { fill: var(--elegido, #e8a317); }
+.corte-svg .medida { stroke: var(--elegido, #e8a317); stroke-width: 2.5; fill: none; }
+.corte-svg .medida-linea { stroke: var(--elegido, #e8a317); stroke-width: 1.2; stroke-dasharray: 5 4; fill: none; }
+.corte-svg .nivel { font-size: 10px; fill: var(--ink2); }
+.corte-svg .rot { font-size: 12px; fill: var(--accent); paint-order: stroke; stroke: var(--lienzo); stroke-width: 3px; }
+
+.corte-svg .plano { stroke: var(--corte); stroke-width: 1.6; stroke-dasharray: 8 5; }
+.corte-svg .plano-sacado { fill: color-mix(in srgb, var(--corte) 10%, transparent); pointer-events: none; }
+.corte-svg .manija-plano { fill: var(--lienzo); stroke: var(--corte); stroke-width: 2; cursor: move; }
+.corte-barra .plano-item { display: inline-flex; align-items: center; gap: 3px; padding: 1px 4px; border: 1px solid var(--corte); border-radius: 6px; color: var(--corte); }
+.corte-barra .plano-item button { padding: 1px 5px; min-height: 0; font-size: 11px; }
+.sigue-losa .tramo-carp { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 3px 0; border-top: 1px dashed var(--rule); }
+.sigue-losa .tramo-carp select { max-width: 100%; }
+.sigue-losa .paneleria { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; border-top: 1px solid var(--hair); }
+
+/* la barra de herramientas de la planta: si no entra, en dos líneas (nunca cortada) */
+.herr-planta { flex-wrap: wrap !important; overflow: visible !important; row-gap: 4px; }
+/* avisos de diseño: chip arriba a la derecha, debajo del selector de planta */
+.chip-avisos { position: absolute; right: 10px; top: 80px; z-index: 2; font-weight: 600; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--edge); background: var(--panel); color: var(--ok); }
+.chip-avisos.hay { color: var(--revisar); border-color: var(--revisar); }
+.chip-avisos[aria-pressed="true"] { background: var(--tint); }
+/* «?» para volver a prender las indicaciones, donde iba la indicación */
+.b-indic-flotante { position: absolute; left: 50%; transform: translateX(-50%); bottom: 34px; z-index: 2; width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--edge); background: var(--panel); font-weight: 700; color: var(--accent); }
+.b-indic-flotante[hidden] { display: none; }
+.herr-planta.seg { border-radius: 14px; }
+
+/* ── Herramientas nuevas con el mismo lenguaje que la carta Colocar ──
+   Botones-píldora chicos, títulos de sección en versalitas grises sobre una línea fina, campos en línea con la unidad
+   al lado y el modo de cada tramo como control segmentado. */
+.silueta-panel { width: 268px; }
+.silueta-panel button, .avisos-panel .aviso-item button { font-size: 11.5px; padding: 3px 8px; min-height: 26px; }
+.silueta-panel button.primario { font-weight: 600; }
+.silueta-panel .fila-acciones { gap: 4px; margin: 3px 0; }
+.silueta-panel .seg button { padding: 3px 6px; }
+.silueta-panel .sec-sub,
+.esquinas-torre > summary { margin-top: 6px; padding-top: 5px; font-weight: 600; font-size: 11.5px; color: var(--ink2); text-transform: uppercase; letter-spacing: .03em; }
+.silueta-panel .sec-sub { border-top: 1px solid var(--hair); }
+.esquinas-torre > summary { margin-top: 0; list-style-position: inside; }
+.esquinas-torre > summary:hover { color: var(--ink); }
+.esquinas-torre[open] > summary { color: var(--ink); margin-bottom: 3px; }
+.esquinas-torre .campo-esq { justify-content: flex-start; gap: 4px; flex-wrap: wrap; }
+.esquinas-torre .campo-esq input[type="text"], .sigue-losa .campo-esq input[type="text"] { width: 4.2em; padding: 2px 4px; font-size: 12px; }
+.esquinas-torre > button { width: auto; margin: 3px 4px 3px 0; }
+.sigue-losa .campo-esq { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--ink2); }
+.sigue-losa .campo-esq select { font-size: 12px; max-width: 8.5em; }
+.sigue-losa .tramo-carp { flex-direction: column; align-items: stretch; gap: 3px; }
+.sigue-losa .tramo-cab { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sigue-losa .quitar-tramo { margin-left: auto; border: 0; background: none; color: var(--ink2); padding: 0 4px; min-height: 22px; }
+.sigue-losa .quitar-tramo:hover { color: var(--ink); background: var(--tint); }
+.sigue-losa .modo-tramo { display: flex; } .sigue-losa .modo-tramo button { flex: 1; white-space: nowrap; }
+.sigue-losa .paneleria .campo-esq { display: flex; justify-content: flex-start; }
+.silueta-panel label.boton { font-size: 11.5px; padding: 3px 8px; min-height: 26px; display: inline-flex; align-items: center; }
+.corte-barra button { font-size: 12px; padding: 3px 8px; min-height: 28px; }
+@media (pointer: coarse) {
+  .silueta-panel button, .avisos-panel button, .corte-barra button { min-height: 36px; }
+  .sigue-losa .quitar-tramo { min-width: 36px; }
+}
+.sigue-losa .forma-tramo { display: flex; } .sigue-losa .forma-tramo button { flex: 1; }
+/* un botón suelto dentro de un formulario ocupa la fila entera (no ensancha la columna de los rótulos) */
+.formulario > button { grid-column: 1 / -1; justify-self: start; white-space: normal; text-align: left; }
+/* en una carta baja, nada se aplasta: la carta se desplaza */
+.silueta-panel > * { flex-shrink: 0; }
+
+/* carpintería: color propio (no es tracción ni compresión: nunca rojo ni azul) */
+.planta .carpinteria.carpinteria-pieza { stroke-dasharray: none; }
+.silueta-panel .estado-carp { display: block; margin-top: 4px; padding: 4px 6px; border-radius: 6px; background: color-mix(in srgb, var(--carpinteria) 8%, transparent); color: var(--ink2); font-size: 11.5px; }
+/* barra de la planta en grupos con nombre */
+.herr-planta .grupo-rot { align-self: center; padding: 0 5px 0 9px; font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ink2); white-space: nowrap; }
+.herr-planta .grupo-rot + button { border-left: 1px solid var(--field-edge); }
+/* tira de pasos: el recorrido de diseño de la torre, arriba de la barra de herramientas */
+.pasos-torre { position: absolute; top: 8px; left: 10px; right: 10px; z-index: 3; display: grid; gap: 5px; padding: 6px 8px; border: 1px solid var(--hair); border-radius: 10px; background: color-mix(in srgb, var(--panel) 94%, transparent); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.pasos-torre.plegada { right: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+.pasos-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.pasos-torre .paso { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; min-height: 26px; border: 1px solid var(--edge); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 11.5px; white-space: nowrap; }
+.pasos-torre .paso .n { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 600; background: var(--hair); color: var(--ink2); }
+.pasos-torre .paso.hecho .n { background: var(--ok); color: #fff; }
+.pasos-torre .paso.act { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); font-weight: 600; }
+.pasos-torre .paso.act .n { background: var(--accent); color: #fff; }
+.pasos-flecha { color: var(--ink2); font-size: 12px; }
+.pasos-plegar { margin-left: auto; font-size: 11.5px; padding: 2px 8px; min-height: 24px; border-radius: 999px; }
+.pasos-det { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.pasos-det .pasos-ayuda { flex: 1 1 260px; min-width: 0; color: var(--ink2); font-size: 11.5px; }
+.pasos-det button { font-size: 11.5px; padding: 3px 8px; min-height: 26px; border-radius: 999px; }
+@media (pointer: coarse) { .pasos-torre .paso, .pasos-det button, .pasos-plegar { min-height: 36px; } }
+.b-calculo { font-size: 11.5px; }
+.herr-planta.compacta .grupo-rot { font-size: 0; padding: 0 3px; }
+.herr-planta.compacta .grupo-rot::before { content: ""; display: block; width: 1px; height: 16px; background: var(--rule); }
+.sigue-losa .regla-grilla { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sigue-losa .regla-grilla .seg button { font-size: 11.5px; padding: 3px 8px; }
+/* la carpintería que genera la envolvente: su sombra en la planta (no se edita acá) */
+.planta .carpinteria.sombra-env { stroke-dasharray: 6 4; stroke-width: 1.8; fill: color-mix(in srgb, var(--carpinteria) 5%, transparent); }
+.planta .carpinteria.editando.sombra-env { pointer-events: none; cursor: default; }
+.sigue-losa .secciones-env { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
+.sigue-losa .seccion-item { display: inline-flex; align-items: center; gap: 1px; border: 1px solid var(--edge); border-radius: 999px; padding-right: 2px; background: var(--panel); }
+.sigue-losa .seccion-item > button:first-child { border: 0; background: none; }
+/* alzado desplegado de la fachada */
+.dialogo-desplegado { width: min(1080px, 96vw); max-height: 92vh; overflow: auto; padding: 14px 16px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel); color: var(--ink); box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+.dialogo-desplegado[open] { display: grid; gap: 8px; }
+.dialogo-desplegado::backdrop { background: rgba(0,0,0,.35); }
+.dialogo-desplegado .desp-cab button { font-size: 12px; padding: 3px 10px; min-height: 28px; }
+.dialogo-desplegado .desp-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dialogo-desplegado .desp-cab h2 { margin: 0; font-size: 16px; }
+.desp-lienzo { overflow-x: auto; margin: 6px 0; border: 1px solid var(--hair); border-radius: 8px; background: var(--lienzo, var(--panel)); }
+.desp-svg { display: block; width: 100%; min-width: 640px; height: auto; }
+.desp-svg .desp-vidrio { fill: color-mix(in srgb, var(--carpinteria) 10%, var(--panel)); stroke: var(--ink2); stroke-width: .5; }
+.desp-svg .desp-opaco { fill: color-mix(in srgb, var(--ink2) 45%, var(--panel)); stroke: var(--ink2); stroke-width: .5; }
+.desp-svg .desp-borde { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.desp-svg .desp-cara { cursor: pointer; }
+.desp-svg .desp-cara:hover .desp-borde, .desp-svg .desp-cara:focus .desp-borde { stroke: var(--elegido); stroke-width: 2; }
+.desp-svg .desp-cara.sel .desp-borde { stroke: var(--elegido); stroke-width: 3; }
+.desp-svg .desp-nombre { font-size: 12px; font-weight: 600; fill: var(--ink); }
+.desp-svg .desp-medida { font-size: 10.5px; fill: var(--ink2); }
+.desp-abajo { display: grid; gap: 10px; }
+.desp-ajustes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--elegido); border-radius: 8px; }
+.desp-ajustes > b { flex-basis: 100%; font-size: 13px; }
+.desp-ajustes .nota-losa { flex-basis: 100%; margin: 0; font-size: 11.5px; color: var(--ink2); }
+.desp-ajustes button { font-size: 11.5px; padding: 3px 8px; min-height: 26px; }
+.desp-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.desp-tabla th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink2); border-bottom: 1px solid var(--rule); padding: 4px 6px; }
+.desp-tabla td { padding: 4px 6px; border-bottom: 1px solid var(--hair); }
+.desp-tabla .n { text-align: right; }
+.llave-sim.derecha { left: auto; right: 8px; top: 8px; bottom: auto; }
+.llave-sim.llave-simbolos { left: auto; right: 8px; top: auto; bottom: 8px; min-width: 0; max-width: 300px; }
+.llave-simbolos .simbolo { display: flex; gap: 4px; align-items: flex-start; margin-top: 2px; }
+.llave-simbolos .simbolo canvas { flex: none; margin-top: 1px; }
+.llave-simbolos small { display: block; opacity: 0.75; font-size: 10px; }
+/* salvaguardas del túnel: lista de puntos de velocidad alta */
+.altos { margin-top: 8px; font-size: 12.5px; }
+.altos ol { margin: 4px 0 2px 18px; padding: 0; }
+.altos li { margin: 1px 0; }
+.zoom-tunel .zoom-chk { align-self: center; font-size: 11px; color: var(--ink2); background: color-mix(in srgb, var(--lienzo) 85%, transparent); padding: 1px 6px; border-radius: 4px; display: inline-flex; gap: 4px; align-items: center; }
+/* contexto urbano del túnel 2D */
+.tabla-contexto td, .tabla-contexto th { padding: 3px 5px; font-size: 12px; }
+.tabla-contexto input { padding: 2px 4px; font-size: 12px; }
+.plano-contexto-fig { margin: 6px 0; }
+.plano-contexto { background: var(--lienzo); border: 1px solid var(--edge); border-radius: 6px; max-width: 100%; height: auto; }
+.dxf-sitio { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--edge); border-radius: 6px; }
+/* «Qué se dibuja» de los túneles: una capa con su opción al lado, y las sub-capas corridas */
+.capa-con-opcion { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.capa-con-opcion select { max-width: 100%; }
+.capa-sub { margin-left: 24px; }
+/* comparar dos grabaciones del túnel 2D: lado a lado si entran, si no una arriba de la otra */
+.repro-par { display: grid; gap: 12px; grid-template-columns: 1fr; }
+.repro-par.lado { grid-template-columns: 1fr 1fr; }
+.repro-par figure { margin: 0; min-width: 0; }
+.repro-par figcaption { font-size: 12.5px; color: var(--ink2); margin-bottom: 4px; }
+/* edificios vecinos del contexto urbano en la planta (calcados de un PDF o importados) */
+.vecino-planta { fill: color-mix(in srgb, #8f9198 22%, transparent); stroke: #8f9198; stroke-width: 1.2; stroke-dasharray: 5 3; pointer-events: none; }
+.vecino-rot { font: 600 10px system-ui, sans-serif; fill: #5a5c63; pointer-events: none; }
+/* glosario de la guía de cálculo */
+.glosario td.sim { white-space: nowrap; font-family: var(--mono, monospace); font-weight: 600; }
+.glosario td small { display: inline; }
+.glosario-dl { display: grid; grid-template-columns: minmax(150px, max-content) 1fr; gap: 6px 14px; margin: 8px 0; }
+.glosario-dl dt { font-weight: 600; }
+.glosario-dl dd { margin: 0; }
+@media (max-width: 600px) { .glosario-dl { grid-template-columns: 1fr; } .glosario-dl dd { margin-bottom: 6px; } }
+/* guía impresa: títulos pegados a lo que explican y capítulos en hoja nueva */
+.guia-impresion h2, .guia-impresion h3, .guia-impresion h4 { break-after: avoid; page-break-after: avoid; }
+.guia-impresion p, .guia-impresion li { orphans: 3; widows: 3; }
+.guia-impresion .mantener { break-inside: avoid; page-break-inside: avoid; }
+.guia-impresion .guia-intro { font-size: 14.5px; color: var(--ink2); }
+/* glosario: portada */
+.portada-glosario { border-left: 6px solid var(--r-ayuda); padding-left: 18px; }
+.portada-glosario h1 { font-size: 34px; }
+/* glosario: la simulación en tarjetas numeradas con su dibujo */
+.sim-paso { display: grid; grid-template-columns: 38px 1fr 236px; gap: 12px; align-items: start; border: 1px solid var(--edge); border-radius: 10px; padding: 12px 14px; margin: 12px 0; background: color-mix(in srgb, var(--r-ayuda) 4%, #fff); break-inside: avoid; page-break-inside: avoid; }
+.sim-paso.sin-dibujo { grid-template-columns: 38px 1fr; }
+.sp-num { width: 32px; height: 32px; border-radius: 50%; background: var(--r-ayuda); color: #fff; font: 700 16px var(--fuente); display: grid; place-items: center; }
+.sp-txt h3 { margin: 4px 0 4px; font-size: 15.5px; }
+.sp-txt p { margin: 0; }
+.sp-dib { margin: 0; }
+.sp-dib .ilustracion { width: 100%; height: auto; display: block; }
+@media (max-width: 700px) { .sim-paso { grid-template-columns: 32px 1fr; } .sp-dib { grid-column: 1 / -1; } }
+/* glosario: las unidades como fichas */
+.fichas-unidad { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.ficha-unidad { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--edge); border-radius: 10px; padding: 10px 12px; break-inside: avoid; page-break-inside: avoid; }
+.fu-sim { flex: none; min-width: 64px; padding: 8px 6px; border-radius: 8px; background: color-mix(in srgb, var(--r-ayuda) 12%, #fff); color: color-mix(in srgb, var(--r-ayuda) 70%, var(--ink)); font: 700 15px var(--mono, monospace); text-align: center; }
+.fu-txt b { font-size: 13.5px; }
+.fu-txt p { margin: 3px 0 5px; font-size: 12.5px; line-height: 1.45; }
+.fu-eq { display: inline-block; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: #eef1f5; color: var(--ink2); }
+@media (max-width: 700px) { .fichas-unidad { grid-template-columns: 1fr; } }
+/* glosario: el diccionario en dos columnas */
+.dicc { columns: 2; column-gap: 22px; margin: 10px 0; }
+.dicc-item { break-inside: avoid; page-break-inside: avoid; margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--r-ayuda); background: #f7f8fa; border-radius: 0 6px 6px 0; }
+.dicc-item b { color: color-mix(in srgb, var(--r-ayuda) 70%, var(--ink)); }
+.dicc-item p { margin: 3px 0 0; font-size: 12.5px; }
+@media (max-width: 700px) { .dicc { columns: 1; } }
+/* glosario: la tabla de variables */
+.guia-impresion table.glosario { border-collapse: separate; border-spacing: 0; width: 100%; }
+.guia-impresion table.glosario th { background: color-mix(in srgb, var(--r-ayuda) 14%, #fff); text-align: left; }
+.guia-impresion table.glosario tbody tr:nth-child(even) td { background: #f7f8fa; }
+.guia-impresion table.glosario tr { break-inside: avoid; page-break-inside: avoid; }
+.guia-impresion table.glosario td.sim { color: color-mix(in srgb, var(--r-ayuda) 70%, var(--ink)); }
+/* Diseño → Perfil: fichas de forma y el editor en los dos alzados */
+.fichas-forma { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ficha-forma { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border: 1px solid var(--edge); border-radius: 8px; background: var(--card, #fff); cursor: pointer; font-size: 12px; }
+.ficha-forma[aria-pressed="true"] { border-color: var(--r-diseno); box-shadow: 0 0 0 2px color-mix(in srgb, var(--r-diseno) 30%, transparent); }
+.fila-rango { display: flex; gap: 8px; align-items: center; } .fila-rango input { flex: 1; }
+.perfil-torre { display: block; max-width: 100%; height: auto; touch-action: none; user-select: none; }
+.perfil-torre .pf-tit { font: 600 13px var(--fuente); fill: var(--ink); }
+.perfil-torre .pf-niv, .perfil-torre .pf-med { font: 11px var(--fuente); fill: var(--ink2); }
+.perfil-torre .pf-med { font-weight: 600; fill: var(--ink); }
+.perfil-torre .pf-borde { cursor: copy; }
+.perfil-torre .pf-manija { fill: var(--lienzo, #fff); stroke: var(--r-diseno); stroke-width: 2; cursor: grab; }
+.perfil-torre .pf-manija.sel { fill: var(--r-diseno); }
+.perfil-torre .pf-tangente { fill: #ef9f27; stroke: #fff; stroke-width: 1; cursor: grab; }
+/* Exoesqueleto: ¿qué módulo conviene? (acero contra el ángulo de las diagonales) */
+.grafico-modulo { display: block; width: 100%; max-width: 460px; height: auto; margin: 6px 0; }
+.grafico-modulo .gm-franja { fill: color-mix(in srgb, var(--deformada) 12%, transparent); }
+.grafico-modulo .gm-eje { stroke: var(--ink2); stroke-width: 1; }
+.grafico-modulo .gm-nota { font: 10px var(--fuente); fill: var(--ink2); }
+.grafico-modulo .gm-tit { font: 600 10.5px var(--fuente); fill: var(--ink); }
+.grafico-modulo .gm-linea { fill: none; stroke: var(--ink2); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.grafico-modulo .gm-punto { fill: var(--ink); stroke: var(--lienzo, #fff); stroke-width: 1.5; }
+.grafico-modulo .gm-punto.no { fill: var(--cero); opacity: .55; }
+.grafico-modulo .gm-punto.mejor { fill: var(--elegido); }
+.grafico-modulo .gm-punto.actual { stroke: var(--ink); stroke-width: 2; }
+/* Túnel 3D: fuerzas en la base en el tiempo */
+.grafico-serie { display: block; max-width: 100%; height: auto; }
+.grafico-serie .gs-eje { stroke: var(--ink2); stroke-width: 1; }
+.grafico-serie .gs-cero { stroke: var(--cero); stroke-width: 1; stroke-dasharray: 3 3; }
+.grafico-serie .gs-nota { font: 10px var(--fuente); fill: var(--ink2); }
+.grafico-serie .gs-arrastre { fill: none; stroke: var(--carga); stroke-width: 1.6; }
+.grafico-serie .gs-lateral { fill: none; stroke: var(--corte); stroke-width: 1.6; }
+/* Túnel 3D: fachada desplegada y tabla por zona */
+.fachada-desplegada { display: block; max-width: 100%; margin: 4px 0; }
+.llave-sim.en-flujo { position: static; margin: 6px 0; min-width: 0; max-width: 100%; }
+/* túnel 2D: las llaves abajo del dibujo, una al lado de la otra si entran */
+.llaves-tunel { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: flex-start; }
+.llaves-tunel .llave-sim.en-flujo { flex: 1 1 260px; max-width: 420px; border: 1px solid var(--edge); }
+.llaves-tunel .llave-sim.llave-simbolos.en-flujo { max-width: 460px; }
+.tabla td.marca { font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--elegido) 18%, transparent); }
+/* Túnel 3D: espectro de la fuerza lateral (dinámica) */
+.grafico-espectro { display: block; max-width: 100%; height: auto; }
+.grafico-espectro .ge-barra { fill: color-mix(in srgb, var(--corte) 70%, transparent); }
+.grafico-espectro .ge-eje { stroke: var(--ink2); stroke-width: 1; }
+.grafico-espectro .ge-nota { font: 10px var(--fuente); fill: var(--ink2); }
+.grafico-espectro .ge-pico { font: 600 10.5px var(--fuente); fill: var(--corte); }
+.grafico-espectro .ge-torre { stroke: var(--deformada); stroke-width: 2; stroke-dasharray: 5 3; }
+.grafico-espectro .ge-torre-t { font: 600 10.5px var(--fuente); fill: var(--deformada); }
+/* Túnel 3D: rosa de vientos y mapa de confort con todos los rumbos */
+.mapa-confort { display: block; max-width: 100%; margin: 4px 0; border: 1px solid var(--edge); border-radius: 4px; }
+.leyenda .caja.rayada { background: repeating-linear-gradient(135deg, #fff 0 3px, #1d1d24 3px 4px); }
+.rosa-tabla input.corto { width: 72px; }
+.rosa-tabla td, .rosa-tabla th { padding: 3px 6px; }
+/* Túnel 3D: lámina «Estudio de viento» */
+.lamina-viento .lamina-vista { display: block; width: 100%; max-height: 120mm; object-fit: contain; border: 1px solid var(--edge); border-radius: 4px; margin: 8px 0; }
+.lamina-viento .lamina-advertencia { margin-top: 10px; padding: 6px 8px; border-left: 3px solid var(--elegido); background: color-mix(in srgb, var(--elegido) 10%, transparent); }
+.lamina-viento img.fachada-desplegada, .lamina-viento img.mapa-confort { max-width: 100%; height: auto; }
+.lamina-viento .diagrama svg, .lamina-viento .grafico-altura svg { max-width: 120mm; max-height: 95mm; height: auto; }
+.lamina-viento .diagrama { break-inside: avoid; }
+.lamina-viento .tabla-valores { font-size: 9px; }
+/* Planta: el exoesqueleto (etapa 08), por fuera de la fachada */
+.exo-planta { pointer-events: none; }
+.exo-planta .exo-contorno { fill: none; stroke: var(--r-rototrasl, #6a3d9a); stroke-width: 1.5; stroke-dasharray: 7 4; }
+.exo-planta .exo-columna { fill: var(--r-rototrasl, #6a3d9a); opacity: .85; }
+.exo-planta .exo-brazo { stroke: var(--r-rototrasl, #6a3d9a); stroke-width: 2.5; opacity: .8; }
+.exo-planta .exo-rot { font: 600 11px var(--fuente); fill: var(--r-rototrasl, #6a3d9a); }
+/* túnel 3D: la lista de tomas para grabar en fila */
+details.toma3d { border: 1px solid var(--edge, #c3cad1); border-radius: 8px; padding: 6px 8px; margin: 6px 0; background: var(--lienzo, #fff); }
+details.toma3d > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; flex-wrap: wrap; }
+details.toma3d > summary .toma3d-nombre { flex: 1 1 140px; min-width: 120px; font-weight: 600; }
+details.toma3d > summary .mini { margin-left: 0; }
+details.toma3d h4 { margin: 10px 0 4px; font-size: 12.5px; color: var(--ink2, #5f6b76); }
+/* lo secundario de cada etapa, plegado (plan de entrega, inciso 2) */
+details.mas-detalle { margin: 10px 0; border-top: 1px solid var(--edge, #c3cad1); padding-top: 6px; }
+details.mas-detalle > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 13px; padding: 4px 0; min-height: 28px; }
+@media (pointer: coarse) { details.mas-detalle > summary { min-height: 36px; } }
+
+/* panel izquierdo: abrir o plegar todas las secciones */
+.plegar-todas { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0 2px 6px; }
+.plegar-todas .nota { margin-right: auto; }
+button.enlace { border: 0; background: none; padding: 2px 0; min-height: 24px; color: var(--accent); font-size: 12.5px; font-weight: 600; border-radius: 0; }
+button.enlace:hover { background: none; text-decoration: underline; }
+@media (pointer: coarse) { button.enlace { min-height: 36px; } }
+
+/* tamaño ceñido en las cajas de botones (pasos, ajustes y herramientas): el botón abraza su texto y la caja al botón.
+   Con pantalla táctil, 32 px de alto en lugar de 36 (el texto es de 12 px) */
+@media (pointer: coarse) {
+  .seg > button, .seg > .menu-mas > button, .subpasos button,
+  .herr-planta.seg.chico button, .herr-planta.seg.chico .menu-mas > button { min-height: 32px; padding: 4px 10px; }
+}
+
+/* hilo del cálculo arriba del panel de cada etapa (ui/hilo.ts) */
+.hilo { margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--rolb, var(--accent)) 7%, var(--field)); border: 1px solid color-mix(in srgb, var(--rolb, var(--accent)) 25%, transparent); font-size: 12.5px; }
+.hilo-hace { margin: 0 0 4px; color: var(--ink); }
+.hilo-fila { display: grid; grid-template-columns: 52px 1fr; align-items: baseline; margin-top: 3px; }
+.hilo-pasos { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.hilo-rot { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--ink2); }
+.hilo-paso { display: inline-flex; align-items: baseline; gap: 5px; }
+button.hilo-etapa { border: 0; background: none; padding: 0; min-height: 0; color: var(--rolb, var(--accent)); font-weight: 600; font-size: 12.5px; border-radius: 0; }
+button.hilo-etapa:hover { background: none; text-decoration: underline; }
+.hilo-que { color: var(--ink2); }
+.hilo-aviso { margin: 6px 0 0; padding: 5px 8px; border-radius: 6px; background: var(--revisar-fill, #fff7e0); color: var(--ink); }
+@media (pointer: coarse) { button.hilo-etapa { min-height: 28px; } }
+/* panel angosto: «USA» arriba y cada paso en texto corrido (si no, la explicación queda en una columnita) */
+@container lateral (max-width: 340px) { .hilo-fila { grid-template-columns: minmax(0, 1fr); } .hilo-paso { display: inline; } .hilo-paso .hilo-que { margin-left: 4px; } }
+/* indicadores: el número que llega de otra etapa lo dice */
+.kpi .cap .kpi-origen { float: right; font-size: 10.5px; font-weight: 600; color: var(--ink2); background: var(--tint); border-radius: 999px; padding: 0 6px; margin-left: 6px; }
+/* Resumen: qué revisar */
+.que-revisar { border: 1px solid var(--edge); border-left: 4px solid var(--revisar, #b7791f); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; background: var(--field); }
+.que-revisar h3 { margin: 0 0 2px; font-size: 14px; }
+.qr-lista { list-style: none; padding: 0; margin: 6px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 16px; }
+.qr-lista > li > ul { margin: 2px 0 0; padding-left: 0; list-style: none; font-size: 12.5px; }
+.qr-lista > li > ul > li { margin: 2px 0; }
+.qr-cab { display: flex; align-items: baseline; gap: 8px; }
+.qr-cab .enlace { margin-left: auto; }
+
+/* tutorial apagado (botón «Tutorial» de la barra de arriba): fuera lo que explica, quedan las herramientas y los resultados */
+body.sin-tutorial .hilo, body.sin-tutorial .kpi-origen, body.sin-tutorial .b-recorrer,
+body.sin-tutorial .ayuda-plegable, body.sin-tutorial .ayuda-boton, body.sin-tutorial details.como-leer { display: none !important; }
+.b-tutorial[aria-pressed="true"] { background: var(--tint); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+/* pantallas táctiles: los botones chicos de la planta (plegar los pasos, el chip de avisos y cerrar la indicación), de 32 px para el dedo */
+@media (pointer: coarse) {
+  .pasos-plegar, .chip-avisos { min-height: 32px; min-width: 32px; }
+  .indicacion-planta > button { min-height: 32px !important; min-width: 32px; display: inline-flex; align-items: center; justify-content: center; }
+}
+
+/* tabla pegada en una tarjeta (perfil desde una tabla de alturas) */
+.tarjeta-texto { width: 100%; min-width: min(460px, 80vw); font: 12px/1.4 var(--mono); box-sizing: border-box; }
+/* ventana de importar un 3D: cada campo en su línea */
+.importar-3d-campo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+/* túnel 3D, dinámica: la explicación de las cuentas, plegada (es larga) */
+.como-se-calcula { margin-top: 6px; }
+.como-se-calcula > summary { cursor: pointer; font-size: 12.5px; color: var(--accent); }
+
+/* ---- modo presentación: solo el dibujo de la etapa, grande, con una barra para pasar de etapa ---- */
+.pres-barra { display: none; }
+body.presentando .barra, body.presentando .estado-linea, body.presentando .riel, body.presentando .lateral,
+body.presentando .divisor, body.presentando .derecha { display: none !important; }
+body.presentando .app { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: minmax(0, 1fr) !important; }
+body.presentando .centro { grid-column: 1 / -1; }
+body.presentando .centro .tira { font-size: 16px; }
+body.presentando .centro-dibujos { padding-bottom: 64px; }
+body.presentando .pres-barra { display: flex; align-items: center; gap: 10px; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 50;
+  padding: 6px 10px; border: 1px solid var(--edge); border-radius: 12px; background: color-mix(in srgb, var(--panel) 92%, transparent); box-shadow: 0 4px 18px rgb(0 0 0 / .18); opacity: .35; transition: opacity .2s; }
+body.presentando .pres-barra:hover, body.presentando .pres-barra:focus-within { opacity: 1; }
+.pres-barra button { font-size: 16px; min-width: 40px; }
+.pres-barra .pres-titulo { font: 600 16px var(--fuente); min-width: 16ch; text-align: center; white-space: nowrap; }
+@media print { .pres-barra { display: none !important; } }
+
+/* ---- barra de la planta: grupos con su nombre arriba y herramientas con ícono, con los botones de toda la app ---- */
+.herr-planta { display: flex; align-items: stretch; flex-wrap: wrap; row-gap: 4px; padding: 4px 4px 5px; border: 1px solid var(--field-edge); border-radius: 12px;
+  background: color-mix(in srgb, var(--field) 96%, transparent); box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
+.herr-grupo { display: flex; flex-direction: column; gap: 2px; padding: 0 5px; }
+.herr-grupo + .herr-grupo { border-left: 1px solid var(--rule, var(--edge)); }
+.herr-grupo-rot { padding: 1px 0 0 6px; font: 600 9.5px/1.2 var(--fuente); letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); white-space: nowrap; }
+.herr-grupo-bot { display: flex; align-items: center; gap: 2px; }
+.herr-planta .herr-grupo-bot > button, .herr-planta .herr-grupo-bot > .menu-mas > button {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 40px; min-width: 44px; padding: 3px 6px 2px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink); font-size: 11px; line-height: 1.15; box-shadow: none; }
+.herr-planta .herr-grupo-bot > button:not([aria-pressed="true"]):hover, .herr-planta .herr-grupo-bot > .menu-mas > button:not([aria-pressed="true"]):hover { background: var(--tint); }
+.herr-planta .herr-grupo-bot > button[aria-pressed="true"], .herr-planta .herr-grupo-bot > .menu-mas > button[aria-pressed="true"] { background: var(--accent); color: #fff; font-weight: 600; box-shadow: none; }
+.herr-planta .ic-herr { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* si no entra en una línea: solo los íconos (el nombre sigue en el globo de cada botón) */
+.herr-planta.compacta .herr-grupo-bot > button .tx, .herr-planta.compacta .herr-grupo-bot > .menu-mas > button .tx { display: none; }
+.herr-planta.compacta .herr-grupo-bot > button, .herr-planta.compacta .herr-grupo-bot > .menu-mas > button { min-height: 32px; min-width: 34px; padding: 3px 6px; }
+@media (pointer: coarse) { .herr-planta .herr-grupo-bot > button, .herr-planta .herr-grupo-bot > .menu-mas > button { min-height: 36px; } }
+
+/* túnel 2D: la altura del corte al lado del dibujo (el alzado de la torre y un deslizador vertical) */
+.tunel-con-altura { display: flex; gap: 8px; align-items: flex-start; }
+.tunel-con-altura > .tunel-marco { flex: 1 1 auto; min-width: 0; }
+.tunel-altura { flex: 0 0 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); }
+.tunel-altura .altura-tit { font: 600 10px var(--fuente); letter-spacing: .08em; text-transform: uppercase; color: var(--ink2); }
+.tunel-altura .altura-cuerpo { display: flex; align-items: stretch; gap: 2px; }
+.tunel-altura .altura-rot { font: 11px/1.25 var(--mono); text-align: center; white-space: pre-line; color: var(--ink); }
+.alzado-corte .torre { fill: color-mix(in srgb, var(--ink) 8%, transparent); stroke: var(--ink2); stroke-width: 1; }
+.alzado-corte .piso { stroke: var(--ink2); stroke-width: .5; opacity: .45; }
+.alzado-corte .corte { stroke: var(--elegido); stroke-width: 3; stroke-linecap: round; }
+input.altura-vertical { writing-mode: vertical-lr; direction: rtl; width: 22px; margin: 0; accent-color: var(--elegido); touch-action: none; }
+@media (pointer: coarse) { input.altura-vertical { width: 32px; } .tunel-altura { flex-basis: 86px; } }
+
+/* ---- cada botón con su propio recuadro (sin palabras sueltas dentro de una cápsula común) ---- */
+.seg { gap: 4px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.seg > button, .seg > .menu-mas > button, .seg > .boton { border: 1px solid var(--field-edge); background: var(--field); }
+.seg > button[aria-pressed="true"], .seg > .menu-mas > button[aria-pressed="true"] { border-color: var(--accent); }
+.seg.pasos > button[aria-pressed="true"] { border-color: var(--rolb, var(--accent)); }
+/* herramientas de la planta: cada una en su baldosa (cuadrado de esquinas apenas redondeadas, como la grilla del plano) */
+.herr-planta { padding: 5px 6px 6px; border-color: var(--hair, var(--edge)); }
+.herr-grupo-bot { gap: 4px; }
+.herr-planta .herr-grupo-bot > button, .herr-planta .herr-grupo-bot > .menu-mas > button {
+  border: 1px solid var(--field-edge); background: var(--field); border-radius: 7px; min-width: 52px; padding: 4px 6px 3px; }
+.herr-planta .herr-grupo-bot > button:not([aria-pressed="true"]):hover, .herr-planta .herr-grupo-bot > .menu-mas > button:not([aria-pressed="true"]):hover { background: var(--tint); border-color: var(--accent); }
+.herr-planta .herr-grupo-bot > button[aria-pressed="true"], .herr-planta .herr-grupo-bot > .menu-mas > button[aria-pressed="true"] { border-color: var(--accent); }
+.herr-planta .ic-herr { stroke-width: 1.6; }
+.herr-planta.compacta .herr-grupo-bot > button, .herr-planta.compacta .herr-grupo-bot > .menu-mas > button { min-width: 36px; }
+/* letras de las fórmulas en los botones (σ, ρ, φ…): IBM Plex Math, como en las ecuaciones */
+.letra-math { font-family: var(--math); font-style: italic; }
+
+/* los botones que abren un menú: un chevrón dibujado (el ▾ no está en IBM Plex y salía en otra letra) */
+.barra button[aria-haspopup="true"]::after, .herr-planta .menu-mas > button::after {
+  content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); }
+.herr-planta .menu-mas > button::after { position: absolute; right: 6px; top: 7px; margin: 0; }
+.herr-planta .menu-mas > button { position: relative; }
+
+/* botones de herramienta del 3D: baldosas cuadradas como las de la planta, con el ícono o la letra centrados */
+.bloque3d .tira button.mini { min-width: 30px; height: 28px; padding: 0 7px; border-radius: 7px; display: inline-grid; place-items: center; }
+.bloque3d .tira button.mini .letra-math { font-size: 15px; line-height: 1; }
+.ic-mini { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* los pasos de la etapa (panel izquierdo): cada uno en su píldora con borde */
+.subpasos { gap: 4px; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.subpasos button { border: 1px solid var(--field-edge); background: var(--field); }
+.subpasos button[aria-pressed="true"] { border-color: var(--rolb); }
+/* que la barra de la planta con sus baldosas entre en una línea con los nombres en una pantalla común */
+.herr-grupo { padding: 0 4px; }
+.herr-grupo-bot { gap: 3px; }
+.herr-planta .herr-grupo-bot > button, .herr-planta .herr-grupo-bot > .menu-mas > button { min-width: 44px; padding: 4px 5px 3px; font-size: 10.5px; }
+
+/* ---- revisión estética (propuestas 1, 2, 3 y 5) ---- */
+/* 1 · cabecera en un renglón: el aviso de los controles junto al nombre del proyecto */
+.barra .proyecto { max-width: 18ch; }
+.barra #estado-calculo { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.barra .seg { flex-wrap: nowrap; }
+/* 2 · encabezado de la etapa liviano: el color de la etapa en el número y en un filo, no en toda la franja */
+.banda { background: var(--panel); color: var(--ink); border-bottom: 1px solid var(--edge); box-shadow: inset 4px 0 0 var(--rolb); }
+.banda h2 { color: var(--ink); }
+.banda .chip { background: var(--rolb); color: #fff; }
+/* 3 · arriba de la planta, una franja menos: la explicación de cada paso queda en su globo */
+.pasos-det .pasos-ayuda { display: none; }
+.pasos-det { justify-content: flex-end; }
+/* 5 · el mensaje del pie en un renglón */
+.estado-linea #mensaje { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.estado-linea .espacio { flex: 0 0 8px; }
+
+/* 1 · la cabecera en un renglón cuando entra: el aviso siempre entero; lo que cede es el nombre del proyecto
+   (completo en el globo). En pantallas más angostas, dos renglones como antes */
+@media (min-width: 1400px) {
+  .barra { flex-wrap: nowrap; gap: 4px; }
+  .barra > * { flex-shrink: 0; }
+  .barra .grupo { gap: 4px; }
+  .barra button, .barra .boton { padding-left: 9px; padding-right: 9px; }
+  .barra .sep { margin: 0; }
+  .barra .proyecto { flex: 0 1 auto; min-width: 4ch; max-width: 22ch; }
+  .barra #estado-calculo { max-width: none; }
+  .barra .espacio { flex: 1 1 0; min-width: 0; }
+}
+
+/* «Distancia al centro» (Ayudas): Δx verde, Δy violeta y r en tinta; ni rojo ni azul (son tracción y compresión) */
+.dist-centro line, .dist-centro path { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
+.dist-centro .dist-dx { stroke: var(--deformada); stroke-width: 2.5; stroke-dasharray: 7 5; }
+.dist-centro .dist-dy { stroke: var(--corte); stroke-width: 2.5; stroke-dasharray: 7 5; }
+.dist-centro .dist-r { stroke: var(--ink); stroke-width: 2; }
+.dist-centro .dist-base { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 2 3; }
+.dist-centro .dist-arco { stroke: var(--ink); stroke-width: 1.5; }
+.dist-centro .dist-o { fill: var(--ink); pointer-events: none; }
+.dist-centro .dist-g { fill: var(--lienzo); stroke: var(--elegido); stroke-width: 2.5; pointer-events: none; }
+.dist-centro .dist-g-cruz { stroke: var(--elegido); stroke-width: 2; }
+.dist-centro .dist-txt { font: 600 12px var(--fuente); paint-order: stroke; stroke: var(--lienzo); stroke-width: 4px; pointer-events: none; }
+.dist-centro .dist-txt.dx { fill: var(--deformada); }
+.dist-centro .dist-txt.dy { fill: var(--corte); }
+.dist-centro .dist-txt.r { fill: var(--ink); }
+.dist-centro .dist-txt.g { fill: var(--elegido); }
+.muro.dist-pieza > g > * { stroke: var(--elegido); stroke-width: 2.5px; }
+.dist-panel { width: 270px; }
+.dist-ops { display: grid; gap: 4px; }
+.dist-op { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dist-op .seg button { font-size: 11px; padding: 2px 7px; }
+.dist-panel .nota-chica { font-size: 11px; color: var(--ink2); }
+.dist-fila { display: flex; align-items: center; gap: 6px; }
+.dist-muestra { display: inline-block; width: 20px; height: 0; border-top: 3px dashed; }
+.dist-muestra.dx { border-color: var(--deformada); }
+.dist-muestra.dy { border-color: var(--corte); }
+.dist-muestra.r { border-top-style: solid; border-top-width: 2px; border-color: var(--ink); }
+/* tabla de alturas → perfil: el texto pegado y, al lado, el alzado que sale */
+dialog.tarjeta.tabla-perfil { width: min(760px, calc(100vw - 32px)); max-width: none; }
+.tabla-perfil-lado { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 12px; align-items: start; margin: 8px 0; }
+.tabla-perfil-lado textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 300px; resize: vertical; font: 12.5px/1.45 var(--mono); tab-size: 12; }
+.alzado-tabla { width: 220px; height: 300px; border: 1px solid var(--edge); border-radius: 8px; background: var(--lienzo); }
+.alzado-tabla .torre { fill: color-mix(in srgb, var(--ink) 10%, transparent); stroke: var(--ink); stroke-width: 1.2; }
+.alzado-tabla .punto { fill: var(--elegido); }
+.alzado-tabla .suelo { stroke: var(--ink2); stroke-width: 1; }
+.alzado-tabla .rot { font: 10px var(--mono); fill: var(--ink2); }
+.tabla-perfil-avisos { margin: 2px 0 6px; padding-left: 18px; color: var(--revisar); font-size: 12px; }
+.tarjeta .nota-chica.error { color: var(--mal); }
+@media (max-width: 640px) { .tabla-perfil-lado { grid-template-columns: 1fr; } .alzado-tabla { justify-self: center; } }
+
+/* FEM: contraste con OpenSees y Pynite */
+.tabla-scroll { overflow-x: auto; }
+.tabla-contraste { border-collapse: collapse; font-size: 12px; width: 100%; }
+.tabla-contraste th, .tabla-contraste td { padding: 3px 6px; border-bottom: 1px solid var(--hair, var(--edge)); text-align: right; white-space: nowrap; }
+.tabla-contraste th { font-weight: 600; color: var(--ink2); font-size: 11px; white-space: normal; vertical-align: bottom; }
+.tabla-contraste th:first-child, .tabla-contraste td:first-child { text-align: left; }
+.tabla-contraste td:not(:first-child) { font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tabla-contraste td:first-child { white-space: normal; min-width: 7em; }
+.tabla-contraste th, .tabla-contraste td { padding-left: 4px; padding-right: 4px; }
+
+/* Ayuda: programas y letras de terceros */
+.terceros { padding-left: 18px; }
+.terceros li + li { margin-top: 3px; }
+
+/* comparar dos versiones: lado a lado */
+.cmp-vista { display: grid; gap: 8px; margin: 6px 0 12px; }
+.cmp-lados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cmp-col { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.cmp-planta { width: 100%; max-width: 300px; height: auto; border: 1px solid var(--edge); border-radius: 8px; background: var(--lienzo); }
+.cmp-planta .losa { fill: color-mix(in srgb, var(--ink) 4%, transparent); stroke: var(--ink2); stroke-width: 1; }
+.cmp-planta .muro { fill: color-mix(in srgb, var(--ink2) 40%, transparent); }
+.cmp-planta .muro.toma { fill: var(--ink); }
+.cmp-planta .viento { fill: none; stroke: var(--carga); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.cmp-barras { display: grid; gap: 3px; }
+.cmp-barra { display: grid; grid-template-columns: 4.5em 1fr 4.8em; gap: 6px; align-items: center; font-size: 12px; padding: 1px 4px; border-radius: 4px; }
+.cmp-barra.cambia { background: var(--revisar-fill); }
+.cmp-barra .n { font-family: var(--mono); font-size: 11px; }
+.cmp-barra .b { height: 9px; background: color-mix(in srgb, var(--ink) 8%, transparent); border-radius: 2px; overflow: hidden; }
+.cmp-barra .b i { display: block; height: 100%; background: var(--deformada); }
+.cmp-barra .v { font-family: var(--mono); font-size: 11px; text-align: right; }
+@media (max-width: 640px) { .cmp-lados { grid-template-columns: 1fr; } }
+
+/* Predecí antes de ver: la pregunta (en lugar del dibujo) y la comparación (arriba del dibujo) */
+.predecir { display: grid; gap: 8px; max-width: 640px; margin: 8px 0 14px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: 10px; background: color-mix(in srgb, var(--accent) 5%, var(--panel)); }
+.predecir h3 { margin: 0; font-size: 16px; }
+.predecir p { margin: 0; }
+.predecir .predecir-tit { font: 600 10px var(--fuente); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.predecir .campo-vertice { width: 110px; font-size: 15px; }
+.predecir.hecha { border-color: var(--edge); background: var(--field); }
+.predecir.hecha.bien { border-color: var(--ok); background: var(--ok-fill); }
+.predecir .predecir-explica { font-size: 12.5px; color: var(--ink2); }
+
+/* dos colores más para los pares del funicular (sin rojo ni azul) */
+:root { --par-marron: #8c6d4f; --par-pizarra: #5f7480; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --par-marron: #c4a383; --par-pizarra: #9fb3bf; } }
+:root[data-theme="dark"] { --par-marron: #c4a383; --par-pizarra: #9fb3bf; }
+
+/* ficha M · «Malla en 3D»: la malla real girable (tracción y compresión por barra) y la planta de un anillo */
+.malla-fila { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 760px) { .malla-fila { grid-template-columns: 1fr; } }
+.malla-svg { width: 100%; height: auto; background: var(--lienzo); border: 1px solid var(--edge); border-radius: 8px; }
+.malla-svg .malla-barra { fill: none; stroke-linecap: round; }
+.malla-svg .malla-nudo-sel { fill: var(--elegido); }
+.malla-svg .malla-losa { fill: color-mix(in srgb, var(--ink) 6%, transparent); stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 4 3; }
+.malla-svg .malla-anillo { fill: none; stroke: var(--ink2); stroke-width: 1.4; }
+.malla-svg .malla-nudo { fill: var(--ink); }
+.malla-svg .malla-nudo.primero { fill: var(--elegido); }
+.malla-svg .malla-viento { fill: none; stroke: var(--carga); stroke-width: 2; }
+.malla-controles input[type="range"] { vertical-align: middle; width: 160px; }
+@media (pointer: coarse) { .malla-controles input[type="range"] { width: 200px; height: 32px; } }
+.malla-patron { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.formulario > .malla-linea { grid-column: 1 / -1; }
+.nota.aviso-malla { border-left: 3px solid var(--revisar); padding-left: 8px; }
+/* barrido de la malla: la rigidez por tonelada de cada malla (verde: rinde más; no es tracción ni compresión) */
+.malla-barrido td { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--ok) calc(var(--k, 0) * 28%), transparent); }
+.malla-barrido td.mejor { outline: 2px solid var(--ok); outline-offset: -2px; font-weight: 600; }
+.malla-barrido .malla-ang { color: var(--ink2); font-size: 11px; }
+.malla-svg .malla-eje { stroke: var(--ink2); stroke-width: 1; }
+.malla-svg .malla-media { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 4 3; }
+.malla-svg .malla-deriva-linea { fill: none; stroke: var(--deformada); stroke-width: 2; }
+.malla-svg .malla-flojo { fill: var(--revisar); }
+.malla-svg .malla-rot { font-size: 10px; fill: var(--ink2); }
+.malla-deriva { margin-top: 8px; }
+.malla-svg .malla-quitada { stroke: var(--ink2); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .7; }
+.malla-svg .malla-toque { stroke: transparent; stroke-width: 10; cursor: pointer; pointer-events: stroke; }
+.malla-svg .malla-toque:hover { stroke: color-mix(in srgb, var(--elegido) 35%, transparent); }
+@media (pointer: coarse) { .malla-svg .malla-toque { stroke-width: 18; } }
+/* «Sección de cálculo» (Ayudas): el contorno de la sección real y lo que se pisa, rayado (color de aviso: no es
+   tracción ni compresión) */
+.sec-calculo path { pointer-events: none; vector-effect: non-scaling-stroke; }
+.sec-calculo .sec-contorno { fill: none; stroke: var(--ink); stroke-width: 2.5; }
+.sec-calculo .sec-superpuesta { fill: url(#sec-rayado); stroke: var(--warn); stroke-width: 1.5; }
+.sec-rayado-fondo { fill: color-mix(in srgb, var(--warn) 25%, transparent); }
+.sec-rayado-linea { stroke: var(--warn); stroke-width: 2; }
+.sec-panel { width: 270px; }
+.sec-panel .nota-chica { font-size: 11px; color: var(--ink2); }
+.sec-tabla { border-collapse: collapse; font-size: 11.5px; width: 100%; }
+.sec-tabla th { font-weight: 600; color: var(--ink2); text-align: right; padding: 1px 4px; border-bottom: 1px solid var(--rule); }
+.sec-tabla th:first-child, .sec-tabla td:first-child { text-align: left; }
+.sec-tabla td { padding: 1px 4px; }
+.sec-tabla td.n, .sec-fila .n { font-family: var(--mono); font-variant-numeric: tabular-nums; text-align: right; }
+.sec-fila { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
+.sec-fila.total { font-weight: 600; border-top: 1px solid var(--rule); padding-top: 2px; }
+.sec-fila.aviso { color: var(--warn); }
+
+/* encuentros con otros muros (carta de medidas): el título del encuentro en su renglón y la elección a lo ancho */
+.prec-panel .prec-junta { display: flex; flex-direction: column; gap: 3px; padding: 4px 0; border-top: 1px solid var(--hair); }
+.prec-panel .prec-junta-tit { font-size: 12px; font-weight: 600; color: var(--ink); }
+.prec-panel .prec-junta select { width: 100%; min-width: 0; font-size: 12px; }
+.prec-panel .prec-junta .prec-nota { font-size: 11.5px; }
+
+/* criterio D en «Sección de cálculo»: los rectángulos de cálculo con borde y el espacio muerto gris rayado */
+.sec-calculo .sec-rect { fill: none; stroke: var(--ink); stroke-width: 1.8; }
+.sec-calculo .sec-muerto { fill: url(#sec-muerto); stroke: var(--dim); stroke-width: 1; }
+.sec-muerto-fondo { fill: color-mix(in srgb, var(--dim) 18%, transparent); }
+.sec-muerto-linea { stroke: var(--dim); stroke-width: 1.6; }
+.sec-criterio { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--ink2); }
+.sec-criterio select { width: 100%; font-size: 12px; }
+/* burbuja con el área y el J de la pieza (mouse quieto 3 s sobre un muro) */
+.burbuja-j { position: absolute; z-index: 6; min-width: 200px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); font-size: 12px; pointer-events: none; display: flex; flex-direction: column; gap: 2px; }
+.burbuja-j .fila { display: flex; justify-content: space-between; gap: 14px; }
+.burbuja-j .n { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.burbuja-j .nota { color: var(--ink2); font-size: 11px; margin-top: 3px; }
+.burbuja-j { max-width: 340px; }
+/* solo las pestañas toman el mouse: el resto de la burbuja deja pasar el clic a los muros de abajo */
+.burbuja-j .pestanas { pointer-events: auto; }
+.burbuja-j .fila { align-items: baseline; }
+.burbuja-j .fila .n { min-width: 74px; text-align: right; }
+.burbuja-j .fila.cab span { color: var(--ink2); font-size: 10.5px; }
+.burbuja-j .fila.este { font-weight: 600; }
+.burbuja-j .sub { color: var(--ink2); font-size: 11px; margin-top: 5px; border-top: 1px solid var(--edge); padding-top: 4px; }
+.burbuja-j .pestanas { display: flex; gap: 4px; margin-bottom: 4px; }
+.burbuja-j .pestanas button { flex: 1; font: inherit; font-size: 11.5px; padding: 3px 8px; border: 1px solid var(--edge); border-radius: 6px; background: transparent; color: var(--ink2); cursor: pointer; }
+.burbuja-j .pestanas button[aria-pressed="true"] { background: var(--ink); color: var(--field); border-color: var(--ink); }
+
+/* Cartas de la planta (cartas.ts): botones ▾ (plegar) y ⇲ (debajo del 3D), bandeja de las plegadas y lugar debajo del 3D */
+.calco-panel { --pad-botones: 46px; }
+.calco-panel > b:first-of-type { padding-right: var(--pad-botones); }
+/* (en el flujo de la carta, arriba a la derecha sobre la línea del título: no cambia cómo se posiciona la carta) */
+.carta-botones { order: -1; align-self: flex-end; display: flex; gap: 2px; height: 20px; margin: -2px -4px -22px 0; position: relative; z-index: 2; }
+.carta-botones button { min-width: 22px; min-height: 20px !important; padding: 0 4px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--ink2); font-size: 12px; line-height: 1; cursor: pointer; }
+.carta-botones button:hover, .carta-botones button:focus-visible { border-color: var(--edge); background: var(--tint); color: var(--accent); }
+.calco-panel.plegado > .carta-botones { display: flex !important; }
+.calco-panel > b:first-of-type::after, .calco-panel.plegado > b:first-of-type::after { content: none; }
+.prec-panel.plegado > b::after, .med-panel.plegado > b::after { content: none; }
+.bandeja-cartas { position: absolute; left: 10px; bottom: 34px; z-index: 3; display: flex; flex-wrap: wrap-reverse; gap: 6px; max-width: calc(100% - 80px); pointer-events: none; }
+.bandeja-cartas > * { pointer-events: auto; }
+.bandeja-cartas > .calco-panel { position: relative !important; inset: auto !important; translate: none !important; width: auto !important; max-width: 240px; padding: 6px 8px; }
+.bandeja-cartas > .calco-panel > .asa-mover, .cartas-derecha > .calco-panel > .asa-mover, .bandeja-cartas .asa-tamano, .cartas-derecha .asa-tamano { display: none !important; }
+.cartas-derecha { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 0; }
+.cartas-derecha:empty, .cartas-derecha:not(:has(> .calco-panel:not([hidden]))) { display: none; }
+.cartas-derecha > .calco-panel { position: relative !important; inset: auto !important; translate: none !important; transform: none !important; width: auto !important; height: auto !important; max-height: none !important; overflow: visible; padding: 8px 10px; }
+.cartas-derecha > .calco-panel.movible:not(.dock-planta *) { padding-top: 8px; }
+.bandeja-cartas > .calco-panel.movible { padding-top: 6px; }
+/* la carta compacta de una herramienta (Copiar, Mover…) va en fila y sin título: los botones, al final y en la línea */
+.colocar-panel.compacto > .carta-botones { order: 0; align-self: center; margin: 0; }
+/* carta de la losa: el selector Losa | Carpintería en su renglón, a todo el ancho y sin los botones de la carta encima */
+.silueta-panel > .seg[aria-label="Contorno a editar"] { display: flex; width: 100%; margin: 2px 0 4px; }
+.silueta-panel > .seg[aria-label="Contorno a editar"] > button { flex: 1 1 0; min-width: 0; }
+
+/* Desplegable del chip de estado: qué no verifica, qué hacer y adónde ir (avisosCalculo.ts) */
+.avisos-pop { position: fixed; z-index: 60; width: min(440px, calc(100vw - 16px)); max-height: min(70vh, 620px); overflow: auto; overscroll-behavior: contain; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); color: var(--ink); box-shadow: 0 10px 32px rgba(0,0,0,.25); font-size: 12.5px; }
+.avisos-calculo > b { display: block; font-size: 13px; margin-bottom: 6px; }
+.avisos-calculo ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.avisos-calculo li { padding: 7px 9px; border-radius: 8px; border-left: 4px solid var(--mal); background: var(--mal-fill); }
+.avisos-calculo li.revisar { border-left-color: var(--revisar); background: var(--revisar-fill); }
+.avisos-calculo .av-cab { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+.avisos-calculo .av-valor { font-family: var(--mono); white-space: nowrap; }
+.avisos-calculo .av-criterio { color: var(--ink2); font-size: 11.5px; margin-top: 2px; }
+.avisos-calculo .av-consejo { margin-top: 4px; line-height: 1.35; }
+.avisos-calculo .av-ir { margin-top: 5px; font-size: 12px; padding: 2px 10px; }
+.avisos-calculo summary { cursor: pointer; color: var(--ink2); margin: 4px 0; }
+.avisos-calculo .av-sub { display: inline; }
+.avisos-calculo .av-todo { margin-top: 4px; font-size: 12px; border: 0; background: none; color: var(--accent); padding: 2px 0; cursor: pointer; }
+#estado-calculo { cursor: pointer; }
+
+/* Rigidez: cuadro «Rigidez relativa en planta» (etapas.ts) */
+.rigidez-relativa th[scope="row"] { text-align: left; font-weight: 600; }
+.rigidez-relativa td.sub { color: var(--ink2); font-size: 11.5px; }
+.rigidez-relativa tr.suma > * { border-top: 1.5px solid var(--ink2); font-weight: 600; }
+.rigidez-relativa thead th { text-align: center; }
+
+/* planta: el nudo de un muro extendido (extensiones.ts): lo que sigue de largo es la extensión */
+svg .nudo-ext { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 3 2; pointer-events: none; }
+
+/* barandas en los bordes de la losa (planta.ts, barandas.ts): un trazo bronce por fuera del contorno; con la herramienta
+   activa, los lados sin baranda van punteados para tocarlos */
+.planta path.baranda { fill: none; stroke: var(--baranda); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; opacity: .9; }
+.planta path.baranda.metalica { stroke-dasharray: 1 5; stroke-width: 5; }
+.planta path.baranda-libre { fill: none; stroke: var(--baranda); stroke-width: 2; stroke-dasharray: 5 5; opacity: .55; pointer-events: none; }
+
+/* diseñador 3D del exo: en un centro angosto, el lateral va debajo del lienzo (si no, la torre quedaba en una franja) */
+@container (max-width: 820px) {
+  .exo3d-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  .exo3d-lateral { max-height: none; }
+  .exo3d-lienzo { height: min(64vh, 640px); }
+}

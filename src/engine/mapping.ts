@@ -13,13 +13,15 @@
  *    Todo lo demás (C, U, L, T, E, alas distintas) va en las columnas asimétricas, un muro por columna.
  *  - El tipo de fila es libre en las dos hojas. En «paralelos» se prefieren las filas en las que la hoja de
  *    flexocompresión lee el módulo que corresponde; si no alcanzan, se usa otra fila y la app calcula la
- *    flexocompresión con el módulo correcto (columna «Guía/CIRSOC») y avisa.
+ *    flexocompresión con el módulo correcto (columna «Guía») y avisa.
  */
-import { FLEX_FILA_NUEVO, N_FILAS, RANURA_FILA_NUEVO, TIPO_FILA_PARALELOS, calcFilaJ, type FilaJ, type PlanillaDatos, type TipoFila } from './planilla';
-import { config } from './config';
-import { areaMuro, dInterior, entraEnCalculo, rectangulos, tipoDe, type Muro, type Proyecto } from './modelo';
+import { FLEX_D_FIJO, FLEX_FILA_NUEVO, RANURA_FILA_NUEVO, TIPO_FILA_PARALELOS, calcFilaJ, type FilaJ, type PlanillaDatos, type TipoFila } from './planilla';
+import { config, es2025 } from './config';
+import { areaMuro, dInterior, entraEnCalculo, NOMBRE_CLASE, rectangulos, tipoDe, type ClasePieza, type Muro, type Proyecto } from './modelo';
 import { acople, propiedades, rectanguloEquivalente } from './perfil';
 import { detectarJuntas, huellasLimpias, propiedadesPoligonos } from './juntas';
+import { seccionReal } from './seccionPieza';
+import { criterioDelProyecto } from './escuadra';
 import { propsPoligonos, seccionDebil } from './aberturas';
 
 export type Direccion = 'A' | 'B';
@@ -41,9 +43,15 @@ export interface PiezaEquivalente {
   avisos: string[];
   /** J de la sección real (cada muro con su Steiner, respecto del baricentro) y J del molde de la hoja (m⁴) */
   Jreal?: number;
+  /** con calados: la posición del baricentro de la sección real (el corte débil), la que va con el J real */
+  posicionReal?: number;
   Jhoja?: number;
   /** alas en el medio del alma que la app sumó al ala superior (sin papel elegido a mano) */
   alasMedio?: string[];
+  /** clase elegida a mano (vacío = automática) */
+  clase?: import('./modelo').ClasePieza;
+  /** elemento especial: su sección real (área, J en este viento, baricentro) y el rectángulo equivalente de la hoja J */
+  especial?: { A: number; J: number; xg: number; yg: number; b: number; h: number; tipos: string[] };
 }
 
 export interface Asignacion {
@@ -58,10 +66,14 @@ export interface Asignacion {
 
 /** Filas de «paralelos» a las que les faltan las fórmulas Y y AC en la planilla virgen (piezas 8 y 9). */
 export const FILAS_SIN_YAC = [7, 8];
+/** Planilla anterior: «Rototrasl. cara menor» suma ΣJ y ΣJ·x de las perpendiculares en las filas 31 a 38 (B51 = SUM(B28:B38)), que leen las piezas 1 a 8 del viento A. */
+export const FILAS_CR_ACTUAL = 8;
 /** Filas de «paralelos» con O = 0 fijo (piezas 18 a 20). */
 export const FILAS_O0 = [17, 18, 19];
 
 const r4 = (x: number) => Math.round(x * 10000) / 10000;
+/** tolerancia de dibujo en las esquinas de las piezas (m): un alma que pasa unos milímetros de la cara de un ala */
+const TOL_ESQUINA = 0.05;
 
 // ------------------------------------------------------------------ método de la planilla (especificación, sección 7)
 /**
@@ -78,7 +90,7 @@ const r4 = (x: number) => Math.round(x * 10000) / 10000;
  * Convención (supuesto 14.1): viento A, arriba = +y e izquierda = −x; viento B, arriba = +x e izquierda = +y.
  * Un tabique suelto va solo en la hoja de su dirección fuerte (sección 9).
  */
-export function perfilPlanilla(nombre: string, dir: Direccion, muros0: Muro[], papeles: Asignacion['papeles']): PiezaEquivalente {
+export function perfilPlanilla(nombre: string, dir: Direccion, muros0: Muro[], papeles: Asignacion['papeles'], forzar: 'simétrico' | 'asimétrico' | null = null): PiezaEquivalente {
   const A = dir === 'A', dirAlma = A ? 'Y' : 'X';
   const avisos: string[] = [];
   const set = (m: Muro, p: Papel) => { papeles[m.id] = { ...(papeles[m.id] ?? { A: 'sin pieza', B: 'sin pieza' }), [dir]: p }; };
@@ -86,7 +98,7 @@ export function perfilPlanilla(nombre: string, dir: Direccion, muros0: Muro[], p
   const fuera = muros0.filter(m => rol(m) === 'fuera');
   fuera.forEach(m => set(m, 'fuera del cálculo'));
   const muros = muros0.filter(m => rol(m) !== 'fuera');
-  const area = muros0.reduce((a, m) => a + areaMuro(m), 0);
+  const area = seccionReal(muros0)?.A ?? muros0.reduce((a, m) => a + areaMuro(m), 0);
   const areaInf = muros0.reduce((a, m) => a + m.areaInf, 0);
   // coordenadas del método: s a lo largo del viento (+ = arriba), t perpendicular (+ = derecha)
   const s = (m: Muro) => (A ? m.y : m.x), t = (m: Muro) => (A ? m.x : -m.y);
@@ -100,8 +112,40 @@ export function perfilPlanilla(nombre: string, dir: Direccion, muros0: Muro[], p
   const tg = muros.reduce((q, m) => q + m.largo * m.espesor * t(m), 0) / Am;
   const tMin = Math.min(...muros.map(m => t(m) - medioT(m))), tMax = Math.max(...muros.map(m => t(m) + medioT(m)));
   const sMax = Math.max(...muros.map(m => s(m) + medioS(m)));
-  const almas = muros.filter(esAlma), alas = muros.filter(m => !esAlma(m));
+  const almas0 = muros.filter(esAlma), alas0 = muros.filter(m => !esAlma(m));
   const f3 = (v: number) => String(r4(v)).replace('.', ',');
+  // esquinas: un alma dibujada hasta la cara de afuera de un ala (un cajón o una C con las esquinas en el alma) entra
+  // en el molde con su largo libre entre alas, y el cuadrado de la esquina pasa al ala (el molde pone las alas en los
+  // extremos del alma: con el largo dibujado quedaban medio espesor más afuera y la esquina contaba dos veces). Así lo
+  // arma también la app (alma 6,86 y alas 11,14 en un cajón de 7,56 × 10,44 con muros de 0,35)
+  const alasEf = alas0.map(m => ({ ...m }));
+  const almas = almas0.map(m => {
+    let lo = s(m) - m.largo / 2, hi = s(m) + m.largo / 2;
+    alasEf.forEach(a => {
+      const t0 = t(a) - a.largo / 2 - m.espesor / 2 - TOL_ESQUINA, t1 = t(a) + a.largo / 2 + m.espesor / 2 + TOL_ESQUINA;
+      if (t(m) < t0 || t(m) > t1) return;                                   // el ala no cruza esta alma
+      const b0 = s(a) - a.espesor / 2, b1 = s(a) + a.espesor / 2;
+      const corta = (lado: 'lo' | 'hi') => {
+        // la parte del alma dentro de la franja del ala sale del alma y se suma al ala, del lado de esta alma
+        const solapa = lado === 'lo' ? Math.min(hi, b1) - lo : hi - Math.max(lo, b0);
+        if (!(solapa > 1e-6) || solapa > a.espesor + TOL_ESQUINA) return;
+        if (lado === 'lo') lo = b1; else hi = b0;
+        const extremoAla = t(m) < t(a) ? t(a) - a.largo / 2 : t(a) + a.largo / 2;
+        if (Math.abs(extremoAla - t(m)) <= m.espesor / 2 + TOL_ESQUINA) {          // el alma está en la punta del ala: el ala crece
+          // el ala llega hasta la cara de afuera del alma
+          const nuevoLargo = a.largo + Math.max(0, Math.abs(extremoAla - t(m)) + m.espesor / 2);
+          const dt = (nuevoLargo - a.largo) / 2 * (t(m) < t(a) ? -1 : 1);
+          if (A) a.x += dt; else a.y -= dt;
+          a.largo = nuevoLargo;
+        }
+      };
+      if (b0 <= lo + TOL_ESQUINA && b1 > lo) corta('lo');
+      if (b1 >= hi - TOL_ESQUINA && b0 < hi) corta('hi');
+    });
+    const largo = Math.max(0.01, hi - lo), c = (lo + hi) / 2;
+    return Math.abs(largo - m.largo) < 1e-9 ? m : { ...m, largo, ...(A ? { y: c } : { x: c }) };
+  });
+  const alas = alasEf;
 
   // tabique suelto: solo en la hoja de su dirección fuerte
   if (muros.length === 1) {
@@ -122,17 +166,32 @@ export function perfilPlanilla(nombre: string, dir: Direccion, muros0: Muro[], p
   }
   const sup = alas.filter(m => s(m) >= sg), inf = alas.filter(m => s(m) < sg);
   const grupoAla = (g: Muro[]) => (g.length ? { b: r4(Math.min(...g.map(m => m.largo))), d: r4(g.reduce((q, m) => q + m.espesor, 0)) } : { b: 0, d: 0 });
-  const grupoAlma = (g: Muro[]) => (g.length ? { b: r4(Math.min(...g.map(m => m.espesor))), h: r4(g.reduce((q, m) => q + m.largo, 0)) } : { b: 0, h: 0 });
+  // almas: las que están en la misma línea (una a continuación de la otra) suman sus largos, con el espesor más fino;
+  // las líneas paralelas, una al lado de la otra (las dos caras de un cajón), suman sus espesores, con el largo más corto
+  // (como la cátedra: un núcleo de dos almas de 0,35 × 10,43 va como un alma de 0,70 × 10,43)
+  const grupoAlma = (g: Muro[]) => {
+    if (!g.length) return { b: 0, h: 0 };
+    const lineas: Muro[][] = [];
+    [...g].sort((a, b) => t(a) - t(b)).forEach(m => {
+      const l = lineas.find(x => x.some(o => Math.abs(t(o) - t(m)) < (o.espesor + m.espesor) / 2 - 1e-9));
+      if (l) l.push(m); else lineas.push([m]);
+    });
+    const c = lineas.map(l => ({ b: Math.min(...l.map(m => m.espesor)), h: l.reduce((q, m) => q + m.largo, 0) }));
+    return { b: r4(c.reduce((q, x) => q + x.b, 0)), h: r4(Math.min(...c.map(x => x.h))) };
+  };
   const S = grupoAla(sup), I = grupoAla(inf);
   sup.forEach(m => set(m, 'ala sup.')); inf.forEach(m => set(m, 'ala inf.'));
   // ¿el baricentro cae dentro del material?
-  const dentro = muros.some(m => Math.abs(t(m) - tg) <= medioT(m) + 1e-9 && Math.abs(s(m) - sg) <= medioS(m) + 1e-9);
+  // simétrica: el baricentro cae dentro del material o sobre el eje de simetría de la pieza (en el medio, a lo ancho:
+  // una doble T, un cajón); asimétrica: corrido hacia un lado (una C, una U, una L). A mano, la elige el usuario.
+  const enEje = Math.abs(tg - (tMin + tMax) / 2) <= 0.01 * Math.max(1e-9, tMax - tMin);
+  const dentro = forzar ? forzar === 'simétrico' : enEje || muros.some(m => Math.abs(t(m) - tg) <= medioT(m) + 1e-9 && Math.abs(s(m) - sg) <= medioS(m) + 1e-9);
   const txtAlas = `ala sup. ${f3(S.b)} × ${f3(S.d)} m (${sup.map(m => m.id).join(', ') || '—'}), ala inf. ${f3(I.b)} × ${f3(I.d)} m (${inf.map(m => m.id).join(', ') || '—'})`;
   if (dentro) {
     const W = grupoAlma(almas);
     almas.forEach(m => set(m, 'alma'));
     const ancho = Math.max(W.b, S.b, I.b);
-    avisos.push(`Método planilla: pieza simétrica (el baricentro cae dentro del material): alma ${f3(W.b)} × ${f3(W.h)} m (${almas.map(m => m.id).join(', ')}), ${txtAlas}.`);
+    avisos.push(`${forzar ? 'Clasificada a mano como simétrica' : `Método planilla: pieza simétrica (el baricentro cae ${enEje ? 'sobre su eje de simetría' : 'dentro del material'})`}: alma ${f3(W.b)} × ${f3(W.h)} m (${almas.map(m => m.id).join(', ')}), ${txtAlas}.`);
     return { ...base, posicion: aT(tMin + ancho / 2), molde: 'simétrico', fila: { B: W.b, C: W.h, F: S.b, G: S.d, J: I.b, K: I.d } };
   }
   let izq = almas.filter(m => t(m) <= tg), der = almas.filter(m => t(m) > tg);
@@ -144,8 +203,56 @@ export function perfilPlanilla(nombre: string, dir: Direccion, muros0: Muro[], p
   const fila: FilaJ = { W: S.b, X: S.d, Z: L.b, AB: L.h, AE: R.b, AF: R.h, AH: I.b, AI: I.d };
   const k = calcFilaJ({ S: 0.01, ...fila }, !A, false);
   const perp = espejo ? tMax - k.AL : tMin + k.AL;
-  avisos.push(`Método planilla: pieza asimétrica (el baricentro cae fuera del material): ${txtAlas}, alma izq. ${f3(L.b)} × ${f3(L.h)} m (${izq.map(m => m.id).join(', ')}), alma der. ${f3(R.b)} × ${f3(R.h)} m (${der.map(m => m.id).join(', ') || '—'}); AK = ${f3(k.AK)} m, AL = ${f3(k.AL)} m${espejo ? ' (un solo grupo de almas, a la derecha: va como alma izquierda y AL se mide desde el borde derecho)' : ''}; ordenada a lo largo del viento (borde superior − AK) ${f3(sMax - k.AK)} m.`);
+  avisos.push(`${forzar ? 'Clasificada a mano como asimétrica' : 'Método planilla: pieza asimétrica (el baricentro cae fuera del material y corrido de su eje)'}: ${txtAlas}, alma izq. ${f3(L.b)} × ${f3(L.h)} m (${izq.map(m => m.id).join(', ')}), alma der. ${f3(R.b)} × ${f3(R.h)} m (${der.map(m => m.id).join(', ') || '—'}); AK = ${f3(k.AK)} m, AL = ${f3(k.AL)} m${espejo ? ' (un solo grupo de almas, a la derecha: va como alma izquierda y AL se mide desde el borde derecho)' : ''}; ordenada a lo largo del viento (borde superior − AK) ${f3(sMax - k.AK)} m.`);
   return { ...base, posicion: aT(perp), molde: 'asimétrico', fila };
+}
+
+// ------------------------------------------------------------------ clase elegida a mano
+/**
+ * Pieza armada con la clase que eligió el usuario. Simétrica y asimétrica usan el método de la cátedra (sección 7) con el
+ * molde forzado; tubo y pórtico, sus columnas de la hoja J; singular y especial van como el rectángulo equivalente de
+ * la sección real (mismo J en este viento y misma área): un tabique solo da su propio rectángulo.
+ */
+function piezaPorClase(nombre: string, dir: Direccion, muros: Muro[], papeles: Asignacion['papeles'], clase: ClasePieza): PiezaEquivalente {
+  const tabiques = muros.every(m => tipoDe(m) === 'tabique' && !m.portico);
+  const otra = (txt: string) => { const pz = elegirPerfil(nombre, dir, muros, papeles); pz.avisos.push(`${NOMBRE_CLASE[clase]}: ${txt}; se usa la clasificación automática.`); return pz; };
+  if ((clase === 'simetrica' || clase === 'asimetrica') && tabiques) {
+    const pz = perfilPlanilla(nombre, dir, muros, papeles, clase === 'simetrica' ? 'simétrico' : 'asimétrico');
+    return { ...pz, clase };
+  }
+  if (clase === 'simetrica' || clase === 'asimetrica') return otra('el molde de la hoja es de tabiques rectos (hay tubos, perfiles o columnas de pórtico); para esta pieza conviene «Elemento especial»');
+  if (clase === 'tubo') {
+    if (muros.length === 1 && tipoDe(muros[0]) === 'tubo-circ') return { ...elegirPerfil(nombre, dir, muros, papeles), clase };
+    return otra('un tubo circular es un solo elemento de tipo tubo');
+  }
+  if (clase === 'portico') {
+    if (muros.length !== 2) return otra(`un pórtico tiene dos columnas y esta pieza tiene ${muros.length} elementos`);
+    return { ...perfilEquivalente(nombre, dir, muros.map(m => ({ ...m, portico: m.portico ?? true })), papeles), clase };
+  }
+  // singular o especial: el rectángulo equivalente de la sección real
+  const dirAlma = dir === 'A' ? 'Y' : 'X';
+  const avisos: string[] = [];
+  const set = (m: Muro, p: Papel) => { papeles[m.id] = { ...(papeles[m.id] ?? { A: 'sin pieza', B: 'sin pieza' }), [dir]: p }; };
+  const sr = seccionReal(muros);
+  const area = sr ? sr.A + muros.filter(m => m.aberturas?.length).reduce((q, m) => q + propsPoligonos(seccionDebil(m) ?? []).A, 0) : muros.reduce((q, m) => q + (m.aberturas?.length ? propsPoligonos(seccionDebil(m) ?? []).A : areaMuro(m)), 0);
+  const xg = sr && !muros.some(m => m.aberturas?.length) ? sr.xg : muros.reduce((q, m) => q + areaMuro(m) * m.x, 0) / Math.max(1e-12, muros.reduce((q, m) => q + areaMuro(m), 0));
+  const yg = sr && !muros.some(m => m.aberturas?.length) ? sr.yg : muros.reduce((q, m) => q + areaMuro(m) * m.y, 0) / Math.max(1e-12, muros.reduce((q, m) => q + areaMuro(m), 0));
+  const base = { nombre, dir, muros: muros.map(m => m.id), area, areaInf: muros.reduce((q, m) => q + m.areaInf, 0), filaHoja: null, avisos, posicion: dir === 'A' ? xg : yg, clase };
+  if (clase === 'singular' && muros.length === 1 && tipoDe(muros[0]) === 'tabique' && !muros[0].aberturas?.length) {
+    const m = muros[0];
+    set(m, m.dir === dirAlma ? 'alma' : 'ala sup.');
+    // paralelo al viento: su J fuerte; perpendicular: el débil (como en la hoja de la otra dirección)
+    return { ...base, molde: 'simétrico', fila: m.dir === dirAlma ? { B: m.espesor, C: m.largo } : { B: m.largo, C: m.espesor } };
+  }
+  const J = Jreal(muros, dir);
+  if (!(J > 0 && area > 0)) return otra('no se pudo calcular la sección');
+  // sin redondear (al 1e-8 m): el J del rectángulo de la hoja queda igual al de la sección real (la hoja «Elementos especiales» lo controla)
+  const h = Math.round(Math.sqrt((12 * J) / area) * 1e8) / 1e8, b = Math.round((area / h) * 1e8) / 1e8;
+  muros.forEach(m => set(m, m.dir === dirAlma ? 'alma' : 'ala sup.'));
+  const tipos = [...new Set(muros.map(m => (m.aberturas?.length ? 'calado' : tipoDe(m) === 'perfil' ? 'perfil (oblicuo o curvo)' : tipoDe(m))))];
+  const f3 = (v: number) => v.toFixed(3).replace('.', ',');
+  avisos.push(`${NOMBRE_CLASE[clase]}: en la hoja J va el rectángulo equivalente de ${f3(b)} × ${f3(h)} m (mismo J = ${f3(J)} m⁴ y misma área = ${f3(area)} m² que la sección real)${clase === 'especial' ? '; su geometría va en la hoja «Elementos especiales»' : ''}.`);
+  return { ...base, molde: 'simétrico', fila: { B: b, C: h }, Jreal: J, ...(clase === 'especial' ? { especial: { A: area, J, xg, yg, b, h, tipos } } : {}) };
 }
 
 // ------------------------------------------------------------------ perfil equivalente
@@ -154,8 +261,11 @@ export function perfilEquivalente(nombre: string, dir: Direccion, muros: Muro[],
   const s = (m: Muro) => (dir === 'A' ? m.y : m.x);            // coordenada en la dirección del viento
   const t = (m: Muro) => (dir === 'A' ? m.x : m.y);            // coordenada transversal
   const avisos: string[] = [];
-  const area = muros.reduce((a, m) => a + areaMuro(m), 0);
-  const posicion = r4(muros.reduce((a, m) => a + areaMuro(m) * t(m), 0) / area);
+  // (muros que se pisan: el área y el baricentro de su unión, sin contar dos veces lo superpuesto)
+  const sr = seccionReal(muros);
+  const area = sr ? sr.A : muros.reduce((a, m) => a + areaMuro(m), 0);
+  // posición del baricentro de las áreas, sin redondear (la planilla de la guía la calcula con fórmulas y tiene que dar igual)
+  const posicion = sr ? (dir === 'A' ? sr.xg : sr.yg) : muros.reduce((a, m) => a + areaMuro(m) * t(m), 0) / area;
   const areaInf = muros.reduce((a, m) => a + m.areaInf, 0);
   const base = { nombre, dir, muros: muros.map(m => m.id), posicion, area, areaInf, filaHoja: null, avisos };
   const set = (m: Muro, p: Papel) => { papeles[m.id] = { ...(papeles[m.id] ?? { A: 'sin pieza', B: 'sin pieza' }), [dir]: p }; };
@@ -308,21 +418,35 @@ export function perfilEquivalente(nombre: string, dir: Direccion, muros: Muro[],
   };
   const libre = (w: Muro, ...grupos: Muro[][]) => {
     const sol = grupos.reduce((x, g) => x + solape(w, g), 0);
-    if (sol > 1e-9) avisos.push(`Nota: el alma ${w.id} llega hasta la cara exterior del ala (${String(r4(sol)).replace('.', ',')} m); en la hoja J va con su largo libre, ${String(r4(w.largo - sol)).replace('.', ',')} m, y ese tramo se suma al ala, para que el J sea el del dibujo.`);
+    if (sol > 1e-9) avisos.push(`Nota: el alma ${w.id} se mete en el ala (${String(r4(sol)).replace('.', ',')} m); en la hoja J va con su largo libre, ${String(r4(w.largo - sol)).replace('.', ',')} m, y ese tramo se suma al ala donde el ala no lo cubre, para que el J sea el del dibujo.`);
     return r4(Math.max(0.01, w.largo - sol));
   };
-  /** ala equivalente: espesor del ala del extremo (o la mayor) y ancho que conserva el área (con los tramos de alma que caen en su banda) */
+  /**
+   * del espesor del alma, la parte que ningún ala del grupo cubre en planta: el tramo de alma que se mete en la banda
+   * del ala solo agrega área donde el ala no está (si el ala pasa por encima del alma, ese tramo ya es del ala y
+   * sumarlo lo contaría dos veces)
+   */
+  const descubierto = (w: Muro, g: Muro[]) => {
+    let tramos: [number, number][] = [[t(w) - w.espesor / 2, t(w) + w.espesor / 2]];
+    g.forEach(a => {
+      const a0 = t(a) - a.largo / 2, a1 = t(a) + a.largo / 2;
+      tramos = tramos.flatMap(([u0, u1]): [number, number][] => (a1 <= u0 || a0 >= u1 ? [[u0, u1]] : [...(a0 > u0 ? [[u0, a0] as [number, number]] : []), ...(a1 < u1 ? [[a1, u1] as [number, number]] : [])]));
+    });
+    return tramos.reduce((q, [u0, u1]) => q + Math.max(0, u1 - u0), 0);
+  };
+  /** ala equivalente: espesor del ala del extremo (o la mayor) y ancho que conserva el área (con los tramos de alma que caen en su banda y el ala no cubre) */
   const ala = (g: typeof info, ext: Muro[], ws: Muro[]) => {
     if (!g.length) return null;
     const tt = Math.max(...(ext.length ? ext : g.map(x => x.a)).map(m => m.espesor));
-    const area = g.reduce((q, x) => q + x.a.largo * x.a.espesor, 0) + ws.reduce((q, w) => q + solape(w, ext) * w.espesor, 0);
+    const area = g.reduce((q, x) => q + x.a.largo * x.a.espesor, 0) + ws.reduce((q, w) => q + solape(w, ext) * descubierto(w, ext), 0);
     return { b: r4(area / tt), t: r4(tt), area };
   };
   set(izq, 'alma');
   if (der) set(der, 'alma der.');
   info.forEach(x => set(x.a, papelAla(x)));
   sumadas.forEach(x => set(x.de, x.a === izq.id ? 'alma' : 'alma der.'));
-  const A = ala(sup, extSup, almas), B = ala(inf, extInf, [izq]);
+  // el ala inferior suma lo que se meten en su banda las dos almas (el alma derecha se descuenta ese tramo, ver AF)
+  const A = ala(sup, extSup, almas), B = ala(inf, extInf, der ? [izq, der] : [izq]);
 
   if (!der) {
     if (!A && !B) return { ...base, molde: 'simétrico', fila: { B: izq.espesor, C: izq.largo } };
@@ -350,7 +474,9 @@ export function perfilEquivalente(nombre: string, dir: Direccion, muros: Muro[],
   const derArriba = arriba === 'arriba' ? s(der) + der.largo / 2 : s(der) - der.largo / 2;
   const supArriba = arriba === 'arriba' ? s(izq) + izq.largo / 2 : s(izq) - izq.largo / 2;
   if (Math.abs(derArriba - supArriba) > 0.3) avisos.push(`El alma derecha ${der.id} no llega al ala superior: en el molde de la hoja va colgada de ella (es la simplificación de la hoja). Mirá la diferencia de J.`);
-  const fila: FilaJ = { W: A ? A.b : 0.01, X: A ? A.t : 0.01, Z: izq.espesor, AB: libre(izq, extSup, extInf), AE: der.espesor, AF: libre(der, extSup) };
+  // el alma derecha también se descuenta lo que se mete en el ala inferior (en el molde el ala inferior va debajo del
+  // alma izquierda, a la misma profundidad: si no, ese tramo se superpone con ella y cuenta dos veces)
+  const fila: FilaJ = { W: A ? A.b : 0.01, X: A ? A.t : 0.01, Z: izq.espesor, AB: libre(izq, extSup, extInf), AE: der.espesor, AF: libre(der, extSup, extInf) };
   if (B) { fila.AH = B.b; fila.AI = B.t; }
   return { ...base, alasMedio, molde: 'asimétrico', fila };
 }
@@ -447,6 +573,9 @@ export function Jreal(muros: Muro[], dir: Direccion): number {
     const sg = (deb.reduce((q, c) => q + c.A * c.s, 0) + Ar * sgR) / A;
     return deb.reduce((q, c) => q + c.I + c.A * (c.s - sg) ** 2, 0) + (Ar > 0 ? Jr + Ar * (sgR - sg) ** 2 : 0);
   }
+  // muros que se pisan (sin estar unidos): la sección es su unión, sin contar dos veces lo superpuesto
+  const sr = seccionReal(muros);
+  if (sr) return dir === 'A' ? sr.Jx : sr.Jy;
   const limpias = huellasLimpias(muros, detectarJuntas(muros), {}, dir === 'A' ? 'A' : 'B');
   const deLimpias = [...limpias.values()].flat().filter(pg => pg.length >= 3).map(pg => { const k = propiedadesPoligonos([pg]); return { A: k.A, I: dir === 'A' ? k.Jx : k.Jy, s: dir === 'A' ? k.yg : k.xg }; });
   const perf = muros.filter(m => tipoDe(m) === 'perfil' && !limpias.has(m.id)).map(m => { const k = propiedades(m.perfil!); return { A: k.A, I: dir === 'A' ? k.JA : k.JB, s: dir === 'A' ? m.y + k.yg : m.x + k.xg }; });
@@ -476,23 +605,14 @@ function ordenFilas(tipo: 'simétrica' | 'asimétrica' | 'circular', paralelos: 
 function asignarFilas(piezas: PiezaEquivalente[], paralelos: boolean, avisos: string[]): FilaJ[] {
   // planilla 2025: con más de 20 piezas se agregan filas al final de cada bloque (la planilla anterior admite 20)
   const conFila = piezas.filter(p => Object.keys(p.fila).length).length;
-  const extra = config.motor === 'nuevo' ? Math.max(0, conFila - 20) : 0;
+  const extra = es2025(config.motor) ? Math.max(0, conFila - 20) : 0;
   const filas: (FilaJ | null)[] = new Array(20 + extra).fill(null);
   if (extra) avisos.push(`Viento ${paralelos ? 'A' : 'B'}: ${conFila} piezas; la planilla 2025 trae 20 filas, así que al exportar se ${extra === 1 ? 'agrega 1 fila' : `agregan ${extra} filas`} al final de «J Tabiques ${paralelos ? 'paralelos' : 'ortogonales'}», de los dos bloques de rototraslación${paralelos ? ' y de «Flex comp PB paralelos»' : ''}, con las mismas fórmulas, y las sumas las incluyen.`);
   const masFilas = Array.from({ length: extra }, (_, k) => 20 + k);
   const tipoDe = (p: PiezaEquivalente) => (p.molde === 'asimétrico' ? 'asimétrica' : p.molde === 'tubo' ? 'circular' : 'simétrica') as 'simétrica' | 'asimétrica' | 'circular';
-  // primero los tipos con menos filas propias
-  const prioridad = { asimétrica: 0, circular: 1, simétrica: 2 };
-  const orden = [...piezas].sort((a, b) => prioridad[tipoDe(a)] - prioridad[tipoDe(b)]);
-  for (const p of orden) {
-    if (!Object.keys(p.fila).length) continue;
+  const actual = config.motor === 'actual';
+  const poner = (p: PiezaEquivalente, i: number) => {
     const tipo = tipoDe(p);
-    const i = [...ordenFilas(tipo, paralelos), ...masFilas].find(k => filas[k] === null);
-    if (i === undefined) {
-      avisos.push(`No queda fila libre en «J Tabiques ${paralelos ? 'paralelos' : 'ortogonales'}» para la pieza ${p.nombre} (máximo 20 piezas).`);
-      continue;
-    }
-    const actual = config.motor === 'actual';
     if (actual && paralelos && tipo === 'asimétrica' && FILAS_SIN_YAC.includes(i)) {
       p.avisos.push(`Fila de la pieza ${i + 1}: en la planilla virgen le faltan las fórmulas del ala superior y del alma izquierda; su J queda incompleto en la planilla.`);
     }
@@ -501,13 +621,68 @@ function asignarFilas(piezas: PiezaEquivalente[], paralelos: boolean, avisos: st
     }
     if (paralelos && i < 20 && TIPO_FILA_PARALELOS[i] !== tipo) {
       const mod = { 'simétrica': 'simétrico (Q)', 'asimétrica': 'asimétrico (AN)', circular: 'circular (V)' };
-      p.avisos.push(`Va en la fila de la pieza ${i + 1}, donde «Flex comp PB paralelos» lee el módulo ${mod[TIPO_FILA_PARALELOS[i]]}: la flexocompresión de la planilla no vale para esta pieza; la app la calcula con el módulo ${mod[tipo]} (columna «Guía/CIRSOC»).`);
+      p.avisos.push(`Va en la fila de la pieza ${i + 1}, donde «Flex comp PB paralelos» lee el módulo ${mod[TIPO_FILA_PARALELOS[i]]}: la flexocompresión de la planilla no vale para esta pieza; la app la calcula con el módulo ${mod[tipo]} (columna «Guía»).`);
     }
     if (actual && paralelos && FILAS_O0.includes(i)) {
       p.avisos.push(`Fila de la pieza ${i + 1}: la planilla tiene el área en 0 fijo; la app usa el área real en la flexocompresión.`);
     }
+    if (paralelos && FLEX_D_FIJO.includes(i)) {
+      p.avisos.push(`Fila de la pieza ${i + 1}: en «Flex comp PB paralelos» (D13:D20) el volumen es 0,01 fijo, así que la planilla no suma el peso propio de esta pieza; la app lo suma (columna «Guía»).`);
+    }
+    if (actual && paralelos && i >= FILAS_CR_ACTUAL) {
+      p.avisos.push(`Fila de la pieza ${i + 1}: la planilla anterior suma ΣJ y ΣJ·x de las piezas perpendiculares de «Rototrasl. cara menor» solo hasta la fila 38 (B51, I51), es decir, las piezas 1 a ${FILAS_CR_ACTUAL} del viento A: esta queda afuera y el CR del viento B de la planilla no la cuenta. El dibujo y el 3D usan el CR real.`);
+    }
     filas[i] = p.fila;
     p.filaHoja = i;
+  };
+  // 1) filas «seguras», para las piezas de más J (las que mueven el CR y cargan más):
+  //    · planilla anterior: B51 e I51 de «Rototrasl. cara menor» suman solo las filas 31 a 38, que leen las piezas 1 a 8
+  //      del viento A; fuera de ellas la pieza no cuenta para el CR del viento B. Además, esas filas suman el peso propio
+  //      en Flex (D13:D20 tienen 0,01 fijo). Se prioriza que el CR salga bien sobre el módulo que lee Flex.
+  //    · planilla 2025: Flex lee la misma pieza que Rototrasl. solo en las ranuras 1 a 6.
+  const seguras = !paralelos ? [] : actual ? Array.from({ length: FILAS_CR_ACTUAL }, (_, k) => k) : [0, 1, 2, 3, 4, 5];
+  // de más J a menos; con el mismo J, por nombre (así, si no entran todas, quedan afuera las de número más alto)
+  const porJ = piezas.filter(p => Object.keys(p.fila).length).sort((a, b) => (b.Jhoja ?? 0) - (a.Jhoja ?? 0) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  // 0) si no entran todas, las que quedan afuera son las de menos J (columnas que casi no toman viento), nunca una pieza
+  //    que sí lo toma: antes el orden por tipo ponía primero las columnas circulares y un núcleo se quedaba sin fila
+  const sobran = new Set(porJ.slice(filas.length));
+  //    (solo las que toman viento de verdad: una columna con un J ínfimo no ocupa una fila segura, va a las de su tipo)
+  const Jmax = porJ.length ? (porJ[0].Jhoja ?? 0) : 0, toma = (p: PiezaEquivalente) => (p.Jhoja ?? 0) >= 1e-3 * Jmax;
+  for (const p of porJ) {
+    if (sobran.has(p) || !toma(p)) continue;
+    if (!seguras.some(k => filas[k] === null)) break;
+    const tipo = tipoDe(p);
+    // dentro de las seguras, las filas de su tipo primero; una asimétrica no va donde a la hoja le faltan fórmulas
+    const i = ordenFilas(tipo, paralelos).filter(k => seguras.includes(k) && !(actual && tipo === 'asimétrica' && FILAS_SIN_YAC.includes(k))).find(k => filas[k] === null);
+    if (i !== undefined) poner(p, i);
+  }
+  // 2) el resto, como siempre: primero los tipos con menos filas propias
+  const prioridad = { asimétrica: 0, circular: 1, simétrica: 2 };
+  //    («J Tabiques ortogonales» no tiene filas por tipo: ahí van todas de más J a menos)
+  //    (con el mismo J, por nombre: C1B antes que C2B)
+  const porNombre = (a: PiezaEquivalente, b: PiezaEquivalente) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true });
+  const porJyNombre = (a: PiezaEquivalente, b: PiezaEquivalente) => (b.Jhoja ?? 0) - (a.Jhoja ?? 0) || porNombre(a, b);
+  //    En «paralelos», cada tipo toma las mismas filas que antes, pero en orden de J decreciente (y con el mismo J, por
+  //    nombre): la de más J en la fila de más arriba, aunque las filas de su tipo no sean seguidas
+  if (paralelos) for (const tipo of (['asimétrica', 'circular', 'simétrica'] as const)) {
+    const grupo = piezas.filter(p => tipoDe(p) === tipo && Object.keys(p.fila).length && p.filaHoja === null && !sobran.has(p)).sort(porJyNombre);
+    const libres = [...ordenFilas(tipo, true), ...masFilas].filter(k => filas[k] === null).slice(0, grupo.length).sort((a, b) => a - b);
+    grupo.forEach((p, j) => { if (libres[j] !== undefined) poner(p, libres[j]); });
+  }
+  const orden = paralelos ? [...piezas].sort((a, b) => prioridad[tipoDe(a)] - prioridad[tipoDe(b)]) : [...porJ].sort(porJyNombre);
+  for (const p of orden) {
+    if (!Object.keys(p.fila).length || p.filaHoja !== null || sobran.has(p)) continue;
+    // en ortogonales la última fila (N23) suma dos veces el J del tubo: ahí solo una columna de J despreciable
+    const ultima = !paralelos && tipoDe(p) === 'circular' && !toma(p) ? [19] : [];
+    const i = [...ordenFilas(tipoDe(p), paralelos), ...ultima, ...masFilas].find(k => filas[k] === null);
+    if (i !== undefined) poner(p, i);
+  }
+  // las que no entraron: siempre las de menos J (columnas que casi no toman viento), en un solo aviso
+  const afuera = porJ.filter(p => p.filaHoja === null);
+  if (afuera.length) {
+    const Jt = porJ.reduce((q, p) => q + (p.Jhoja ?? 0), 0), Jf = afuera.reduce((q, p) => q + (p.Jhoja ?? 0), 0), nombres = afuera.map(p => p.nombre);
+    const num = (x: number) => (x < 0.01 ? x.toPrecision(2) : String(Math.round(x * 1000) / 1000)).replace('.', ',');
+    avisos.push(`Viento ${paralelos ? 'A' : 'B'}: ${porJ.length} piezas y ${filas.length} filas en «J Tabiques ${paralelos ? 'paralelos' : 'ortogonales'}». ${afuera.length === 1 ? 'Queda afuera la de menos J' : `Quedan afuera las ${afuera.length} de menos J`} (${nombres.length > 8 ? `${nombres.slice(0, 8).join(', ')}…` : nombres.join(', ')}): ${afuera.length === 1 ? 'su J es' : 'suman'} ${num(Jf)} m⁴, el ${num(Jt > 0 ? (Jf / Jt) * 100 : 0)} % del ΣJ, y siguen cargando su área de influencia.${config.motor === 'nuevo' ? '' : ' Con la planilla de la cátedra 2025 entran todas (se agregan filas).'}`);
   }
   // rellenos de 0,01 como en la planilla (evitan #DIV/0!)
   return filas.map((f, i) => {
@@ -520,35 +695,40 @@ function asignarFilas(piezas: PiezaEquivalente[], paralelos: boolean, avisos: st
 
 // ------------------------------------------------------------------ todo
 export function aPlanilla(p: Proyecto): Asignacion {
+  // criterio de los encuentros en el cálculo (D: muros a escuadra, sin tocarse; si no, la sección del diseño)
+  criterioDelProyecto(p);
   const avisos: string[] = [];
   const niveles = p.niveles;
   const iPB = (() => { let k = -1; niveles.forEach((n, i) => { if (n.cota >= 0) k = i; }); return k; })();
   if (iPB < 0) avisos.push('No hay ningún nivel con cota ≥ 0 (PB).');
   const arriba = niveles.slice(0, iPB + 1);
   const subs = niveles.slice(iPB + 1);
-  // la fila 4 de M,NyQ es siempre 0: el nivel más alto que entra es el de la fila 5 → 49 niveles sobre PB
-  if (arriba.length - 1 > 49) avisos.push(`La planilla admite hasta 49 niveles sobre PB (este proyecto tiene ${arriba.length - 1}): el más alto cae en la fila 4 de «M,NyQ», que la planilla deja siempre en 0, y el corte, el momento y el vuelco salen mal. Sacá niveles o juntá los de arriba.`);
+  // la fila 4 de M,NyQ es siempre 0: el nivel más alto que entra es el de la fila 5 → 49 niveles sobre PB. Con filas
+  // libres (CIRSOC y FEM) la tabla crece: PB va en la fila P (50 o más) y los subsuelos debajo
+  const P = config.filasLibres ? Math.max(50, arriba.length) : 50, nF = P + 4;
+  if (arriba.length - 1 > 49 && config.filasLibres) avisos.push(`Este proyecto tiene ${arriba.length - 1} niveles sobre PB: con CIRSOC y FEM la app los calcula todos, pero la planilla de la cátedra (el Excel) llega a 49. La planilla exportada y los métodos Planilla y Guía no son válidos para esta torre.`);
+  if (arriba.length - 1 > 49 && !config.filasLibres) avisos.push(`La planilla admite hasta 49 niveles sobre PB (este proyecto tiene ${arriba.length - 1}): el más alto cae en la fila 4 de «M,NyQ», que la planilla deja siempre en 0, y el corte, el momento y el vuelco salen mal. Sacá niveles o juntá los de arriba.`);
   if (subs.length > 3) avisos.push('La planilla admite hasta 3 subsuelos.');
   const conTramos = p.muros.filter(m => m.espesores?.length).map(m => m.id);
   if (conTramos.length) avisos.push(`${conTramos.length === 1 ? 'El muro' : 'Los muros'} ${conTramos.slice(0, 6).join(', ')}${conTramos.length > 6 ? '…' : ''} cambia${conTramos.length > 1 ? 'n' : ''} de espesor en altura: la hoja J de la planilla usa el espesor de PB; la app calcula el J de cada piso, el peso y la deformada con cada tramo (etapas 05 y botón J del 3D).`);
   if (subs.length < 3) avisos.push(`La planilla tiene 3 subsuelos fijos; ${3 - subs.length === 1 ? 'el que falta se carga' : `los ${3 - subs.length} que faltan se cargan`} con altura 0 y sin superficie.`);
 
-  const Z = new Array<number>(N_FILAS).fill(0);
-  const C = new Array<number | null>(N_FILAS).fill(null), D = new Array<number | null>(N_FILAS).fill(null);
-  const E = new Array<number | null>(N_FILAS).fill(null), F = new Array<number | null>(N_FILAS).fill(null);
+  const Z = new Array<number>(nF).fill(0);
+  const C = new Array<number | null>(nF).fill(null), D = new Array<number | null>(nF).fill(null);
+  const E = new Array<number | null>(nF).fill(null), F = new Array<number | null>(nF).fill(null);
   E[0] = 0; F[0] = 0; C[0] = 0;
   const filaNivel: number[] = [];
-  const kTop = 50 - (arriba.length - 1);
+  const kTop = P - (arriba.length - 1);
   arriba.forEach((n, j) => { const k = kTop + j; Z[k] = n.cota; filaNivel.push(k); });
   for (let j = 0; j < 3; j++) {
-    const k = 51 + j;
+    const k = P + 1 + j;
     if (j < subs.length) { Z[k] = subs[j].cota; filaNivel.push(k); }
-    else { Z[k] = j > 0 ? Z[k - 1] : Z[50]; E[k] = 0; F[k] = 0; }
+    else { Z[k] = j > 0 ? Z[k - 1] : Z[P]; E[k] = 0; F[k] = 0; }
   }
-  // último piso: C y D escritos a mano (medio entrepiso), y D = 0 en la fila de arriba
-  if (kTop >= 1 && kTop <= 50) {
+  // último piso: C y D escritos a mano (medio entrepiso más el parapeto), y D = 0 en la fila de arriba
+  if (kTop >= 1 && kTop <= P) {
     const ent = arriba.length > 1 ? arriba[0].cota - arriba[1].cota : 0;
-    C[kTop] = ent; D[kTop] = ent / 2; D[kTop - 1] = 0;
+    C[kTop] = ent; D[kTop] = r4(ent / 2 + Math.max(0, p.sitio.parapeto ?? 0)); D[kTop - 1] = 0;
   }
   // anchos: en el último piso y donde cambian
   let Bant: number | null = null, Lant: number | null = null;
@@ -583,9 +763,25 @@ export function aPlanilla(p: Proyecto): Asignacion {
         ms = ms.filter(x => x !== a && x !== b).concat(entero);
         unidos.push([a, b]);
       });
-      // método de la planilla (sección 7): solo para piezas de tabiques; tubos, perfiles, pórticos y calados siguen como siempre
-      const simple = (m: Muro) => tipoDe(m) === 'tabique' && !m.portico && !m.aberturas?.length;
-      const pz = config.metodo === 'planilla' && ms.every(simple) ? perfilPlanilla(nombre, dir, ms, papeles) : elegirPerfil(nombre, dir, ms, papeles);
+      // calados: por defecto entero (como la cátedra: las aberturas no cambian el J); «con el corte», la sección más débil
+      const calEnteros = ms.filter(m => m.aberturas?.length && (m.caladoJ ?? 'entero') === 'entero');
+      ms = ms.map(m => (calEnteros.includes(m) ? { ...m, aberturas: null } : m));
+      const cfg = p.clasesPieza?.[nombre];
+      let pz: PiezaEquivalente;
+      if (cfg?.enJ === false) {
+        // fuera del cálculo del J (elegido a mano): no va a la hoja J de este viento
+        ms.forEach(m => { papeles[m.id] = { ...(papeles[m.id] ?? { A: 'sin pieza', B: 'sin pieza' }), [dir]: 'fuera del cálculo' }; });
+        pz = { nombre, dir, muros: ms.map(m => m.id), molde: 'simétrico', fila: {}, posicion: 0, area: ms.reduce((q, m) => q + areaMuro(m), 0), areaInf: ms.reduce((q, m) => q + m.areaInf, 0), filaHoja: null,
+          avisos: ['Fuera del cálculo del J (elegido a mano): no va a la hoja J de este viento.'] };
+      } else if (cfg?.clase && cfg.clase !== 'auto') pz = piezaPorClase(nombre, dir, ms, papeles, cfg.clase);
+      // automática: perfiles (oblicuos o curvos) y calados con corte son elementos especiales
+      else if (ms.some(m => tipoDe(m) === 'perfil' || m.aberturas?.length)) pz = { ...piezaPorClase(nombre, dir, ms, papeles, 'especial'), clase: undefined };
+      else {
+        // método de la planilla (sección 7): solo para piezas de tabiques; tubos, perfiles, pórticos y calados siguen como siempre
+        const simple = (m: Muro) => tipoDe(m) === 'tabique' && !m.portico && !m.aberturas?.length;
+        pz = config.metodo === 'planilla' && ms.every(simple) ? perfilPlanilla(nombre, dir, ms, papeles) : elegirPerfil(nombre, dir, ms, papeles);
+      }
+      if (calEnteros.length && cfg?.enJ !== false) pz.avisos.push(`Calada (${calEnteros.map(m => m.id).join(', ')}): va entera en la hoja J, como la cátedra (las aberturas no cambian el J). Para usar la sección cortada por las aberturas, elegí «con el corte» en el muro.`);
       unidos.forEach(([a, b]) => {
         if (!pz.muros.includes(b.id)) pz.muros.push(b.id);
         if (papeles[a.id]) papeles[b.id] = { ...papeles[a.id] };
@@ -605,6 +801,11 @@ export function aPlanilla(p: Proyecto): Asignacion {
     const ms = pz.muros.map(id => porId.get(id)!).filter(Boolean);
     pz.Jhoja = calcFilaJ({ S: 0.01, W: 0.01, X: 0.01, ...pz.fila }, pz.dir === 'B', false).AY;
     pz.Jreal = Jreal(ms, pz.dir);
+    if (ms.some(m => m.aberturas?.length)) {
+      const At = ms.reduce((q, m) => q + (m.aberturas?.length ? propsPoligonos(seccionDebil(m) ?? []).A : areaMuro(m)), 0);
+      const tA = ms.reduce((q, m) => { if (!m.aberturas?.length) return q + areaMuro(m) * (pz.dir === 'A' ? m.x : m.y); const k = propsPoligonos(seccionDebil(m) ?? []); return q + k.A * (pz.dir === 'A' ? k.xg : k.yg); }, 0);
+      if (At > 0) pz.posicionReal = tA / At;
+    }
     const dif = pz.Jreal > 0 ? (pz.Jhoja - pz.Jreal) / pz.Jreal : 0;
     if (Math.abs(dif) > 0.05) pz.avisos.push(`La simplificación al molde cambia el J: hoja ${String(r4(pz.Jhoja)).replace('.', ',')} m⁴ contra ${String(r4(pz.Jreal)).replace('.', ',')} m⁴ de la sección real (${dif > 0 ? '+' : '−'}${Math.abs(Math.round(dif * 100))} %).`);
   });
@@ -626,12 +827,26 @@ export function aPlanilla(p: Proyecto): Asignacion {
   const tipoFlex = (pz: PiezaEquivalente): TipoFila => (pz.molde === 'asimétrico' ? 'asimétrica' : pz.molde === 'tubo' ? 'circular' : 'simétrica');
   piezasA.forEach(pz => { if (pz.filaHoja !== null) flex[pz.filaHoja] = { C: alturaTotal, F: r4(pz.areaInf), G: pisosArriba, ...(pz.filaHoja >= 20 ? { tipo: tipoFlex(pz) } : {}) }; });
 
+  // dos tabiques perpendiculares que trabajan juntos contra el giro (elegidos en Rototraslación): filas 28–29 de la hoja
+  // del viento, con su posición en H28 y H29; el bloque general (filas 31–50) queda en 0
+  const conPar = (dir: Direccion, par: PiezaEquivalente[], per: PiezaEquivalente[], nP: number, nO: number): PlanillaDatos['rotA'] => {
+    const H = Hpos(par, per, nP, nO);
+    const elegido = p.parPerp?.[dir];
+    if (!elegido) return { H };
+    const [a, b] = elegido.map(n => per.find(z => z.nombre === n && z.filaHoja !== null));
+    if (!a || !b || a === b) {
+      avisos.push(`Rototraslación del viento ${dir}: el par de tabiques perpendiculares (${elegido.join(' y ')}) ya no está entre las piezas del viento ${dir === 'A' ? 'B' : 'A'}; se usa el bloque general (filas 31 a 50).`);
+      return { H };
+    }
+    H[nP + 3] = a.posicion; H[nP + 4] = b.posicion;
+    return { H, par: [a.filaHoja!, b.filaHoja!] };
+  };
   const datos: PlanillaDatos = {
     viento: { ...p.sitio, Z },
     mnyq: { C, D, E, F, b1: p.fundacion.b1, a1: p.fundacion.a1 },
     jpar, jort,
-    rotA: { H: Hpos(piezasA, piezasB, jpar.length, jort.length) },
-    rotB: { H: Hpos(piezasB, piezasA, jort.length, jpar.length) },
+    rotA: conPar('A', piezasA, piezasB, jpar.length, jort.length),
+    rotB: conPar('B', piezasB, piezasA, jort.length, jpar.length),
     flex,
   };
   // las piezas que quedan enteras fuera del molde (columnas que no toman viento) van en un solo aviso

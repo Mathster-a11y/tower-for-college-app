@@ -47,20 +47,30 @@ describe('calar tabiques y tubos', () => {
   });
 });
 
-describe('torre de 34 pisos (planta del PDF)', () => {
-  it('se arma completa: 34 niveles sobre PB, núcleos y pórticos de fachada que toman viento, columnas fuera del molde', async () => {
+describe('torre de 34 pisos (la de Justo y Augusto, ejemplo de la planilla)', () => {
+  it('se arma completa: niveles sobre PB hasta la azotea, piezas en los dos vientos y la planilla calcula', async () => {
     const { ejemploPlanta34 } = await import('./ejemplo34');
     const { calcularPlanilla } = await import('./planilla');
     const p = ejemploPlanta34();
-    expect(p.niveles.filter(n => n.cota > 0)).toHaveLength(34);
-    expect(p.niveles[0].cota).toBeCloseTo(122.4, 6);
+    expect(p.niveles.filter(n => n.cota > 0)).toHaveLength(32);
+    expect(p.niveles[0].cota).toBeCloseTo(118.8, 6);
+    expect(p.calculo?.metodo).toBe('planilla');
     const asig = aPlanilla(p);
-    expect(asig.piezas.filter(z => z.dir === 'A' && z.filaHoja !== null)).toHaveLength(12);              // 6 núcleos y 6 pórticos
-    expect(asig.piezas.filter(z => z.dir === 'A' && z.molde === 'pórtico' && z.filaHoja !== null)).toHaveLength(6);
-    expect(asig.avisos.some(a => a.includes('piezas quedan fuera del molde'))).toBe(true);
+    // la hoja J tiene 20 filas por viento: se llenan y las piezas que sobran se avisan
+    expect(asig.piezas.filter(z => z.dir === 'A' && z.filaHoja !== null)).toHaveLength(20);
+    expect(asig.piezas.filter(z => z.dir === 'B' && z.filaHoja !== null)).toHaveLength(20);
+    // los dos núcleos entran en los dos vientos, arriba (antes, con el viento B, las columnas circulares llenaban las
+    // filas primero y el núcleo T2B quedaba afuera); afuera quedan las columnas de menos J, en orden
+    const fila = (n: string) => asig.piezas.find(z => z.nombre === n)!.filaHoja;
+    expect([fila('T1'), fila('T2'), fila('T1B'), fila('T2B')]).toEqual([0, 1, 0, 1]);
+    expect(['C1', 'C2', 'C18', 'C1B', 'C18B'].map(fila)).toEqual([2, 3, 19, 2, 19]);
+    const afuera = asig.avisos.filter(a => a.includes('Quedan afuera las 5 de menos J'));
+    expect(afuera).toHaveLength(2);
+    expect(afuera[1]).toContain('C19B, C20B, C21B, C22B, C23B');
     const r = calcularPlanilla(asig.datos);
     [r.mnyq.H61, r.mnyq.L99, r.jpar.AY24, r.jort.AY24].forEach(v => expect(Number.isFinite(v)).toBe(true));
-    // las áreas de influencia cubren la losa (39,6 + 0,5) × (18 + 0,5) m, con las columnas
-    expect(p.muros.reduce((s, m) => s + m.areaInf, 0)).toBeGreaterThan(0.95 * 40.1 * 18.5);
+    // cada llamada da una copia nueva (editar el ejemplo abierto no lo cambia)
+    p.muros[0].largo = 99;
+    expect(ejemploPlanta34().muros[0].largo).not.toBe(99);
   });
 });

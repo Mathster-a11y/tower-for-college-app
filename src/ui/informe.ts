@@ -10,11 +10,12 @@
  *   7 · Vistas, plantas y cortes  dibujos del modelo (plantas, cortes, alzados) y capturas del 3D
  *   Anexo                         niveles, muros, reparto por pieza y todos los controles con sus celdas
  */
+import { describirConfig } from '../engine/metodos/tipos';
 import { estado, fmt } from './estado';
 import { AVISO } from '../autoria';
 import { h } from './comp';
 import { carta, type DatosCarta } from './carta';
-import { datosCarta, datosRotoPlanoActual, tablaControles } from './etapas';
+import { datosCarta, datosRotoPlanoActual, tablaControlesImpresa } from './etapas';
 import { dibujoRototraslacion } from './rototraslacion';
 import { tablaValores } from './diagramas';
 import type { Control } from '../engine/verificaciones';
@@ -57,7 +58,7 @@ export function armarInforme(): HTMLElement {
   const p1 = h('section', { class: 'inf-hoja inf-portada' },
     h('div', { class: 'inf-marca' }, `TORRE 3D · Edificios en torre (FAUD-UNMDP) · ${AVISO}`),
     h('h1', {}, p.nombre || 'Proyecto'),
-    h('p', { class: 'inf-sub' }, `${p.alumno ? p.alumno + ' · ' : ''}${hoy} · hormigón ${p.hormigon || 'H30'} · ${estado.fuente === 'guia' ? 'valores Guía/CIRSOC' : 'valores de la planilla'}`));
+    h('p', { class: 'inf-sub' }, `${p.alumno ? p.alumno + ' · ' : ''}${hoy} · hormigón ${p.hormigon || 'H30'} · ${describirConfig(estado.config)}`));
   p1.append(frase(malos.length ? `La torre no verifica ${malos.length} control${malos.length > 1 ? 'es' : ''}: ${malos.slice(0, 3).map(c => c.nombre).join('; ')}${malos.length > 3 ? '…' : ''}. La página 2 dice cuáles y por qué.`
     : `La torre verifica todos los controles${atencion.length ? ` (hay ${atencion.length} para revisar con la cátedra)` : ''}.`));
   const zTop = p.niveles[0]?.cota ?? 0;
@@ -68,7 +69,8 @@ export function armarInforme(): HTMLElement {
     ...cartas.map(({ dc, dir }) => dato(`Flecha azotea ${dir}`, dc.roto ? `${fmt(dc.roto.dTop * 1000, 1)} mm` : '—', `límite h/500 = ${fmt((zTop / 500) * 1000, 0)} mm`)),
     ...cartas.map(({ dc, dir }) => dato(`Vuelco ${dir}: Me / Mv`, fmt(dc.vuelco.coef, 2), 'tiene que ser ≥ 1,5')));
   p1.append(datos);
-  if (cartas[0]) p1.append(carta(cartas[0].dc, 'B', 1100));
+  // portada: la carta C (la torre en el espacio); la A es la lámina principal (página 3) y la D, la de estabilidad (4)
+  if (cartas[0]) p1.append(carta(cartas[0].dc, 'C', 1100));
   doc.append(p1);
 
   // ---- 2 · ¿Verifica?
@@ -110,7 +112,7 @@ export function armarInforme(): HTMLElement {
       const lim = (dc.zTop / 500) * 1000, dTop = dc.roto ? dc.roto.dTop * 1000 : NaN;
       const s = hoja(`5${'ab'[i]}`, `¿Es rígida? ¿Gira? · viento ${dir}`);
       s.append(frase(`La azotea se corre ${fmt(dTop, 1)} mm (el límite es ${fmt(lim, 0)} mm, h/500): ${dTop <= lim ? 'la torre es suficientemente rígida' : 'hay que agregar rigidez'}. ${Math.abs(dp.Mt) > 1e-6 ? `Como el centro de rigidez está a ${fmt(Math.abs(dp.Xr))} m del eje, la planta además gira (Mt = ${fmt(Math.abs(dp.Mt), 0)} tm) y los tabiques del lado alejado trabajan más.` : 'El centro de rigidez está en el eje: la planta no gira, cada pieza toma viento según su J.'}`));
-      s.append(carta(dc, 'C', 1100));
+      s.append(carta(dc, 'B', 1100));
       s.append(dibujoRototraslacion(dp, 4, { ancho: 900, alto: 560 }));
       doc.append(s);
     });
@@ -148,7 +150,7 @@ export function armarInforme(): HTMLElement {
         tablaValores(['Pieza', 'J (m⁴)', '% ΣJ', 'a (m)', 'traslación (t)', 'rotación (t)', 'total (t)'], dp.paralelos.map(x => [x.nombre, x.J, x.frac * 100, x.a, x.tras, x.rot, x.total]), [0, 3, 1, 2, 2, 2, 2]));
     });
   } finally { estado.dir = antes; }
-  an.append(h('h3', {}, 'Controles con sus celdas'), tablaControles(cs));
+  an.append(h('h3', {}, 'Controles con sus celdas'), tablaControlesImpresa(cs));
   an.append(h('p', { class: 'inf-pie' }, `Informe generado con Torre 3D (${AVISO}). La planilla .xlsx escrita por la app recalcula estos valores en Excel.`));
   doc.append(an);
   doc.querySelectorAll('details').forEach(x => { (x as HTMLDetailsElement).open = true; });

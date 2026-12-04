@@ -3,6 +3,7 @@
  * suelo; abajo la lámina M, N y Q, las verificaciones y el rótulo (proyecto, alumno, curso, fecha, hoja).
  * Se dibuja en un SVG con unidades de 0,1 mm y cada carta va anidada a su escala.
  */
+import { describirConfig } from '../engine/metodos/tipos';
 import { estado, fmt } from './estado';
 import { carta } from './carta';
 import { datosCarta } from './etapas';
@@ -36,9 +37,9 @@ export function laminaA3(dir: 'A' | 'B', hoja: number, hojas: number): SVGSVGEle
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'lamina', role: 'img', 'aria-label': `Lámina A3, viento ${dir}` }) as SVGSVGElement;
     svg.append(el('rect', { x: 0, y: 0, width: W, height: H, class: 'lm-fondo' }));
     svg.append(el('rect', { x: M, y: M, width: W - 2 * M, height: H - 2 * M, class: 'lm-marco' }));
-    // fila de arriba: ficha y vuelco
+    // fila de arriba: la torre en el espacio (C, la portada) y el vuelco (D); abajo, la lámina principal (A)
     const x0 = M + 20, wCol = (W - 2 * M - 60) / 2, yA = M + 20, hA = 1340;
-    svg.append(anidar(carta(dc, 'B', 1100), x0, yA, wCol, hA));
+    svg.append(anidar(carta(dc, 'C', 1100), x0, yA, wCol, hA));
     svg.append(anidar(carta(dc, 'D', 1100), x0 + wCol + 20, yA, wCol, hA));
     svg.append(el('line', { x1: M, x2: W - M, y1: yA + hA + 10, y2: yA + hA + 10, class: 'lm-linea' }));
     // fila de abajo: lámina M, N y Q a la izquierda
@@ -50,7 +51,7 @@ export function laminaA3(dir: 'A' | 'B', hoja: number, hojas: number): SVGSVGEle
     const hRot = 470, yRot = H - M - 20 - hRot;
     verificaciones(svg, xR, yB + 10, wR, yRot - yB - 40);
     rotulo(svg, xR, yRot, wR, hRot, {
-      proyecto: p.nombre || 'Proyecto', alumno: p.alumno || '—', dir, fuente: estado.fuente === 'guia' ? 'valores Guía/CIRSOC' : 'valores de la planilla',
+      proyecto: p.nombre || 'Proyecto', alumno: p.alumno || '—', dir, fuente: describirConfig(estado.config),
       hoja: `${hoja} / ${hojas}`, fecha: new Date().toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }), hormigon: p.hormigon || 'H30',
     });
     return svg;
@@ -65,7 +66,7 @@ function verificaciones(svg: SVGSVGElement, x: number, y: number, w: number, h: 
   svg.append(el('text', { x, y: y + 30, class: 'lm-tit' }, 'Verificaciones'));
   const fila = 50, entran = Math.max(1, Math.floor((h - 110) / fila));
   const cols = [x, x + w - 520, x + w - 330, x + w - 150];
-  ['Control', 'Planilla', 'Guía', ''].forEach((t, i) => svg.append(el('text', { x: cols[i] + (i === 1 || i === 2 ? 150 : 0), y: y + 80, class: 'lm-cab', 'text-anchor': i === 1 || i === 2 ? 'end' : 'start' }, t)));
+  ['Control', 'Planilla', ({ cirsoc: 'CIRSOC', fem: 'FEM' } as Record<string, string>)[estado.config.metodo] ?? 'Guía', ''].forEach((t, i) => svg.append(el('text', { x: cols[i] + (i === 1 || i === 2 ? 150 : 0), y: y + 80, class: 'lm-cab', 'text-anchor': i === 1 || i === 2 ? 'end' : 'start' }, t)));
   lista.slice(0, entran).forEach((c, i) => {
     const yy = y + 130 + i * fila;
     if (i % 2 === 0) svg.append(el('rect', { x: x - 8, y: yy - 34, width: w + 8, height: fila, class: 'lm-cebra' }));

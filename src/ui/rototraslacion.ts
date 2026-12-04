@@ -74,8 +74,11 @@ export interface DatosRotoPlano {
   papeles: Record<string, { A: string; B: string }>;
 }
 export type Paso = 1 | 2 | 3 | 4;
+/** qué rótulos llevan las piezas: nombre y valor, solo el valor o ninguno (para leer el dibujo limpio o presentarlo) */
+export type RotulosRoto = 'todos' | 'valores' | 'ninguno';
 
-export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {}, opc: { hasta?: number } = {}): SVGSVGElement {
+export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {}, opc: { hasta?: number; rotulos?: RotulosRoto } = {}): SVGSVGElement {
+  const conNombre = (opc.rotulos ?? 'todos') === 'todos', sinRotulos = opc.rotulos === 'ninguno';
   const id = `rt${nId++}`;
   const ancho = Math.max(420, tam.ancho ?? 640), alto = Math.max(420, tam.alto ?? 560);
   const svg = el('svg', { viewBox: `0 0 ${ancho} ${alto}`, class: `grafico rototrasl paso-${paso}`, role: 'img',
@@ -99,7 +102,7 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
   const conPoligono = paso === 1;
   const mi = 34, md = conPoligono ? Math.min(220, ancho * 0.3) : 30, ms = 30;
   const altoFuni = conPoligono ? alto * 0.36 : 0;
-  const abajo = conPoligono ? altoFuni + 36 : 196;                           // lugar para las flechas que entran por barlovento
+  const abajo = conPoligono ? altoFuni + 36 : 236;                           // lugar para las flechas que entran por barlovento
   const tExt = Math.max(d.T / 2, ...d.paralelos.map(p => Math.abs(p.pos))) + 1;
   const k = Math.min((ancho - mi - md) / (2 * tExt), (alto - ms - abajo) / (d.S + 2));
   const cx = mi + (ancho - mi - md) / 2;
@@ -110,6 +113,10 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
 
   // ---------------------------------------------------------------- planta
   const g = el('g');
+  // rótulos ya puestos (caja aproximada: 7,1 px por letra, la mono de 11,5 px), para que los demás no se les encimen
+  const ocupados: { x0: number; x1: number; y: number }[] = [];
+  const caja = (x: number, texto: string, ancla: string) => { const w = texto.length * 7.1; return ancla === 'middle' ? [x - w / 2, x + w / 2] : ancla === 'end' ? [x - w, x] : [x, x + w]; };
+  const ocupar = (x: number, y: number, texto: string, ancla: string) => { const [x0, x1] = caja(x, texto, ancla); ocupados.push({ x0, x1, y }); };
   svg.append(g);
   // Sentido de giro (marco del viento): W actúa en el eje de simetría (t = 0) y el CR está en t = Xr.
   // Si Xr > 0 el viento queda a la izquierda del CR y la planta gira en sentido horario (en pantalla, rotate > 0).
@@ -142,20 +149,25 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
   const coinciden = Math.abs(d.Xr) < 0.005;
   // cada rótulo del lado opuesto al otro eje, para que no se pisen
   const derecha = d.Xr >= 0;
-  if (!coinciden) g.append(el('text', { x: X(0) + (derecha ? -4 : 4), y: Y(sTop) - 4, class: 'd-eje', 'text-anchor': derecha ? 'end' : 'start' }, 'eje de simetría (W)'));
+  if (!coinciden) { g.append(el('text', { x: X(0) + (derecha ? -4 : 4), y: Y(sTop) - 4, class: 'd-eje', 'text-anchor': derecha ? 'end' : 'start' }, 'eje de simetría (W)')); ocupar(X(0) + (derecha ? -4 : 4), Y(sTop) - 4, 'eje de simetría (W)', derecha ? 'end' : 'start'); }
   g.append(el('line', { x1: xr, x2: xr, y1: Y(sTop), y2: Y(sBot), class: 'rt-inercia' }));
   // con los dos ejes juntos, el rótulo va debajo de la planta (arriba están los nombres de las piezas)
   // (en el paso 1 va debajo de R, más abajo)
-  if (coinciden && paso !== 1) g.append(el('text', { x: xr + 6, y: Y(-d.S / 2) + 16, class: 'd-valor', 'text-anchor': 'start' }, 'los dos ejes coinciden: solo traslación'));
-  else if (!coinciden) g.append(el('text', { x: xr + (derecha ? 4 : -4), y: Y(sTop) - 4, class: 'd-valor', 'text-anchor': derecha ? 'start' : 'end' }, `eje de inercia · e = ${fmt(Math.abs(d.Xr))} m`));
+  if (coinciden && paso !== 1) g.append(el('text', { x: xr + 8, y: Y(d.Yr) + 22, class: 'd-valor', 'text-anchor': 'start' }, 'los dos ejes coinciden: solo traslación'));
+  else if (!coinciden) { const tx = `eje de inercia · e = ${fmt(Math.abs(d.Xr))} m`; g.append(el('text', { x: xr + (derecha ? 4 : -4), y: Y(sTop) - 4, class: 'd-valor', 'text-anchor': derecha ? 'start' : 'end' }, tx)); ocupar(xr + (derecha ? 4 : -4), Y(sTop) - 4, tx, derecha ? 'start' : 'end'); }
   // centro de rigidez
   g.append(el('circle', { cx: xr, cy: Y(d.Yr), r: 5, class: 'rt-cr' }));
-  g.append(el('text', { x: xr + (d.Xr >= 0 ? -30 : 30), y: Y(d.Yr) + 4, 'data-ancla': `${xr} ${Y(d.Yr)}`, class: 'd-valor', 'text-anchor': d.Xr >= 0 ? 'end' : 'start' }, 'CR'));
+  // con el arco del giro (radio 24) alrededor, el nombre va debajo del arco: al costado lo tapan las flechas de las piezas
+  const conArco = paso >= 3 && gira;
+  const crX = conArco ? xr : xr + (d.Xr >= 0 ? -30 : 30), crY = conArco ? Y(d.Yr) + 24 + 15 : Y(d.Yr) + 4, crA = conArco ? 'middle' : d.Xr >= 0 ? 'end' : 'start';
+  g.append(el('text', { x: crX, y: crY, 'data-ancla': `${xr} ${Y(d.Yr)}`, class: 'd-valor', 'text-anchor': crA }, 'CR'));
+  ocupar(crX, crY, 'CR', crA);
   // excentricidad
   if (Math.abs(d.Xr) > 1e-3) {
-    const ye = Y(-d.S / 2) + 18;
+    const ye = paso >= 2 ? Y(-d.S / 2) - 12 : Y(-d.S / 2) + 18;      // con flechas, adentro de la planta (afuera las pisa)
     g.append(el('line', { x1: X(0), x2: xr, y1: ye, y2: ye, class: 'rt-cota' }));
     g.append(el('text', { x: (X(0) + xr) / 2, y: ye - 4, class: 'd-valor', 'text-anchor': 'middle' }, `e = ${fmt(Math.abs(d.Xr))} m`));
+    ocupar((X(0) + xr) / 2, ye - 4, `e = ${fmt(Math.abs(d.Xr))} m`, 'middle');
   }
 
   // ---------------------------------------------------------------- flechas por tabique
@@ -169,16 +181,16 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
     ? `${p.nombre} (perpendicular al viento: no toma traslación)\nJ = ${fmt(p.J, 3)} m⁴ · a = ${fmt(p.a)} m al eje de inercia de la otra dirección\nrotación: ${fmt(Math.abs(p.rot), 2)} t`
     : `${p.nombre}\nJ = ${fmt(p.J, 3)} m⁴ (${fmt(p.frac * 100, 1)} % de ΣJ)\na = ${fmt(p.a)} m del eje de inercia\ntraslación: ${fmt(p.tras, 2)} t\nrotación: ${fmt(p.rot, 2)} t\ntotal: ${fmt(p.total, 2)} t`;
   // rótulos sin superponerse: se corren hacia arriba si chocan
-  const ocupados: { x: number; y: number }[] = [];
   const rotulo = (x0: number, y: number, texto: string, clase = 'd-valor', ancla = 'middle') => {
-    // que no se salga del dibujo por los costados (ancho aproximado del texto: 6 px por letra)
-    const medio = ancla === 'middle' ? texto.length * 3.7 : 0;
+    // que no se salga del dibujo por los costados (ancho aproximado del texto: 6,6 px por letra)
+    const medio = ancla === 'middle' ? texto.length * 3.6 : 0;
     const x = ancla === 'middle' ? Math.min(ancho - 4 - medio, Math.max(4 + medio, x0)) : x0;
-    const choca = (q: number) => ocupados.some(o => Math.abs(o.x - x) < 46 && Math.abs(o.y - q) < 12);
+    const [a0, a1] = caja(x, texto, ancla);
+    const choca = (q: number) => ocupados.some(o => o.x0 < a1 + 6 && a0 - 6 < o.x1 && Math.abs(o.y - q) < 12);
     let yy = Math.max(14, y);
     while (choca(yy) && yy - 12 >= 14) yy -= 12;               // primero hacia arriba, sin salir del dibujo
     if (choca(yy)) { yy = Math.max(14, y); while (choca(yy) && yy + 12 < alto - 4) yy += 12; }   // si no hay lugar, hacia abajo
-    ocupados.push({ x, y: yy });
+    ocupados.push({ x0: a0, x1: a1, y: yy });
     g.append(el('text', { x, y: yy, class: clase, 'text-anchor': ancla }, texto));
   };
 
@@ -189,7 +201,7 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
       const x = X(p.pos), yc = Y(sCentro(p)), L = Math.max(10, (p.J / Jmax) * Lmax);
       g.append(el('line', { x1: x, x2: x, y1: Y(-d.S / 2), y2: Y(sBot), class: 'rt-accion' }));
       g.append(flecha(x, yc - L / 2, x, yc + L / 2, grosor(p.J), 'rt-J', tip(p)));
-      rotulo(x, yc - L / 2 - 6, `${p.nombre} · ${fmt(p.J, p.J < 0.1 ? 3 : 2)}`);
+      if (!sinRotulos) rotulo(x, yc - L / 2 - 6, conNombre ? `${p.nombre} · ${fmt(p.J, p.J < 0.1 ? 3 : 2)}` : fmt(p.J, p.J < 0.1 ? 3 : 2));
     });
     // Determinación gráfica como en la clase 5: los J se ordenan de izquierda a derecha y se ponen uno a
     // continuación del otro (polígono de los J). Los tabiques sobre la misma recta de acción (T1 y T3) van seguidos,
@@ -269,7 +281,7 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
     });
     g.append(el('circle', { cx: O.x, cy: O.y, r: 3.5, class: 'rt-cr' }));
     g.append(el('text', { x: O.x + 6, y: O.y + 4, class: 'd-eje' }, 'O'));
-    g.append(el('text', { x: px - 10, y: PY(W0) + 22, class: 'd-eje' }, 'rayo Oa ∥ lado a'));
+    g.append(el('text', { x: px - 10, y: Math.max(PY(W0) + 22, ...rotIzq.map(q => q + 16)), class: 'd-eje' }, 'rayo Oa ∥ lado a'));   // debajo de las letras de las fuerzas
 
     // ---- funicular: el lado i está en el espacio i, paralelo al rayo Oi; el primero y el último van punteados
     const lados: [{ x: number; y: number }, { x: number; y: number }][] = [[E0, R]];
@@ -291,7 +303,7 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
     verts.forEach(v => g.append(el('circle', { cx: v.x, cy: v.y, r: 2.6, class: 'rt-vertice' })));
     const todo = visible(m);
     if (todo) {
-      // resultante: de R sube por el eje de inercia hasta el CR (como la recta azul de la clase)
+      // resultante: de R sube por el eje de inercia hasta el CR (en la clase, una recta azul; acá en el color del eje: el azul es compresión)
       g.append(el('line', { x1: R.x, x2: R.x, y1: R.y, y2: Y(d.Yr), class: 'rt-resultante' }));
       g.append(flecha(R.x, R.y - 34, R.x, R.y - 3, 3, 'rt-J', `ΣJ = ${fmt(W0, 3)} m⁴`));
       g.append(el('circle', { cx: R.x, cy: R.y, r: 4, class: 'rt-cr' }));
@@ -303,19 +315,26 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
   if (paso >= 2) {
     // fuerzas: flechas debajo de la planta, sobre la recta de acción de cada tabique, entrando por barlovento
     // escala de fuerzas propia de cada paso (la rotación es chica al lado de la traslación)
-    const Fmax = Math.max(1e-9, ...(paso === 2 ? d.paralelos.map(p => Math.abs(p.tras))
-      : paso === 3 ? [...d.paralelos, ...d.perpendiculares].map(p => Math.abs(p.rot))
-        : d.paralelos.map(p => Math.max(Math.abs(p.tras), Math.abs(p.total)))));
-    const Lmax = abajo - 76;
-    const base = Y(-d.S / 2) + 4;
-    // piezas en la misma recta de acción: flechas una al lado de la otra
+    // lo que mide cada flecha en este paso
+    const medida = (p: ElementoPlano) => (paso === 2 ? Math.abs(p.tras) : paso === 3 ? Math.abs(p.rot) : Math.max(Math.abs(p.tras), Math.abs(p.total)));
+    // piezas en la misma recta de acción: flechas en columna, una debajo de la otra, sobre la misma recta
     const grupos = new Map<string, ElementoPlano[]>();
     d.paralelos.forEach(p => { const kk = p.pos.toFixed(2); grupos.set(kk, [...(grupos.get(kk) ?? []), p]); });
-    const corr = new Map<ElementoPlano, number>();
-    grupos.forEach(ps => { const ws = ps.map(p => Math.max(9, grosor(p.J) * 3) + 4); const tot = ws.reduce((a, b) => a + b, 0); let acc = -tot / 2; ps.forEach((p, i) => { corr.set(p, acc + ws[i] / 2); acc += ws[i]; }); });
+    const SEP = 7;
+    // la escala hace entrar la columna más larga (las fuerzas de una recta, una tras otra)
+    const Fmax = Math.max(1e-9, ...[...grupos.values()].map(ps => ps.reduce((s, p) => s + medida(p), 0)),
+      ...(paso === 3 ? d.perpendiculares.map(p => Math.abs(p.rot)) : []));
+    const Lmax = abajo - 116;                                                // abajo de las flechas, la fila de rótulos
+    const base = Y(-d.S / 2) + 4;
+    const desde = new Map<ElementoPlano, number>();
+    grupos.forEach(ps => { let acc = 0; ps.forEach(p => { desde.set(p, acc); acc += (medida(p) / Fmax) * (Lmax - SEP * (ps.length - 1)) + SEP; }); });
+    const escala = (ps: number) => (Lmax - SEP * (ps - 1)) / Lmax;
     d.paralelos.forEach(p => {
-      const x = X(p.pos) + (corr.get(p) ?? 0), w = grosor(p.J);
-      const L = (f: number) => (Math.abs(f) / Fmax) * Lmax;
+      const nG = grupos.get(p.pos.toFixed(2))!.length;
+      const x = X(p.pos), w = grosor(p.J);
+      const base0 = base;
+      { const base = base0 + (desde.get(p) ?? 0);
+      const L = (f: number) => (Math.abs(f) / Fmax) * Lmax * escala(nG);
       const g2 = el('g', { class: 'rt-flecha', 'data-pieza': p.nombre });
       g2.append(el('title', {}, tip(p)));
       g2.append(el('line', { x1: x, x2: x, y1: Y(-d.S / 2), y2: Y(d.S / 2), class: 'rt-accion' }));
@@ -333,17 +352,76 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
         }
       }
       g.append(g2);
+      }
     });
-    ocupados.push({ x: X(0), y: base + Lmax + 14 });
+    ocupados.push({ x0: X(0) - 23, x1: X(0) + 23, y: base + Lmax + 14 });
     // rótulos por recta de acción: nombres juntos y el valor (igual para todos o uno por pieza)
     const valor = (p: ElementoPlano) => (paso === 2 ? `${fmt(p.frac * 100, 1)} %` : paso === 3 ? `${p.rot >= 0 ? '(+)' : '(−)'} ${fmt(Math.abs(p.rot), 1)} t` : `${p.rot >= 0 ? '(+)' : '(−)'} ${fmt(p.total, 1)} t`);
-    [...grupos.values()].sort((a, b) => a[0].pos - b[0].pos).forEach((ps, gi) => {
-      const x = X(ps[0].pos);
-      const vals = [...new Set(ps.map(valor))];
-      const y1 = base + Lmax + 18 + (gi % 2) * 26;                           // alternados para que no se toquen
-      rotulo(x, y1, ps.map(p => p.nombre).join(' · '), 'd-eje');
-      rotulo(x, y1 + 12, vals.length === 1 ? vals[0] : ps.map(valor).join(' / '), 'd-valor');
+    // una fila ordenada de izquierda a derecha debajo de las flechas: cada recta de acción con un rótulo por pieza
+    // («T1B  43,0 %»), corridos para que no se pisen y con una guía fina hasta su flecha
+    const largoF = (p: ElementoPlano) => (medida(p) / Fmax) * Lmax * escala(grupos.get(p.pos.toFixed(2))!.length);
+    const etiquetas = sinRotulos ? [] : [...grupos.values()].sort((a, b) => a[0].pos - b[0].pos).map(ps => {
+      // sin nombres, las piezas de una misma recta con el mismo valor van en un solo renglón
+      const lineas = conNombre ? ps.map(p => ({ nombre: p.nombre, valor: valor(p) })) : [...new Set(ps.map(valor))].map(v => ({ nombre: '', valor: v }));
+      const w = Math.max(...lineas.map(l => (l.nombre.length + l.valor.length + 2) * 7.1)) + 10;
+      return { x: X(ps[0].pos), w, lineas, pie: base + Math.max(...ps.map(p => (desde.get(p) ?? 0) + largoF(p))) + 3 };
     });
+    // el viento W va en la misma fila, en su lugar (eje de simetría)
+    if (!sinRotulos) { const tx = { nombre: 'W', valor: `${fmt(d.Q, 1)} t` }; const xW = X(0), iW = etiquetas.findIndex(e => e.x > xW);
+      etiquetas.splice(iW < 0 ? etiquetas.length : iW, 0, { x: xW, w: (tx.nombre.length + tx.valor.length + 2) * 7.1 + 10, lineas: [tx], pie: base + Lmax + 3 }); }
+    // las filas que hagan falta para que entren (alternadas: con dos, las pares arriba y las impares abajo)
+    const anchoTotal = etiquetas.reduce((a, e) => a + e.w + 6, 0);
+    const nFilas = Math.max(0, Math.min(etiquetas.length, Math.max(1, Math.ceil(anchoTotal / (ancho - 16)))));
+    const filasEt = Array.from({ length: nFilas }, (_, f) => etiquetas.filter((_, i) => i % nFilas === f));
+    let yFila = base + Lmax + 26;
+    filasEt.forEach(fila => {
+      // grupos de rótulos que se tocan: se juntan y se centran en el promedio de sus flechas, sin salir del dibujo
+      type Bloque = { items: typeof fila; x0: number; w: number };
+      let bloques: Bloque[] = fila.map(e => ({ items: [e], x0: e.x - e.w / 2, w: e.w }));
+      const GAP = 6;
+      for (let cambio = true; cambio;) {
+        cambio = false;
+        for (let i = 0; i + 1 < bloques.length; i++) {
+          const a = bloques[i], b = bloques[i + 1];
+          if (a.x0 + a.w + GAP > b.x0) {
+            const items = [...a.items, ...b.items], w = items.reduce((t, e) => t + e.w, 0) + GAP * (items.length - 1);
+            const centro = items.reduce((t, e) => t + e.x, 0) / items.length;
+            bloques.splice(i, 2, { items, x0: centro - w / 2, w }); cambio = true; break;
+          }
+        }
+        bloques = bloques.map(bq => ({ ...bq, x0: Math.max(4, Math.min(ancho - 4 - bq.w, bq.x0)) }));
+      }
+      const altoFila = Math.max(...fila.map(e => e.lineas.length)) * 13 + 6;
+      bloques.forEach(bq => {
+        let xx = bq.x0;
+        bq.items.forEach(e => {
+          const cxE = xx + e.w / 2;
+          g.append(el('path', { d: `M ${e.x} ${e.pie} L ${e.x} ${Math.max(e.pie, yFila - 18)} L ${cxE} ${yFila - 11}`, class: 'rt-guia' }));
+          e.lineas.forEach((l, j) => {
+            const t = el('text', { x: cxE, y: yFila + j * 13, class: 'd-valor rt-rotulo', 'text-anchor': 'middle' });
+            if (l.nombre) t.append(el('tspan', { class: 'rt-rot-nombre' }, l.nombre), el('tspan', { dx: 6 }, l.valor));
+            else t.append(l.valor);
+            g.append(t);
+            ocupados.push({ x0: xx, x1: xx + e.w, y: yFila + j * 13 });
+          });
+          xx += e.w + GAP;
+        });
+      });
+      yFila += altoFila + 4;
+    });
+    // con muchas filas, el dibujo se alarga para que entren
+    if (yFila - 4 > alto) svg.setAttribute('viewBox', `0 0 ${ancho} ${Math.ceil(yFila)}`);
+    // el momento de rotación primero: su rótulo queda fijo junto al arco y los de las piezas lo esquivan
+    if (paso >= 3 && gira) {
+      // arco de 270° desde abajo: horario pasa por la izquierda y termina a la derecha bajando; antihorario, al revés
+      const r = 24, c = { x: xr, y: Y(d.Yr) };
+      const fin = horario ? { x: c.x + r, y: c.y } : { x: c.x - r, y: c.y };
+      const arco = el('path', { d: `M ${c.x} ${c.y + r} A ${r} ${r} 0 1 ${horario ? 1 : 0} ${fin.x} ${fin.y}`, class: 'rt-Mt', 'marker-end': `url(#${id}-tinta)` });
+      arco.append(el('title', {}, `Mt = W · e = ${fmt(d.Q, 1)} · ${fmt(Math.abs(d.Xr))} = ${fmt(Math.abs(d.Mt), 1)} tm, sentido ${horario ? 'horario' : 'antihorario'}`));
+      g.append(arco);
+      // el rótulo, con los demás (que lo esquiven: antes pisaba el de la pieza perpendicular de arriba)
+      rotulo(c.x, c.y - r - 7, `Mt = ${fmt(Math.abs(d.Mt), 0)} tm`, 'd-valor', 'middle');   // arriba del arco, centrado
+    }
     // perpendiculares: solo rotación. La flecha va sobre el muro, a lo largo del muro, con el sentido en que el giro
     // lo empuja: con giro horario, los que están por encima del CR van hacia la derecha y los de abajo, a la izquierda.
     if (paso >= 3) d.perpendiculares.forEach(p => {
@@ -354,22 +432,12 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
       const yc = Y(p.pos) - 9;                                                // apenas por encima del muro, sin taparlo
       const x1 = X(tc) - (sentido * L) / 2, x2 = X(tc) + (sentido * L) / 2;
       g.append(flecha(x1, yc, x2, yc, w, 'rt-rot', tip(p, true) + `\nel giro lo empuja hacia la ${sentido > 0 ? 'derecha' : 'izquierda'}`));
-      rotulo(X(tc), yc - 8, `${p.nombre} ${fmt(Math.abs(p.rot), 1)} t`, 'd-eje');
+      if (!sinRotulos) rotulo(X(tc), yc - 8, conNombre ? `${p.nombre} ${fmt(Math.abs(p.rot), 1)} t` : `${fmt(Math.abs(p.rot), 1)} t`, 'd-eje');
     });
     // viento y momento de rotación
     // W en el eje de simetría, en la franja de las flechas (es la fuerza que las piezas se reparten)
     const yW = base + Lmax;
     g.append(flecha(X(0), yW, X(0), yW - Math.min(Lmax, 46), 2.5, 'rt-W'));
-    rotulo(X(0), yW + 14, `W = ${fmt(d.Q, 1)} t`, 'd-valor');
-    if (paso >= 3 && gira) {
-      // arco de 270° desde abajo: horario pasa por la izquierda y termina a la derecha bajando; antihorario, al revés
-      const r = 24, c = { x: xr, y: Y(d.Yr) };
-      const fin = horario ? { x: c.x + r, y: c.y } : { x: c.x - r, y: c.y };
-      const arco = el('path', { d: `M ${c.x} ${c.y + r} A ${r} ${r} 0 1 ${horario ? 1 : 0} ${fin.x} ${fin.y}`, class: 'rt-Mt', 'marker-end': `url(#${id}-tinta)` });
-      arco.append(el('title', {}, `Mt = W · e = ${fmt(d.Q, 1)} · ${fmt(Math.abs(d.Xr))} = ${fmt(Math.abs(d.Mt), 1)} tm, sentido ${horario ? 'horario' : 'antihorario'}`));
-      g.append(arco);
-      g.append(el('text', { x: c.x + (horario ? -r - 6 : r + 6), y: c.y - r - 4, class: 'd-valor', 'text-anchor': horario ? 'end' : 'start' }, `Mt = ${fmt(Math.abs(d.Mt), 0)} tm`));
-    }
   }
   activarResaltado(svg);
   // paso a paso: el último par agregado queda marcado

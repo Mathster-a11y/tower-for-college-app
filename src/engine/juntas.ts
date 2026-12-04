@@ -15,7 +15,8 @@
  */
 import type { Muro } from './modelo';
 import { tipoDe } from './modelo';
-import { enPlanta } from './perfil';
+import { enPlanta, polilinea } from './perfil';
+import { diferencia } from './poligonos';
 
 export type P = { x: number; y: number };
 export interface Eje { id: string; a: P; b: P; e: number; u: P; n: P; L: number;
@@ -151,9 +152,49 @@ export function huellasLimpias(muros: Muro[], juntas: Junta[], elecciones: Recor
   const fin = (id: string) => { if (!fines.has(id)) fines.set(id, [null, null]); return fines.get(id)!; };
   /** cara de O del lado de q (s = +1) o del lado contrario (s = −1) */
   const cara = (O: Eje, q: P, s: 1 | -1) => { const lado = Math.sign(dot(sub(q, O.a), O.n)) || 1; return { q: add(O.a, mul(O.n, (s * lado * O.e) / 2)), f: O.u }; };
+  // nudos de tres o más muros (sus puntas en un mismo punto): las juntas de a pares dejaban pedazos contados dos veces
+  // (dos muros en línea se pasaban los dos el nudo y el que llegaba se cortaba en la cara del más delgado). Se resuelven
+  // enteros: los muros ordenados por ángulo y cada esquina es el corte de la cara de uno con la del siguiente; el
+  // polígono del nudo es de un solo muro, el que pasa (la regla de las hojas J: el perpendicular al viento, o el más
+  // grueso). Ver ANALISIS_DISENO_MUROS_TIPO_B.md, figuras 3 y 4.
+  const enNudo = new Set<string>(), poligonosNudo: { duenio: string; pg: P[] }[] = [];
+  {
+    const grupos: { p: P; ends: { id: string; k: number }[] }[] = [];
+    juntas.filter(j => j.tipo === 'L').forEach(j => [{ id: j.a, k: j.ka }, { id: j.b, k: j.kb }].forEach(e => {
+      const E = ejes.get(e.id); if (!E) return;
+      const q = e.k ? E.b : E.a;
+      let g = grupos.find(x => dist(x.p, q) <= 0.03);
+      if (!g) { g = { p: q, ends: [] }; grupos.push(g); }
+      if (!g.ends.some(x => x.id === e.id && x.k === e.k)) g.ends.push(e);
+    }));
+    grupos.filter(g => new Set(g.ends.map(e => e.id)).size >= 3).forEach(g => {
+      const O = g.p;
+      const ar = g.ends.map(e => { const E = ejes.get(e.id)!; const u = e.k ? mul(E.u, -1) : E.u; return { ...e, E, u, n: { x: -u.y, y: u.x }, ang: Math.atan2(u.y, u.x) }; }).sort((a, b) => a.ang - b.ang);
+      const n = ar.length, izq: P[] = new Array(n), der: P[] = new Array(n), pg: P[] = [];
+      for (let i = 0; i < n; i++) {
+        const a = ar[i], b = ar[(i + 1) % n];
+        const pa = add(O, mul(a.n, a.E.e / 2)), pb = add(O, mul(b.n, -b.E.e / 2));
+        let c = Math.abs(cruz(a.u, b.u)) > 1e-9 ? corte(pa, a.u, pb, b.u) : null;
+        // (con un ángulo muy agudo la esquina se va lejos: se corta a dos espesores del nudo)
+        const lim = 2 * Math.max(a.E.e, b.E.e);
+        if (c && dist(c, O) > lim) c = null;
+        if (c) { izq[i] = c; der[(i + 1) % n] = c; pg.push(c); }
+        else { izq[i] = pa; der[(i + 1) % n] = pb; pg.push(pa, pb); }      // en línea (o muy agudo): cada uno en su cara
+      }
+      ar.forEach((a, i) => {
+        const d = sub(izq[i], der[i]), L = Math.hypot(d.x, d.y);
+        fin(a.id)[a.k] = L > 1e-9 ? { q: der[i], f: mul(d, 1 / L) } : { q: add(O, mul(a.u, 0)), f: a.n };
+        enNudo.add(`${a.id}|${a.k}`);
+      });
+      // el dueño del nudo: el que pasa contra todos los demás
+      const duenio = ar.map(a => a.E).reduce((m, E) => (quienPasa(m, E, viento) === E ? E : m)).id;
+      if (Math.abs(areaPoligono(pg)) > 1e-9) poligonosNudo.push({ duenio, pg });
+    });
+  }
   juntas.forEach(j => {
     const A = ejes.get(j.a), B = ejes.get(j.b);
     if (!A || !B) return;
+    if (j.tipo === 'L' && enNudo.has(`${j.a}|${j.ka}`) && enNudo.has(`${j.b}|${j.kb}`)) return;   // (resuelta en su nudo)
     const centroA = mul(add(A.a, A.b), 0.5), centroB = mul(add(B.a, B.b), 0.5);
     const el = elecciones[claveJunta(j.a, j.b)];
     if (j.tipo === 'T') { fin(A.id)[j.ka] = cara(B, centroA, 1); return; }
@@ -202,6 +243,26 @@ export function huellasLimpias(muros: Muro[], juntas: Junta[], elecciones: Recor
     const polis = tramos.map(tr => [v(der, tr.desde), v(der, tr.hasta), v(izq, tr.hasta), v(izq, tr.desde)])
       .filter(pg => Math.abs(areaPoligono(pg)) > 1e-8);
     out.set(id, polis);
+  });
+  poligonosNudo.forEach(({ duenio, pg }) => { const l = out.get(duenio); if (l) l.push(pg); else out.set(duenio, [pg]); });
+  // muros curvos (perfiles que no son un rectángulo, hechos con «Camino»): un muro recto que llega a uno curvo se corta
+  // contra él, como en una T (el curvo pasa); antes quedaban superpuestos y la parte común se dibujaba y se pesaba dos veces
+  const curvos = muros.filter(m => tipoDe(m) === 'perfil' && !ejeDeMuro(m)).map(m => {
+    const v = polilinea(enPlanta(m).v, 2, 24);
+    const xs = v.map(q => q.x), ys = v.map(q => q.y);
+    return { anillo: v.map(q => [q.x, q.y] as [number, number]), x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  }).filter(c => c.anillo.length >= 3);
+  if (curvos.length) ejes.forEach((E, id) => {
+    const propios = out.get(id) ?? [[add(E.a, mul(E.n, -E.e / 2)), add(E.b, mul(E.n, -E.e / 2)), add(E.b, mul(E.n, E.e / 2)), add(E.a, mul(E.n, E.e / 2))]];
+    const xs = propios.flat().map(q => q.x), ys = propios.flat().map(q => q.y);
+    const toca = curvos.filter(c => c.x0 <= Math.max(...xs) && c.x1 >= Math.min(...xs) && c.y0 <= Math.max(...ys) && c.y1 >= Math.min(...ys));
+    if (!toca.length) return;
+    const a = propios.map(pg => [pg.map(q => [q.x, q.y] as [number, number])]);
+    const r = diferencia(a as unknown as Parameters<typeof diferencia>[0], ...toca.map(c => [c.anillo] as unknown as Parameters<typeof diferencia>[0])) as unknown as [number, number][][][];
+    const area = (pgs: P[][]) => pgs.reduce((t, pg) => t + Math.abs(areaPoligono(pg)), 0);
+    if (!r) return;
+    const nuevos = r.map(pg => pg[0].slice(0, -1).map(([x, y]) => ({ x, y }))).filter(pg => pg.length >= 3 && Math.abs(areaPoligono(pg)) > 1e-8);
+    if (nuevos.length && Math.abs(area(nuevos) - area(propios)) > 1e-8) out.set(id, nuevos);
   });
   return out;
 }

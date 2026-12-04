@@ -9,9 +9,10 @@
  */
 import type { Camino, Muro, Proyecto, Ubicacion } from './modelo';
 import { cajaMuro, tipoDe } from './modelo';
-import { agruparNodos, copiarNodo, espejarMuro, girarMuro, grupoPorId, muroBloqueado, murosDe, rehacerPiezas, subgrupos } from './grupos';
+import { agruparNodos, copiarNodo, desagruparNodo, espejarMuro, girarMuro, grupoPorId, muroBloqueado, murosDe, rehacerPiezas, subgrupos } from './grupos';
 import type { Punto } from './silueta';
-import { polilinea, desdeEje, escalar as escalarPerfil, girar as girarPerfil, perfilDeMuro, ponerPerfil, trasladar } from './perfil';
+import { nodosMuro } from './dibujo';
+import { polilinea, propiedades, escalar as escalarPerfil, girar as girarPerfil, perfilDeMuro, ponerPerfil, trasladar } from './perfil';
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 export type Seleccion = { m: string[]; g: string[] };
@@ -49,8 +50,49 @@ export type Operacion =
   | { t: 'espejar'; eje: EjeSimetria; c: Punto }
   | { t: 'escalar'; c: Punto; f: number; espesor: boolean };
 
+/**
+ * las cotas pegadas a los muros que se transforman: se guarda adónde va cada punto (con la misma transformación) y,
+ * después de transformar, se lo vuelve a pegar al nodo del muro que quedó ahí. Al girar o espejar, los nodos de un muro
+ * se renumeran (la esquina 0 pasa a ser otra): sin esto la cota saltaba a otra esquina.
+ */
+function seguirCotas(p: Proyecto, ids: Set<string>, f: (q: Punto) => Punto): () => void {
+  const pend: { q: import('./modelo').PuntoCota; destino: Punto }[] = [];
+  for (const c of p.cotas ?? []) for (const q of [c.a, c.b]) if (q.ref && ids.has(q.ref.id)) {
+    const m = p.muros.find(x => x.id === q.ref!.id), n = m ? nodosMuro(m)[q.ref.k] : undefined;
+    pend.push({ q, destino: f(n ? { x: n.x, y: n.y } : { x: q.x, y: q.y }) });
+  }
+  return () => {
+    for (const { q, destino } of pend) {
+      const m = p.muros.find(x => x.id === q.ref!.id); if (!m) continue;
+      const ns = nodosMuro(m);
+      let k = -1, d2 = Infinity;
+      ns.forEach((n, i) => { const d = (n.x - destino.x) ** 2 + (n.y - destino.y) ** 2; if (d < d2) { d2 = d; k = i; } });
+      q.x = r4(destino.x); q.y = r4(destino.y);
+      if (k >= 0 && d2 < 1e-6) q.ref = { id: m.id, k }; else delete q.ref;       // si el nodo ya no está, queda suelta ahí
+    }
+  };
+}
 /** aplica una operación a los muros y grupos de la selección. Devuelve un error si algo está bloqueado. */
 export function aplicar(p: Proyecto, sel: Seleccion, op: Operacion): string | null {
+  const { ids } = resolver(p, sel);
+  if (!ids.size) return aplicarSinCotas(p, sel, op);
+  const gir = (q: Punto, c: Punto): Punto => ({ x: c.x - (q.y - c.y), y: c.y + (q.x - c.x) });
+  const f = (q: Punto): Punto => {
+    if (op.t === 'mover') return { x: q.x + op.dx, y: q.y + op.dy };
+    if (op.t === 'girar') { let r = q; for (let k = 0; k < op.q; k++) r = gir(r, op.c); return r; }
+    if (op.t === 'espejar') {
+      const base: 'x' | 'y' = op.eje === 'x' || op.eje === 'd2' ? 'x' : 'y';
+      const r = base === 'x' ? { x: 2 * op.c.x - q.x, y: q.y } : { x: q.x, y: 2 * op.c.y - q.y };
+      return op.eje === 'd1' || op.eje === 'd2' ? gir(r, op.c) : r;
+    }
+    return { x: op.c.x + (q.x - op.c.x) * op.f, y: op.c.y + (q.y - op.c.y) * op.f };
+  };
+  const despues = seguirCotas(p, ids, f);
+  const err = aplicarSinCotas(p, sel, op);
+  if (!err) despues();
+  return err;
+}
+function aplicarSinCotas(p: Proyecto, sel: Seleccion, op: Operacion): string | null {
   const { ids, grupos } = resolver(p, sel);
   if (!ids.size) return 'No hay nada elegido.';
   if (p.muros.some(m => ids.has(m.id) && muroBloqueado(p, m))) return 'Lo elegido tiene muros bloqueados 🔒: desbloquealos primero.';
@@ -93,25 +135,55 @@ export function comoGrupo(p: Proyecto, sel: Seleccion, contexto: string | null, 
   return agruparNodos(p, sel.m, sel.g, contexto, `${nombre} ${k}`);
 }
 
-/** copia la selección y le aplica una operación (copiar desplazado, girado, espejado…). Devuelve el grupo de la copia. */
-export function copiarCon(p: Proyecto, sel: Seleccion, contexto: string | null, op: Operacion, vinculada: boolean): { id: string; original: string } | { error: string } {
+/**
+ * copia la selección y le aplica una operación (copiar desplazado, girado, espejado…). Devuelve qué quedó elegido
+ * como copia y como original. Sin vincular no arma grupos: los muros sueltos se copian sueltos (los grupos que armó
+ * el usuario se copian como grupos). Vinculada, el original y la copia tienen que ser grupos (copias de un componente).
+ */
+export function copiarCon(p: Proyecto, sel: Seleccion, contexto: string | null, op: Operacion, vinculada: boolean): { copia: Seleccion; original: Seleccion } | { error: string } {
   const g = comoGrupo(p, sel, contexto);
   if ('error' in g) return g;
   const c = copiarNodo(p, g.id, 0, 0, vinculada);
   if ('error' in c) return c;
   const e = aplicar(p, { m: [], g: [c.id] }, op);
-  return e ? { error: e } : { id: c.id, original: g.id };
+  if (e) return { error: e };
+  const [copia] = soltar(p, sel, g.id, [c.id], vinculada);
+  return { copia, original: vinculada ? { m: [], g: [g.id] } : sel };
 }
 
-/** junta el original y sus copias en un grupo «Matriz n» */
-function juntar(p: Proyecto, original: string, copias: string[], nombre: string): string {
-  const padre = grupoPorId(p, original)?.padre ?? null;
-  const k = (p.grupos ?? []).filter(g => g.nombre.startsWith(nombre)).length + 1;
-  const r = agruparNodos(p, [], [original, ...copias], padre, `${nombre} ${k}`);
-  return 'error' in r ? original : r.id;
+/**
+ * Deshace los grupos de paso: si la selección no era un grupo y las copias no son vinculadas, el original y cada
+ * copia vuelven a quedar como muros sueltos (no se arman grupos que el usuario no pidió). Devuelve la selección de
+ * cada copia.
+ */
+function soltar(p: Proyecto, sel: Seleccion, original: string, copias: string[], vinculada: boolean): Seleccion[] {
+  const dePaso = !(sel.g.length === 1 && !sel.m.length);
+  if (vinculada || !dePaso) return copias.map(id => ({ m: [], g: [id] }));
+  const out = copias.map(id => {
+    const ms = p.muros.filter(m => m.gd === id).map(m => m.id);
+    const gs = (p.grupos ?? []).filter(x => x.padre === id).map(x => x.id);
+    desagruparNodo(p, id);
+    return { m: ms, g: gs };
+  });
+  desagruparNodo(p, original);
+  return out;
 }
 
-export interface ResultadoMatriz { grupo: string; copias: number; aviso?: string }
+/** suelta los grupos de paso y devuelve los muros del original y de las copias */
+function fin(p: Proyecto, sel: Seleccion, original: string, copias: string[], vinculada: boolean): string[] {
+  const orig: Seleccion = vinculada || (sel.g.length === 1 && !sel.m.length) ? { m: [], g: [original] } : sel;
+  return murosDeTodo(p, orig, soltar(p, sel, original, copias, vinculada));
+}
+
+/** los muros del original y de las copias */
+function murosDeTodo(p: Proyecto, original: Seleccion, copias: Seleccion[]): string[] {
+  const ids = new Set<string>();
+  [original, ...copias].forEach(s => resolver(p, s).ids.forEach(id => ids.add(id)));
+  return [...ids];
+}
+
+/** «muros»: los del original y de todas las copias (la matriz no arma un grupo: los grupos los arma el usuario) */
+export interface ResultadoMatriz { muros: string[]; copias: number; aviso?: string }
 
 /** matriz rectangular: filas × columnas con paso dx, dy (el original es la de abajo a la izquierda) */
 export function matrizRect(p: Proyecto, sel: Seleccion, contexto: string | null, filas: number, cols: number, dx: number, dy: number, vinculada: boolean): ResultadoMatriz | { error: string } {
@@ -128,7 +200,7 @@ export function matrizRect(p: Proyecto, sel: Seleccion, contexto: string | null,
     aplicar(p, { m: [], g: [c.id] }, { t: 'mover', dx: j * dx, dy: i * dy });
     copias.push(c.id);
   }
-  return { grupo: juntar(p, g.id, copias, 'Matriz'), copias: copias.length };
+  return { muros: fin(p, sel, g.id, copias, vinculada), copias: copias.length };
 }
 
 /** matriz polar: n elementos alrededor de c en un ángulo total (360° = vuelta entera). «girar»: las copias giran con el ángulo */
@@ -155,7 +227,7 @@ export function matrizPolar(p: Proyecto, sel: Seleccion, contexto: string | null
     }
     copias.push(cp.id);
   }
-  return { grupo: juntar(p, g.id, copias, 'Matriz polar'), copias: copias.length, aviso: girar && !puedeGirar ? 'Las copias no giran: con este ángulo quedarían en diagonal (los giros libres llegan con los elementos diagonales).' : undefined };
+  return { muros: fin(p, sel, g.id, copias, vinculada), copias: copias.length, aviso: girar && !puedeGirar ? 'Las copias no giran: con este ángulo quedarían en diagonal (los giros libres llegan con los elementos diagonales).' : undefined };
 }
 
 // ------------------------------------------------------------------ caminos
@@ -225,6 +297,20 @@ export function unirCaminos(cs: Camino[], tol = 0.01): { v: Camino['v']; cerrado
   return { v: v.map(q => ({ x: r4(q.x), y: r4(q.y), ...(q.b ? { b: q.b } : {}), ...(q.c1 ? { c1: q.c1, c2: q.c2 } : {}) })), cerrado };
 }
 
+/** dirección (unitaria) con la que termina un camino abierto, o null si tiene un solo punto */
+export function tangenteFinal(v: Camino['v']): Punto | null {
+  const n = v.length; if (n < 2) return null;
+  const a = v[n - 2], b = v[n - 1];
+  if (a.c1 && a.c2) { const dx = b.x - a.c2.x, dy = b.y - a.c2.y, L = Math.hypot(dx, dy); if (L > 1e-9) return { x: dx / L, y: dy / L }; }
+  const th = 4 * Math.atan(a.b ?? 0), dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy); if (L < 1e-9) return null;
+  const c = Math.cos(th / 2), s = Math.sin(th / 2);
+  return { x: (dx * c - dy * s) / L, y: (dx * s + dy * c) / L };
+}
+/** bulge del arco que sale de a con la dirección t (tangente al tramo anterior) y llega a b */
+export function bulgeTangente(t: Punto, a: Punto, b: Punto): number {
+  const dx = b.x - a.x, dy = b.y - a.y, phi = Math.atan2(t.x * dy - t.y * dx, t.x * dx + t.y * dy);
+  return Math.abs(Math.abs(phi) - Math.PI) < 1e-6 ? 0 : Math.tan(phi / 2);
+}
 /** bulge del arco que va de a a b pasando por m (b = tan(θ/4), θ con signo) */
 export function bulgeTresPuntos(a: Punto, m: Punto, b: Punto): number {
   const ax = a.x - m.x, ay = a.y - m.y, bx = b.x - m.x, by = b.y - m.y;
@@ -276,7 +362,7 @@ export function matrizCamino(p: Proyecto, sel: Seleccion, contexto: string | nul
   for (let k = 1; k < n; k++) { const cp = copiarNodo(p, g.id, 0, 0, o.vinculada); if ('error' in cp) return cp; copias.push(cp.id); }
   ub(g.id, 0, true);
   copias.forEach((id, i) => ub(id, i + 1, false));
-  return { grupo: juntar(p, g.id, copias, 'Matriz sobre camino'), copias: copias.length };
+  return { muros: fin(p, sel, g.id, copias, o.vinculada), copias: copias.length };
 }
 
 // ------------------------------------------------------------------ alinear y distribuir
@@ -332,11 +418,96 @@ export function perfilDesdeCamino(p: Proyecto, c: Camino, gd?: string): { id: st
   p.muros.push(m);
   return { id: m.id };
 }
-/** muro (perfil) de espesor e a lo largo de un camino abierto: el eje es el camino */
-export function muroSobreCamino(p: Proyecto, c: Camino, e: number, gd?: string): { id: string } | { error: string } {
-  if (c.cerrado) return { error: 'Para un muro sobre el camino, el camino tiene que estar abierto.' };
-  const pf = desdeEje(puntosCamino(c, 3), e);
-  if (!pf) return { error: 'No se pudo armar el muro (espesor o camino inválidos).' };
+/** justificación de un muro sobre un camino: el camino es la cara izquierda, el eje o la cara derecha del muro */
+export type Justificacion = 'izq' | 'eje' | 'der';
+export interface Tramo { a: Punto; b: Punto; bulge: number }
+const tangIni = (t: Tramo) => { const th = 4 * Math.atan(t.bulge), dx = t.b.x - t.a.x, dy = t.b.y - t.a.y, L = Math.hypot(dx, dy) || 1, c = Math.cos(-th / 2), s = Math.sin(-th / 2); return { x: (dx * c - dy * s) / L, y: (dx * s + dy * c) / L }; };
+const tangFin = (t: Tramo) => { const th = 4 * Math.atan(t.bulge), dx = t.b.x - t.a.x, dy = t.b.y - t.a.y, L = Math.hypot(dx, dy) || 1, c = Math.cos(th / 2), s = Math.sin(th / 2); return { x: (dx * c - dy * s) / L, y: (dx * s + dy * c) / L }; };
+/** tramos del camino: rectas y arcos; las Bézier se parten en rectas */
+export function tramosDe(v: Camino['v'], cerrado: boolean): Tramo[] {
+  const n = v.length, out: Tramo[] = [];
+  for (let i = 0; i < (cerrado ? n : n - 1); i++) {
+    const a = v[i], b = v[(i + 1) % n];
+    if (a.c1 && a.c2) { const pts = polilinea([{ x: a.x, y: a.y, c1: a.c1, c2: a.c2 }, { x: b.x, y: b.y }], 3, 24).slice(0, 24); pts.push({ x: b.x, y: b.y }); for (let k = 1; k < pts.length; k++) out.push({ a: pts[k - 1], b: pts[k], bulge: 0 }); }
+    else if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-9) out.push({ a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, bulge: a.b ?? 0 });
+  }
+  return out;
+}
+/** un arco partido en rectas de a lo sumo 3° */
+function partirArco(t: Tramo): Tramo[] {
+  const pts = polilinea([{ x: t.a.x, y: t.a.y, b: t.bulge }, { x: t.b.x, y: t.b.y }], 3).slice(0, -1);
+  pts.push({ x: t.b.x, y: t.b.y });
+  return pts.slice(1).map((q, k) => ({ a: pts[k], b: q, bulge: 0 }));
+}
+/**
+ * Curva paralela al camino a la distancia d (positiva hacia la izquierda del sentido de avance). Los arcos siguen
+ * siendo arcos (mismo centro y mismo ángulo, radio ± d), las rectas se cortan en inglete. Si un arco no llega
+ * tangente a su vecino, se parte en rectas cortas para poder cortarlo en inglete.
+ */
+export function paralelaTramos(ts: Tramo[], d: number, cerrado: boolean): { v: Camino['v'] } | { error: string } {
+  const n = ts.length, tangente = (i: number, j: number) => { const u = tangFin(ts[i]), w = tangIni(ts[j]); return Math.abs(u.x * w.y - u.y * w.x) < 2e-3 && u.x * w.x + u.y * w.y > 0; };
+  const izq = (t: Punto) => ({ x: -t.y, y: t.x });
+  const ini: Punto[] = [], fin: Punto[] = [];
+  for (const t of ts) {
+    const ni = izq(tangIni(t)), nf = izq(tangFin(t));
+    ini.push({ x: t.a.x + ni.x * d, y: t.a.y + ni.y * d });
+    fin.push({ x: t.b.x + nf.x * d, y: t.b.y + nf.y * d });
+    if (t.bulge) {
+      // radio del arco paralelo: el centro queda a la izquierda si el arco gira en sentido antihorario
+      const th = 4 * Math.atan(t.bulge), c = Math.hypot(t.b.x - t.a.x, t.b.y - t.a.y), R = c / (2 * Math.abs(Math.sin(th / 2)));
+      const Rn = R - Math.sign(th) * d;
+      if (Rn < 1e-4) return { error: `El espesor no entra en una curva de radio ${R.toFixed(2).replace('.', ',')} m: el muro se cerraría sobre sí mismo.` };
+    }
+  }
+  const pts: Punto[] = [];
+  const unir = (i: number, j: number): Punto => {
+    if (tangente(i, j)) return { x: (fin[i].x + ini[j].x) / 2, y: (fin[i].y + ini[j].y) / 2 };
+    // inglete: corte de las dos rectas paralelas
+    const p1 = fin[i], u = tangFin(ts[i]), p2 = ini[j], w = tangIni(ts[j]), den = u.x * w.y - u.y * w.x;
+    if (Math.abs(den) < 1e-9) return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    const s = ((p2.x - p1.x) * w.y - (p2.y - p1.y) * w.x) / den;
+    return { x: p1.x + u.x * s, y: p1.y + u.y * s };
+  };
+  for (let i = 0; i < n; i++) pts.push(i === 0 ? (cerrado ? unir(n - 1, 0) : ini[0]) : unir(i - 1, i));
+  if (!cerrado) pts.push(fin[n - 1]);
+  return { v: pts.map((q, i) => ({ x: r4(q.x), y: r4(q.y), ...(i < n && ts[i].bulge ? { b: ts[i].bulge } : {}) })) };
+}
+/** tramos listos para desfasar: los arcos que no llegan tangentes a una esquina se parten en rectas cortas */
+export function tramosListos(v: Camino['v'], cerrado: boolean): Tramo[] {
+  const ts = tramosDe(v, cerrado), n0 = ts.length;
+  const tg = (i: number, j: number) => { const u = tangFin(ts[i]), w = tangIni(ts[j]); return Math.abs(u.x * w.y - u.y * w.x) < 2e-3 && u.x * w.x + u.y * w.y > 0; };
+  const partir = ts.map((t, i) => !!t.bulge && (((i > 0 || cerrado) && !tg((i - 1 + n0) % n0, i)) || ((i < n0 - 1 || cerrado) && !tg(i, (i + 1) % n0))));
+  return ts.flatMap((t, i) => (partir[i] ? partirArco(t) : [t]));
+}
+/**
+ * Perfil de un muro de espesor e que sigue un camino (rectas, arcos y Bézier). Con «just» el camino es la cara
+ * izquierda del muro (el muro queda a su izquierda), el eje o la cara derecha. Abierto: los extremos se cierran en
+ * recto. Cerrado: queda un anillo (perfil con hueco). Los arcos quedan exactos.
+ */
+export function perfilSobreCamino(c: Pick<Camino, 'v' | 'cerrado'>, e: number, just: Justificacion = 'eje'): import('./perfil').Perfil | { error: string } {
+  if (!(e > 0)) return { error: 'El espesor tiene que ser mayor que cero.' };
+  const ts = tramosListos(c.v, c.cerrado);
+  if (!ts.length) return { error: 'El camino necesita al menos dos puntos.' };
+  const dI = just === 'izq' ? e : just === 'eje' ? e / 2 : 0, dD = dI - e;
+  const L = dI ? paralelaTramos(ts, dI, c.cerrado) : { v: paralelaCero(ts, c.cerrado) };
+  const R = dD ? paralelaTramos(ts, dD, c.cerrado) : { v: paralelaCero(ts, c.cerrado) };
+  if ('error' in L) return L;
+  if ('error' in R) return R;
+  if (c.cerrado) {
+    const aL = Math.abs(propiedades({ v: L.v }).A), aR = Math.abs(propiedades({ v: R.v }).A);
+    return aL >= aR ? { v: L.v, huecos: [R.v] } : { v: R.v, huecos: [L.v] };
+  }
+  // cara derecha de ida, cara izquierda de vuelta (los arcos de vuelta cambian de signo y pasan al vértice anterior)
+  const m = L.v.length, vuelta = L.v.map((_q, i) => { const q = L.v[m - 1 - i], prev = L.v[m - 2 - i]; return { x: q.x, y: q.y, ...(i < m - 1 && prev.b ? { b: -prev.b } : {}) }; });
+  const v = [...R.v.map((q, i) => (i === R.v.length - 1 ? { x: q.x, y: q.y } : q)), ...vuelta.map((q, i) => (i === vuelta.length - 1 ? { x: q.x, y: q.y } : q))];
+  return { v: v.filter((q, i) => { const s = v[(i + 1) % v.length]; return Math.hypot(q.x - s.x, q.y - s.y) > 1e-5; }) };
+}
+const paralelaCero = (ts: Tramo[], cerrado: boolean): Camino['v'] => [...ts.map(t => ({ x: r4(t.a.x), y: r4(t.a.y), ...(t.bulge ? { b: t.bulge } : {}) })), ...(cerrado ? [] : [{ x: r4(ts[ts.length - 1].b.x), y: r4(ts[ts.length - 1].b.y) }])];
+/** muro (perfil) de espesor e a lo largo de un camino, con el camino como cara izquierda, eje o cara derecha */
+export function muroSobreCamino(p: Proyecto, c: Camino, e: number, gd?: string, just: Justificacion = 'eje'): { id: string } | { error: string } {
+  const pf = perfilSobreCamino(c, e, just);
+  if ('error' in pf) return pf;
+  if (Math.abs(propiedades(pf).A) < 1e-6) return { error: 'No se pudo armar el muro (espesor o camino inválidos).' };
   const m = muroPerfil(p, pf, gd);
   p.muros.push(m);
   return { id: m.id };
@@ -350,6 +521,7 @@ export function girarLibre(p: Proyecto, sel: Seleccion, c: Punto, grados: number
   if (!ids.size) return { error: 'No hay nada elegido.' };
   if (p.muros.some(m => ids.has(m.id) && muroBloqueado(p, m))) return { error: 'Lo elegido tiene muros bloqueados 🔒.' };
   const a = (grados * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
+  const despues = seguirCotas(p, ids, q => ({ x: c.x + (q.x - c.x) * cs - (q.y - c.y) * sn, y: c.y + (q.x - c.x) * sn + (q.y - c.y) * cs }));
   let convertidos = 0;
   p.muros = p.muros.map(m => {
     if (!ids.has(m.id)) return m;
@@ -360,5 +532,6 @@ export function girarLibre(p: Proyecto, sel: Seleccion, c: Punto, grados: number
     const { pegadoA: _a, pegadoB: _b, rolA: _ra, rolB: _rb, ...resto } = m; void _a; void _b; void _ra; void _rb;
     return ponerPerfil({ ...resto, pegadoA: '', pegadoB: '' } as Muro, trasladar(g, c.x, c.y));
   });
+  despues();
   return { convertidos };
 }

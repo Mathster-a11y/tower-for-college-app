@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 480" width="980" height="480">
+<defs><pattern id="rayado" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#e8890c" fill-opacity="0.35"/><line x1="0" y1="0" x2="0" y2="7" stroke="#e8890c" stroke-width="2.4"/></pattern>
+<marker id="flecha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6670"/></marker></defs>
+<rect width="980" height="480" fill="#ffffff"/>
+<text x="24" y="32" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="16" font-weight="600" fill="#1f2933">Figura 5 · Extensión de un muro: tres maneras de alargar el muro grueso 1 m más allá de la esquina</text>
+<clipPath id="r8"><rect x="24" y="60" width="300" height="330"/></clipPath><g clip-path="url(#r8)">
+<polygon points="143.39,289.29 143.39,111.73 112.78,111.73 112.78,301.53" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="112.78,301.53 311.76,301.53 311.76,289.29 143.39,289.29" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<line x1="128.08" y1="295.41" x2="128.08" y2="111.73" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="128.08" y1="295.41" x2="311.76" y2="295.41" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<circle cx="128.08" cy="295.41" r="4.5" fill="#7b4fa0" stroke="#fff" stroke-width="1.5"/>
+</g>
+<text x="34" y="412" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">Antes: una L</text>
+<text x="34" y="432" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">nudo en (0, 0)</text>
+<clipPath id="r9"><rect x="344" y="60" width="300" height="330"/></clipPath><g clip-path="url(#r9)">
+<polygon points="463.39,356.63 463.39,111.73 432.78,111.73 432.78,356.63" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="463.39,301.53 631.76,301.53 631.76,289.29 463.39,289.29" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="432.78,356.63 463.39,356.63 463.39,301.53 432.78,301.53" fill="#7b4fa0" stroke="#7b4fa0" stroke-width="1.4" stroke-linejoin="round" fill-opacity="0.35"/>
+<line x1="448.08" y1="356.63" x2="448.08" y2="111.73" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<line x1="448.08" y1="295.41" x2="631.76" y2="295.41" stroke="#6b7280" stroke-width="1" stroke-dasharray="6 4" stroke-linecap="round"/>
+<circle cx="448.08" cy="295.41" r="4.5" fill="#7b4fa0" stroke="#fff" stroke-width="1.5"/>
+<text x="466.45" y="332.14" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#7b4fa0" text-anchor="start" font-weight="600">ext = 1,00 m</text>
+</g>
+<text x="354" y="412" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">Tipo B: ext_inicio = 1 m</text>
+<text x="354" y="432" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">el nudo no se mueve; el muro sigue de largo</text>
+<text x="354" y="450" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">y el otro se corta contra su cara (contrafuerte)</text>
+<clipPath id="r10"><rect x="664" y="60" width="300" height="330"/></clipPath><g clip-path="url(#r10)">
+<polygon points="770.19,362.38 953.86,301.16 949.65,289.66 765.97,350.88" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" fill-opacity="0.9"/>
+<polygon points="752.78,362.76 783.39,362.76 783.39,111.73 752.78,111.73" fill="#cfd7de" stroke="#3d4b57" stroke-width="1.4" stroke-linejoin="round" />
+<polygon points="768.08,301.53 951.76,301.53 951.76,289.29 768.08,289.29" fill="none" stroke="#9aa5b1" stroke-width="1.4" stroke-linejoin="round" stroke-dasharray="4 4"/>
+<circle cx="768.08" cy="356.63" r="5" fill="#e8890c" stroke="#fff" stroke-width="1.5"/>
+<circle cx="768.08" cy="295.41" r="3.5" fill="#9aa5b1" stroke="#fff" stroke-width="1.5"/>
+<text x="789.51" y="359.69" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#e8890c" text-anchor="start" font-weight="600">el nudo se movió</text>
+<text x="835.43" y="267.86" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start" font-weight="400">el vecino se inclina</text>
+</g>
+<text x="674" y="412" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#1f2933">Lo que hay que evitar (Revit)</text>
+<text x="674" y="432" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">estirar arrastra la punta compartida</text>
+<text x="674" y="450" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif" font-size="12.5" fill="#5b6670" text-anchor="start">y deforma al vecino (o rompe la unión)</text>
+</svg>

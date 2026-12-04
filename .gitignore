@@ -5,4 +5,4 @@ dist
 dist-unico
 /*.png
 tools/figuras/.salida
-__pycache__/
+dist2

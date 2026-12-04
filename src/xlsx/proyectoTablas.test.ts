@@ -7,6 +7,7 @@ import { piezaTipo } from '../engine/piezasTipo';
 import { ponerPerfil } from '../engine/perfil';
 import { proyectoDesdeTablas, tablasProyecto } from './proyectoTablas';
 import { escribirLibro, leerLibro } from './tablas';
+import { leerProyecto } from '../engine/lector';
 
 /** el proyecto sin claves vacías (undefined, null) ni marcas falsas opcionales, para comparar */
 const canon = (p: Proyecto) => JSON.parse(JSON.stringify(p, (k, v) => (v === null || v === undefined || (v === false && ['bloq', 'oculto', 'portico', 'espejo'].includes(k)) ? undefined : v)));
@@ -15,9 +16,12 @@ async function idaYVuelta(p: Proyecto) {
   const tablas = tablasProyecto(p);
   const hojas = await leerLibro(await escribirLibro(tablas));
   // la base es otro proyecto: todo tiene que salir de las tablas
-  const r = proyectoDesdeTablas(hojas, ejemploAsimetrico());
+  const r = proyectoDesdeTablas(hojas, { ...ejemploAsimetrico(), calculo: null });
   expect(r).not.toBeNull();
   expect(r!.avisos).toEqual([]);
+  // lo que sale de las tablas pasa el lector único sin errores ni reparaciones
+  const l = leerProyecto(r!.proyecto);
+  expect(l.ok ? l.avisos.filter(a => !/ningún piso/.test(a)) : l.errores).toEqual([]);   // el proyecto «completo» tiene a propósito un muro que no está en ningún piso
   return r!.proyecto;
 }
 
@@ -44,9 +48,18 @@ function completo(): Proyecto {
   p.cotas = [{ id: 'K1', tipo: 'h', d: 1.5, a: { x: -4, y: 2, ref: { id: 'M5', k: 1 } }, b: { x: 4, y: 2 } }];
   p.guias = [{ id: 'L1', t: 'recta', p: { x: 0, y: 0 }, ang: 90, eje: 'A', deEjes: true }, { id: 'L2', t: 'circulo', c: { x: 1, y: 1 }, r: 3 }];
   p.areasAuto = p.niveles[3].cota;
+  p.lofts = [{ id: 'LF1', cotas: [p.niveles[6].cota, p.niveles[2].cota], tipo: 'suave', giro: 15 }, { id: 'LF2', cotas: [p.niveles[9].cota, p.niveles[8].cota, p.niveles[7].cota], bl: false }];
   p.juntas = { 'M5|M6': 'pasaA', 'M8|M9': 'inglete' };
   p.exo = { tipo: 'E', separacion: 1.5, modulo: 5, columna: { b: 0.6, e: 0.04 }, diagonal: { b: 0.35, e: 0.016 }, viga: { b: 0.45, e: 0.025 }, E: 2.1e7, sigmaAdm: 14000, limiteH: 1000,
     uniones: { columna: 'articulada', base: 'articulada' }, viento: 'fachada', pesoPropio: false, pisoInicio: 2, mastil: { b: 1.2, e: 0.05 }, barras: { C3: { relA: true, sec: { b: 0.3, e: 0.0125 } }, D2: { quitar: true } }, nuevas: [{ clase: 'diagonal', a: [-9, 6], b: [9, 12] }] };
+  p.perfilTorre = { puntos: [{ h: 0, fx: 1 }, { h: 0.5, fx: 1.1, fy: 0.9, dx: 1 }, { h: 1, fx: 0.7 }], suave: true, giro: 30 };
+  p.carpinteriaRetiro = 0.3;
+  p.paneleria = { modulo: 1.5, antepecho: 0.9, intermedios: 1, regla: 'fijo', origen: 'inicio', desfase: 0.25, alabeoMax: 0.015, caras: [{ id: '270°·0°·8.0', tipo: 'opaca' }, { id: '0°·0°·10.0', modulo: 2 }], dintel: 0.45, parteluces: 2, marco: { cara: 0.06, prof: 0.15 } };
+  p.niveles[2].carpManual = true; p.niveles[2].carpVoladizo = true;
+  p.carpinteriaFija = true;
+  p.envolvente = { planta: [{ x: -9, y: -7 }, { x: 9, y: -7, b: 0.3 }, { x: 9, y: 7 }, { x: -9, y: 7 }], perfil: { puntos: [{ h: 0, fx: 1 }, { h: 1, fx: 0.8 }] }, planos: [{ id: 'P1', eje: 'x', a: { w: -10, z: 30 }, b: { w: 10, z: 50 } }] };
+  p.carpinteriaTramos = [{ desde: 0, modo: 'sin' }, { desde: 3, modo: 'losa', retiro: 0.3, forma: 'plana' }, { desde: 40, modo: 'continua', retiro: 0.25, forma: 'curva' }];
+  p.exo!.zonas = [{ desde: 0, tipo: 'E' }, { desde: 30, tipo: 'A', modulo: 6, vanos: 2 }];
   p.nombre = 'Torre «completa» & cía'; p.alumno = 'Ana';
   return p;
 }
@@ -120,5 +133,45 @@ describe('aberturas en T3D Muros', () => {
     const r = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(p))), ejemploGuia())!;
     expect(r.proyecto.muros[0].aberturas).toEqual(p.muros[0].aberturas);
     expect(r.proyecto.muros[1].refLado).toBe(-1);
+  });
+});
+
+describe('exoesqueleto y torre inclinada en las tablas', () => {
+  it('los ejemplos reales del exo y una torre inclinada vuelven iguales (T3D Exo, corrimientos y perfil)', async () => {
+    const { ejemploHearst, ejemploHancock } = await import('../engine/ejemplosExo');
+    const { aplicarPerfil, formaPerfil, medidasNiveles } = await import('../engine/perfilTorre');
+    for (const p of [ejemploHearst(), ejemploHancock()]) {
+      const r = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(p))), ejemploGuia())!;
+      expect(r.proyecto.exo).toEqual(p.exo);
+    }
+    // las losas apoyadas en el exo (franja, peso y sobrecarga)
+    const conLosas = ejemploHearst(); conLosas.exo!.losas = { franja: 6, qD: 0.45, qL: 0.25 };
+    const rl = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(conLosas))), ejemploGuia())!;
+    expect(rl.proyecto.exo!.losas).toEqual({ franja: 6, qD: 0.45, qL: 0.25 });
+    // ficha F: núcleo con outriggers
+    const outr = ejemploGuia(); outr.exo = { ...ejemploHearst().exo!, tipo: 'F', nucleo: 9, outriggers: [20.5, 41], cinturon: false, columnasCara: 6, notas: undefined, cortes: undefined, pasoH: undefined };
+    const ro = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(outr))), ejemploGuia())!;
+    expect(ro.proyecto.exo).toEqual(outr.exo);
+    // columnas compuestas: el relleno de la columna y el de un tramo vuelven
+    const comp = ejemploGuia(); comp.exo = { ...outr.exo!, columna: { b: 0.8, e: 0.03, relleno: 45 }, tramos: [{ clase: 'columna', desde: 30, sec: { b: 0.6, e: 0.025, relleno: 45 } }] };
+    const rc = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(comp))), ejemploGuia())!;
+    expect(rc.proyecto.exo!.columna).toEqual({ b: 0.8, e: 0.03, relleno: 45 });
+    expect(rc.proyecto.exo!.tramos).toEqual(comp.exo.tramos);
+    // qué contorno sigue el exo (el del exo y el de la malla) vuelve
+    const sig = ejemploGuia(); sig.exo = { ...outr.exo!, tipo: 'M', sigue: 'losas', malla: { patron: 'diagrid', nudos: 18, sigue: 'carpinteria' } };
+    const rs = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(sig))), ejemploGuia())!;
+    expect(rs.proyecto.exo!.sigue).toBe('losas');
+    const lad = ejemploGuia(); lad.exo = { ...sig.exo, lado: 'dentro' };
+    expect(proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(lad))), ejemploGuia())!.proyecto.exo!.lado).toBe('dentro');
+    expect(rs.proyecto.exo!.malla!.sigue).toBe('carpinteria');
+    // ficha T: tubo en tubo, con su paso y la eficiencia de las alas
+    const tt = ejemploGuia(); tt.exo = { ...outr.exo!, tipo: 'T', pasoCol: 2.5, alaTubo: 0.7 };
+    const rt = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(tt))), ejemploGuia())!;
+    expect(rt.proyecto.exo).toEqual(tt.exo);
+    const g = ejemploGuia(), ms = medidasNiveles(g), H = Math.max(...ms.map(m => m.z)), b = ms.find(m => m.z === 0)!;
+    const pf = formaPerfil('inclinada', b.B, b.L, H), inc = { ...g, niveles: aplicarPerfil(g, pf).niveles, perfil: pf };
+    const r = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(inc))), ejemploGuia())!;
+    expect(r.proyecto.niveles.map(n => n.dy ?? 0)).toEqual(inc.niveles.map(n => n.dy ?? 0));
+    expect(r.proyecto.perfil).toEqual(pf);
   });
 });

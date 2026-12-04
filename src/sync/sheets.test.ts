@@ -24,7 +24,7 @@ describe('sincronización con Google Sheets', () => {
     let recibido: Lectura | null = null;
     const c = new SincroSheets('https://script.google.com/macros/s/X/exec', { remoto: l => { recibido = l; }, estado: () => {} }, fetchFn);
     expect(await c.conectar(() => paquete(p, {}))).toBe('escrito');
-    expect(s.tablas.map(t => t.nombre)).toEqual(['T3D Proyecto', 'T3D Niveles', 'T3D Muros', 'T3D Contornos', 'T3D Grupos', 'T3D Huecos de losa', 'T3D Caminos', 'T3D Cotas', 'T3D Guías']);
+    expect(s.tablas.map(t => t.nombre)).toEqual(['T3D Proyecto', 'T3D Niveles', 'T3D Muros', 'T3D Contornos', 'T3D Grupos', 'T3D Huecos de losa', 'T3D Caminos', 'T3D Cotas', 'T3D Guías']);   // «T3D Lofts» va solo si hay lofts
     // sin cambios en la hoja no trae nada (tampoco su propia escritura)
     expect(await c.revisar()).toBe(false);
     // a mano: el muro M1 pasa a medir 5 m y la velocidad del viento a 50 m/s
@@ -50,5 +50,26 @@ describe('sincronización con Google Sheets', () => {
     const b = new SincroSheets('u', { remoto: () => { leido = true; }, estado: () => {} }, fetchFn);
     expect(await b.conectar(() => paquete(p, {}))).toBe('leido');
     expect(leido).toBe(true);
+  });
+});
+
+describe('script de Apps Script anterior', () => {
+  it('si no conoce «T3D Exo», se reintenta sin esa hoja y se avisa', async () => {
+    const { SincroSheets, paquete } = await import('./sheets');
+    const { ejemploHearst } = await import('../engine/ejemplosExo');
+    const enviados: string[][] = [];
+    const fetchFn = async (_url: string, init?: RequestInit) => {
+      const cuerpo = JSON.parse(String(init?.body ?? '{}'));
+      const nombres = (cuerpo.tablas ?? []).map((t: { nombre: string }) => t.nombre);
+      enviados.push(nombres);
+      const j = nombres.includes('T3D Exo') ? { error: 'Tabla no permitida: T3D Exo' } : { version: 7 };
+      return new Response(JSON.stringify(j), { status: 200 });
+    };
+    let aviso = '', error = false;
+    const c = new SincroSheets('https://script.google.com/macros/s/X/exec', { remoto: () => {}, estado: (t, e) => { aviso = t; error = !!e; } }, fetchFn);
+    await c.escribir(paquete(ejemploHearst(), {}));
+    expect(enviados).toHaveLength(2);
+    expect(enviados[0]).toContain('T3D Exo'); expect(enviados[1]).not.toContain('T3D Exo');
+    expect(aviso).toMatch(/versión anterior/); expect(error).toBe(true);
   });
 });

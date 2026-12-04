@@ -10,7 +10,20 @@ import { propiedades, tiras } from './perfil';
 export interface Sitio {
   V: number; Kd: number; I: number; zg: number; alfa: number; Kzt: number; G: number;
   Cpb: number; Cps: number; GCpi: number;
+  /**
+   * parapeto o baranda por encima de la última losa (m; vacío = 0). En M,NyQ la fila de la azotea lleva como altura
+   * de influencia medio entrepiso más el parapeto (la planilla dice «corregir primer valor según corresponda»).
+   */
+  parapeto?: number | null;
 }
+
+/**
+ * vértice de un contorno (losa o carpintería): el lado que sale de este vértice es recto, un arco (b: bulge de AutoCAD)
+ * o una Bézier cúbica (c1 y c2: puntos de control)
+ */
+export type VerticeContorno = { x: number; y: number; b?: number; c1?: { x: number; y: number }; c2?: { x: number; y: number } };
+/** losas reales que carga un nivel: las de los pisos que junta (1 si no dice), o ninguna si es un nivel sin losa */
+export const losasDeNivel = (n: { pisos?: number | null; sinLosa?: boolean | null }) => (n.sinLosa ? 0 : Math.max(1, Math.round(n.pisos ?? 1)));
 
 export interface Nivel {
   nombre: string;
@@ -30,12 +43,36 @@ export interface Nivel {
    * rectángulo B × L. Cada vértice puede llevar «b» (bulge, como en AutoCAD): el tramo que sale de ese vértice es un
    * arco de círculo con b = tan(ángulo / 4); b = 0 es recto.
    */
-  silueta?: { x: number; y: number; b?: number }[] | null;
+  silueta?: VerticeContorno[] | null;
   /**
    * contorno de la carpintería (cerramiento) del nivel; vacío = el del nivel de arriba. Su caja da el a máx
    * (ancho) y el b máx (largo) del perfil al que se le aplica el viento; B y L se cargan a mano.
    */
-  carpinteria?: { x: number; y: number; b?: number }[] | null;
+  carpinteria?: VerticeContorno[] | null;
+  /** la silueta de este nivel se editó a mano: el perfil, los lofts y el plano de corte no la tocan (vacío = no) */
+  manual?: boolean | null;
+  /**
+   * nivel sin losa (cúpula, corona, remate, mástil): solo carpintería. No se dibuja la losa y no suma peso de losa (cuenta
+   * 0 losas en CIRSOC, FEM, la Guía y los libros); el viento sigue con su B y L y su carpintería. La planilla de la
+   * cátedra no cambia (vacío = con losa)
+   */
+  sinLosa?: boolean | null;
+  /**
+   * lo común a la losa de abajo y la de arriba se partió en varias piezas: la carpintería es la más grande y el resto
+   * queda sin carpintería (se avisa). Lo calculan los tramos «por piso»; no va al Excel
+   */
+  carpinteriaPartida?: { piezas: number; area: number } | null;
+  /** la carpintería de este piso se editó a mano: los tramos no la recalculan (vacío = no) */
+  carpManual?: boolean | null;
+  /** la carpintería a mano sale de lo común a propósito (un vidrio en voladizo, un atrio): no se avisa (vacío = no) */
+  carpVoladizo?: boolean | null;
+  /**
+   * torre de perfil variable (editor del perfil): cuánto se corre el nivel entero respecto de PB, en x y en y (m).
+   * La planta (muros y contornos) sigue en sus coordenadas; el nivel se corre como un todo (torre inclinada). Vacío = 0
+   */
+  dx?: number | null; dy?: number | null;
+  /** barandas en los lados elegidos del borde de la losa (solo dibujo; barandas.ts); vacío = sin barandas */
+  barandas?: import('./barandas').Barandas | null;
 }
 
 /** un tramo de espesor: desde la cota «desde» (m) hacia arriba, espesor «e» (m) */
@@ -74,9 +111,22 @@ export interface Muro {
    * referencia queda quieta y el muro crece hacia el otro lado.
    */
   refLado?: 1 | -1 | null;
+  /**
+   * extensiones (tabiques): cuánto sigue el muro más allá de su nudo, en la punta de menor x (o y) y en la otra (m, ≥ 0).
+   * El largo, el centro y todo el cálculo ya incluyen la extensión (es hormigón de verdad); el nudo, donde se encuentra
+   * con los demás muros, queda en la punta menos la extensión. Al cambiarla, el nudo no se mueve y el muro sigue de
+   * largo (contrafuerte): el muro que llegaba a esa punta pasa a cortarse contra su cara.
+   */
+  extIni?: number | null;
+  extFin?: number | null;
   /** cota donde arranca el muro (vacío = en la fundación) y donde termina (vacío = en la azotea) */
   zDesde?: number | null;
   zHasta?: number | null;
+  /**
+   * solo de gravedad: el muro no forma pieza a propósito (un núcleo que lleva solo peso, como en las torres con
+   * exoesqueleto o diagrid, que toman todo el viento). No cambia ningún cálculo: solo saca el aviso «no forma pieza»
+   */
+  soloGravedad?: boolean | null;
   /**
    * papel del muro en el molde de la hoja J, elegido a mano para cada viento (vacío = el que propone la app):
    * alma (izquierda), alma der., ala sup., ala inf. o fuera (no entra al molde)
@@ -103,6 +153,11 @@ export interface Muro {
    * el cálculo usa el J de la sección más débil (ver aberturas.ts)
    */
   aberturas?: import('./aberturas').Abertura[] | null;
+  /**
+   * qué J lleva a la planilla un elemento calado: «entero» (como la cátedra: las aberturas no cambian el J; por defecto)
+   * o «corte» (la sección más débil, cortada por las aberturas)
+   */
+  caladoJ?: 'entero' | 'corte' | null;
   /**
    * perfil irregular (tipo «perfil»): contorno cerrado con rectas, arcos y Bézier, y sus huecos, con los vértices
    * respecto del baricentro (x, y). largo, espesor y dir son los de su caja (para las tablas).
@@ -231,14 +286,31 @@ export function entraEnCalculo(m: Muro, zFund: number, zTop: number): boolean {
   return m.llega && (m.zDesde ?? zFund) <= zFund + 1e-6 && (m.zHasta ?? zTop) > 1e-6;
 }
 
+/**
+ * Clasificación de una pieza para la hoja J: automática (la app decide), tabique singular, compuesta simétrica (doble T:
+ * columnas B a K), compuesta asimétrica (W a AI), tubo circular (S, T), pórtico (AO a AU) o elemento especial (oblicuos,
+ * curvos, calados y cualquier sección: va como rectángulo equivalente, con su geometría en la hoja «Elementos especiales»)
+ */
+export type ClasePieza = 'auto' | 'singular' | 'simetrica' | 'asimetrica' | 'tubo' | 'portico' | 'especial';
+export const NOMBRE_CLASE: Record<ClasePieza, string> = {
+  auto: 'Automática', singular: 'Tabique singular', simetrica: 'Compuesta simétrica', asimetrica: 'Compuesta asimétrica',
+  tubo: 'Tubo circular', portico: 'Pórtico', especial: 'Elemento especial',
+};
+
+/** una vista guardada de la etapa «Vista 3D» (lo que se ve y la cámara); no cambia ningún cálculo */
+export interface VistaGuardadaProyecto { nombre: string; pr: Record<string, unknown>; camara: { pos: [number, number, number]; obj: [number, number, number]; zoom: number } }
 export interface Proyecto {
   version: 1;
+  /** vistas guardadas de la etapa «Vista 3D» */
+  vistas3d?: VistaGuardadaProyecto[] | null;
   nombre: string;
   alumno: string;
   sitio: Sitio;
   niveles: Nivel[];
   /** b1: lado de la fundación paralelo al viento A · a1: perpendicular (M,NyQ N80 y N81) */
-  fundacion: { b1: number; a1: number };
+  fundacion: { b1: number; a1: number;
+    /** tensión admisible del suelo (kg/cm²), dato del estudio geotécnico (CIRSOC 401, art. 7.4); vacío = 2,5 como la guía */
+    sigmaAdm?: number | null };
   /** hormigón de los tabiques: su número es la resistencia característica σbk en MPa (H30 → 300 kg/cm²) */
   hormigon: string;
   muros: Muro[];
@@ -254,10 +326,77 @@ export interface Proyecto {
   huecosLosa?: HuecoLosa[];
   /** encuentros entre muros: qué pasa en cada junta («A|B» → inglete, pasa A o pasa B); vacío = el convenio por defecto */
   juntas?: Record<string, 'inglete' | 'pasaA' | 'pasaB'>;
+  /**
+   * cómo entran al cálculo los encuentros entre muros: «diseño» (vacío) = la sección del dibujo, con los encuentros
+   * resueltos a tope (A) o a inglete (B), sin contar dos veces lo que se pisa; «escuadra» (D) = cada muro como un
+   * rectángulo a escuadra que no toca a ningún otro elemento (columnas enteras), y la cuña que queda, espacio muerto
+   */
+  encuentrosCalculo?: 'escuadra' | null;
+  /** ya se ordenaron los grupos por pieza (piezasGrupos.gruposPorPieza): lo que se agrupe o desagrupe después se respeta */
+  gruposPorPieza?: 1;
   /** cota del nivel cuyas áreas de influencia se copian solas a «Área inf.» al cambiar la planta (vacío = a mano) */
   areasAuto?: number | null;
-  /** exoesqueleto de acero por fuera de la fachada (etapa 08); vacío = sin exoesqueleto */
+  /**
+   * Rototraslación: par de tabiques perpendiculares al viento que trabajan juntos contra el giro (dos muros cerca uno
+   * del otro). Van en las filas 28–29 de la hoja del viento («USAR SOLAMENTE PARA DOS TABIQUES»), con los brazos desde
+   * su punto medio, en vez de las filas 31–50. Clave: el viento de la hoja (A = cara mayor); valor: los nombres de las
+   * dos piezas del otro viento. Vacío = el bloque general.
+   */
+  parPerp?: { A?: [string, string] | null; B?: [string, string] | null };
+  /**
+   * clasificación de cada pieza elegida por el usuario (por nombre de pieza; vacío = automática) y si entra al cálculo
+   * del J (enJ: false = no va a la hoja J; sus muros quedan fuera del cálculo en ese viento)
+   */
+  clasesPieza?: Record<string, { clase?: ClasePieza | null; enJ?: boolean | null }>;
+  /** exoesqueleto de acero en el perímetro, por fuera de la fachada o detrás de la piel (etapa 08); vacío = sin exoesqueleto */
   exo?: import('./exo').ExoDef | null;
+  /** el perfil de la torre dibujado en el editor (Diseño → Perfil); los niveles guardan lo que escribió (B, L, dx, dy) */
+  perfil?: import('./perfilTorre').PerfilTorre | null;
+  /**
+   * lofts de losas (como el Loft de Rhino): se eligen dos o más losas sección y las siluetas de las losas que quedan
+   * entre ellas salen de interpolarlas en altura (ver loft.ts); se vuelven a aplicar solos con cada cambio
+   */
+  lofts?: import('./loft').Loft[];
+  /** perfil de la torre en alzado: la planta de cada losa sale de la del nivel base escalada, girada y corrida (perfil_torre.ts) */
+  perfilTorre?: import('./perfil_torre').PerfilTorre | null;
+  /** la carpintería de cada nivel sigue a su losa, desfasada hacia adentro estos metros (vacío = a mano) */
+  carpinteriaRetiro?: number | null;
+  /** carpintería por tramos de altura: sin, por losa (de losa a losa) o continua (carpinteria.ts); manda sobre «carpinteriaRetiro» */
+  carpinteriaTramos?: import('./carpinteria').TramoCarpinteria[];
+  /** la carpintería no sigue a las losas: los tramos no la recalculan y las losas se editan sin tocarla (vacío = sigue) */
+  carpinteriaFija?: boolean | null;
+  /** la envolvente diseñada aparte de las losas: la usan los tramos «Envolvente» (vacío = la piel sigue el borde de las losas) */
+  envolvente?: import('./envolvente').Envolvente | null;
+  /** panelería de la carpintería: montantes cada «modulo» m, antepecho opaco y travesaños intermedios (vacío = sin paneles) */
+  paneleria?: import('./carpinteria').Paneleria | null;
+  /** planos que recortan las losas (la corona a 45° del Citicorp), dibujados en el corte de la torre (planos_corte.ts) */
+  planosCorte?: import('./planos_corte').PlanoCorte[];
+  /**
+   * cómo se calcula este proyecto: método (planilla, guía…), versión de la planilla y armado de las piezas, más la
+   * versión de las fórmulas con la que se guardó. Va dentro del proyecto para que el archivo dé los mismos resultados
+   * en cualquier computadora; vacío = lo que la app usaba antes (ver metodos/tipos.ts, CONFIG_POR_DEFECTO)
+   */
+  calculo?: (Partial<import('./metodos/tipos').ConfigCalculo> & { formulas?: string }) | null;
+  /** datos del viento según CIRSOC 102-25 (métodos CIRSOC y FEM): ciudad, categoría de riesgo, exposición…; vacío = por defecto */
+  cirsoc102?: import('./cargas/cirsoc102').DatosCirsoc102 | null;
+  /** cargas gravitatorias según CIRSOC 101-25 (métodos CIRSOC y FEM); vacío = por defecto */
+  cirsoc101?: import('./cargas/cirsoc101').DatosCirsoc101 | null;
+  /** datos del hormigón para la verificación CIRSOC 201 (recubrimiento, exposición) y el límite de deriva; vacío = por defecto */
+  cirsoc201?: import('./metodos/cirsoc').DatosCirsoc201 | null;
+  /**
+   * contexto urbano: los edificios vecinos, para los simuladores de viento (túnel 2D y 3D). No entra en ningún método
+   * de cálculo ni en el Excel. Vacío = la torre aislada
+   */
+  contexto?: { edificios: EdificioVecino[] } | null;
+}
+/** edificio vecino: su contorno en planta (m, en las coordenadas de la planta del proyecto) y su altura sobre PB (m) */
+export interface EdificioVecino {
+  id: string; nombre: string; v: { x: number; y: number }[]; altura: number;
+  /**
+   * retiros: los tramos de arriba, de abajo hacia arriba. Cada uno va desde la altura del anterior (el primero, desde
+   * «altura») hasta la suya, con su propio contorno (normalmente más chico). Sin retiros, un prisma.
+   */
+  retiros?: { v: { x: number; y: number }[]; altura: number }[];
 }
 /** hueco de la losa: rectángulo (o contorno) en la planta, de un nivel a otro (vacío = en todos los pisos) */
 export interface HuecoLosa { id: string; nombre: string; v: { x: number; y: number }[]; zDesde?: number | null; zHasta?: number | null }
@@ -302,6 +441,8 @@ export function ejemploAsimetrico(): Proyecto {
   const p = ejemploGuia();
   return {
     ...p, nombre: 'Ejemplo de la guía: T5 aislado (rototraslación)',
+    // ejemplo solo para la planilla: con CIRSOC no verifica (deriva y armadura) y no se redimensiona
+    calculo: { ...p.calculo, metodo: 'planilla' },
     muros: p.muros.filter(m => m.id !== 'M6' && m.id !== 'M7').map(m => (m.id === 'M5' ? { ...m, largo: 4, pegadoB: '' } : m)),
   };
 }
@@ -336,28 +477,33 @@ export function ejemploCiticorp(): Proyecto {
   // la mitad del peso de cada losa (47,85² = 2290 m²) baja por el núcleo y la otra mitad por las cuatro supercolumnas
   const col = (id: string, x: number, y: number, piezaA: string, piezaB: string): Muro =>
     ({ id, dir: 'Y', x, y, largo: 7.3, ladoY: 7.3, espesor: 0.6, tipo: 'tubo-rect', llega: true, areaInf: 286, piezaA, pegadoA: '', piezaB, pegadoB: '', zHasta: base });
-  const cortes = [8, 16, 24, 32, 40, 48, 56].map(z);
+  // el último módulo sube hasta la cima: la corona inclinada es estructura (si no, queda colgada de columnas sueltas)
+  const cortes = [...[8, 16, 24, 32, 40, 48, 56].map(z), 278.6];
   return {
+    // abre con CIRSOC: los ejemplos cumplen el reglamento (con la Planilla el exo es un estudio aparte)
+    calculo: { metodo: 'cirsoc' },
     version: 1,
     nombre: 'Citicorp Center (Nueva York, 1977) · modelo aproximado',
     alumno: '',
     sitio: { V: 49, Kd: 0.85, I: 1, zg: 457, alfa: 5, Kzt: 1, G: 0.85, Cpb: 0.8, Cps: -0.5, GCpi: 0.18 },
     niveles,
-    fundacion: { b1: lado, a1: lado },
+    // sobre la roca de Manhattan (esquisto): código de edificación de Nueva York, roca intermedia, 20 t/ft² ≈ 19,5 kg/cm²
+    fundacion: { b1: lado, a1: lado, sigmaAdm: 19.5 },
     hormigon: 'H40',
     muros: [
       // núcleo octogonal de 63 × 72 ft (19,2 × 21,9 m) como un tubo rectangular; solo gravedad (sin pieza)
-      { id: 'N1', dir: 'Y', x: 0, y: 0, largo: 19.2, ladoY: 21.9, espesor: 0.6, tipo: 'tubo-rect', llega: true, areaInf: 1145, piezaA: '', pegadoA: '', piezaB: '', pegadoB: '' },
+      { id: 'N1', dir: 'Y', x: 0, y: 0, largo: 19.2, ladoY: 21.9, espesor: 0.6, tipo: 'tubo-rect', llega: true, areaInf: 1145, piezaA: '', pegadoA: '', piezaB: '', pegadoB: '', soloGravedad: true },
       col('S1', 0, d, 'S1', 'S1B'), col('S2', d, 0, 'S2', 'S2B'), col('S3', 0, -d, 'S3', 'S3B'), col('S4', -d, 0, 'S4', 'S4B'),
     ],
     exo: {
       tipo: 'E', separacion: 0, modulo: 8, pisoInicio: 1, cortes, cuartos: true, esquinaCortada: true, limiteH: 450,
       // mástil 60 × 30 in en la base, 18 in de profundidad arriba del piso 40: tubos cuadrados equivalentes (supuesto)
       // secciones dimensionadas con la app (botón «Dimensionar» de la etapa 08); las reales no están publicadas
-      mastil: { b: 2.0, e: 0.125 }, tramos: [{ clase: 'mastil', desde: z(40), sec: { b: 1.8, e: 0.08 } }],
+      mastil: { b: 2.2, e: 0.15 }, tramos: [{ clase: 'mastil', desde: z(40), sec: { b: 1.8, e: 0.1 } }],
+      losas: { franja: 6.4, qD: 0.45, qL: 0.25 },
       // debajo del cajón, el mástil es la supercolumna de 24 × 24 ft (cuatro barras): cajón de acero equivalente (pared supuesta)
-      mastilBase: { hasta: base, sec: { b: 7.3, e: 0.05 } },
-      diagonal: { b: 1.0, e: 0.04 }, viga: { b: 1.4, e: 0.08 }, columna: { b: 2.0, e: 0.125 },
+      mastilBase: { hasta: base, sec: { b: 7.3, e: 0.065 } },
+      diagonal: { b: 1.4, e: 0.06 }, viga: { b: 1.4, e: 0.08 }, columna: { b: 2.2, e: 0.15 },
       E: 2.1e7, sigmaAdm: 14000, uniones: { diagonal: 'articulada', viga: 'rigida', columna: 'rigida', base: 'empotrada' },
       notas: [
         '59 pisos y techo a 915 ft (279 m) (Wikipedia, «Citigroup Center»); el plano de elevación dice 914′-0″ (278,6 m).',
@@ -365,14 +511,16 @@ export function ejemploCiticorp(): Proyecto {
         'Cuatro supercolumnas de 24 × 24 ft (7,3 m) a media cara, de 112 ft (Wikipedia; el plano: 114 ft = 34,75 m). Acá son tubos de hormigón equivalentes (pared de 0,60 m, supuesta) y son las piezas de la planilla en la base abierta.',
         'Seis módulos de chevrones de 8 pisos por cara, sin columna en las esquinas en el tope de cada módulo (Wikipedia): en la app la columna de esquina termina un piso abajo del nudo. Columnas a los cuartos de cada cara que bajan a las diagonales a medio módulo, con una viga a medio módulo (plano de elevación). Pisos de 13′-4″ (4,064 m) leídos del plano: el sexto módulo termina en el piso 56, a 229,82 m.',
         'Los pisos 8 y 9 son el cajón de transición (Wikipedia: el piso 9 es un reticulado; el plano: cajón de 2 pisos): acá un solo nivel a 34,75 m, para que entren los 49 niveles de la planilla.',
-        'Mástil de 60 in de ancho y 30 in de profundidad, 18 in arriba del piso 40; diagonales de 14 in y cordón de 36 in (Wikipedia). La app usa tubos cuadrados: las secciones salen del botón «Dimensionar» (control del curso y CIRSOC 301) (el mástil y las esquinas de 2,00 m, las diagonales de 1,00 m, el cordón de 1,40 m; arriba del piso 40 el mástil se afina a 1,80 m). Con el viento del CIRSOC, la flecha h/500 del curso y sin el amortiguador, hacen falta barras más grandes que las de 14 in: no son las de la obra.',
-        'Debajo del cajón, el mástil es la supercolumna (24 × 24 ft): un cajón de acero equivalente de 7,30 m con pared de 5 cm (supuesto).',
-        'Control de orden de magnitud: la torre real tiene 24 000 t cortas de acero (≈ 21 800 t, Wikipedia, con vigas y losas); el exo dimensionado de la app pesa unas 32 500 t (tubos cuadrados de catálogo y viento del CIRSOC: más pesado que la obra).',
+        'Mástil de 60 in de ancho y 30 in de profundidad, 18 in arriba del piso 40; diagonales de 14 in y cordón de 36 in (Wikipedia). La app usa tubos cuadrados: las secciones salen del botón «Dimensionar» (control del curso y CIRSOC 301) con las losas apoyadas (el mástil y las esquinas de 2,20 m con chapa de 150 mm, las diagonales de 1,40 m, el cordón de 1,40 m; arriba del piso 40 el mástil se afina a 1,80 m). Con el viento del CIRSOC, la flecha h/500 del curso y sin el amortiguador, hacen falta barras más grandes que las de 14 in: no son las de la obra.',
+        'Debajo del cajón, el mástil es la supercolumna (24 × 24 ft): un cajón de acero equivalente de 7,30 m con pared de 6,5 cm (supuesto; con 5 cm no alcanza cuando las losas apoyan en el exo).',
+        'Control de orden de magnitud: la torre real tiene 24 000 t cortas de acero (≈ 21 800 t, Wikipedia, con vigas y losas); el exo dimensionado de la app, con las losas apoyadas, pesa unas 42 500 t (tubos cuadrados de catálogo, viento del CIRSOC y sin el amortiguador: bastante más pesado que la obra).',
+        'Las losas apoyan en el exo: una franja de 6,4 m junto a cada fachada: así el exo lleva la otra mitad de cada losa (47,85² ≈ 2290 m²; 1145 m² por piso), con 0,45 t/m² de peso (losa colaborante con contrapiso, cielorraso e instalaciones) y 0,25 t/m² de sobrecarga de oficinas (unas 50 lb/ft²): supuestos. Entran 1,2 D + 1,6 L y 1,2 D + 0,5 L + 1,6 W.',
         'Núcleo octogonal de 63 × 72 ft que lleva la mitad del peso (Wikipedia; no dice el material): acá un tubo de hormigón sin pieza (no toma viento).',
         'Corona: techo a 45° que sube 160 ft (49 m) sobre el último piso, con el amortiguador de 400 t (Wikipedia).',
         '1978: uniones abulonadas; con el viento a 45° no alcanzaban y se soldaron chapas de 2 in en más de 200 uniones (Wikipedia; NIST 2019 lo revisó). Diagonales articuladas = abulonadas.',
         'Viento: CIRSOC 102 con V = 49 m/s y exposición de centro de ciudad (supuesto).',
         'Flecha objetivo h/450, no la h/500 del curso: con la geometría de la obra (las esquinas no llegan al tope de cada módulo) y los tubos del catálogo la azotea se corre unos h/480. El edificio real tiene además el amortiguador de 400 t para el movimiento. Con la marca de «esquina cortada» apagada, la torre llega a h/500.',
+        'Criterio CIRSOC: el último módulo del exo sube hasta la cima (la corona inclinada es estructura; sin ella, la corona quedaba en columnas sueltas y un piso se corría 1/25). Con eso el exo dimensionado pesa unas 46 000 t y la deriva de servicio de la azotea da unos 240 mm (límite 557 mm). Fundación sobre la roca de Manhattan: código de Nueva York, roca intermedia, 20 t/ft² ≈ 19,5 kg/cm².',
       ],
     },
   };

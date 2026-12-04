@@ -84,14 +84,17 @@ export function motivoNoTransformable(p: Proyecto, m: Muro, contexto: string | n
 /**
  * Las piezas armadas (insertadas de la biblioteca o agrupadas en el panel de piezas, m.grupo) pasan a ser también
  * grupos del Esquema: cerrados, se mueven enteros y para tocar un muro suelto hay que entrar con doble clic. Envuelve en
- * un grupo cada pieza que todavía no tiene el suyo (todos sus muros en el mismo grupo del Esquema, sin nada más).
- * Devuelve cuántas piezas envolvió.
+ * un grupo cada pieza de dos o más muros que todavía no tiene el suyo (todos sus muros en el mismo grupo del Esquema,
+ * sin nada más). «por»: las piezas armadas (m.grupo) o las piezas de cálculo del viento A (m.piezaA). Devuelve cuántas
+ * piezas envolvió.
  */
-export function envolverPiezas(p: Proyecto, nombres: (grupo: string, ms: Muro[]) => string = g => `Pieza ${g}`): number {
+export function envolverPiezas(p: Proyecto, nombres: (grupo: string, ms: Muro[]) => string = g => `Pieza ${g}`, por: 'grupo' | 'calculo' = 'grupo', solo?: string): number {
   const porPieza = new Map<string, Muro[]>();
-  p.muros.forEach(m => { if (m.grupo) porPieza.set(m.grupo, [...(porPieza.get(m.grupo) ?? []), m]); });
+  p.muros.forEach(m => { const k = por === 'grupo' ? m.grupo : m.piezaA; if (k) porPieza.set(k, [...(porPieza.get(k) ?? []), m]); });
   let n = 0;
   porPieza.forEach((ms, g) => {
+    if (solo !== undefined && g !== solo) return;
+    if (ms.length < 2) return;                                               // un solo muro: se elige con un clic, sin grupo
     const gd = ms[0].gd ?? null;
     if (ms.some(m => (m.gd ?? null) !== gd)) return;                       // repartida en grupos distintos: se deja
     if (gd !== null) {
@@ -143,6 +146,25 @@ export function desagruparNodo(p: Proyecto, gid: string): string | null {
   p.grupos!.forEach(h => { if (h.padre === gid) { if (g.padre) h.padre = g.padre; else delete h.padre; } });
   p.grupos = p.grupos!.filter(x => x.id !== gid);
   return null;
+}
+
+/** deshace el grupo y todos los que tiene adentro: todos sus muros quedan sueltos en el nivel del grupo */
+export function desagruparTodo(p: Proyecto, gid: string): string | null {
+  const g = grupoPorId(p, gid);
+  if (!g) return 'No existe el grupo.';
+  const sub = subgrupos(p, gid);
+  const bloq = sub.map(s => grupoPorId(p, s)).find(x => x && grupoBloqueado(p, x.id));
+  if (bloq) return `${bloq.nombre} está bloqueado: desbloquealo primero.`;
+  // de adentro hacia afuera, para que cada uno suelte su contenido en el de arriba
+  for (const s of sub.reverse()) { const e = desagruparNodo(p, s); if (e) return e; }
+  return null;
+}
+
+/** deshace varios grupos de una vez (los que no se puedan quedan; devuelve el primer aviso) */
+export function desagruparVarios(p: Proyecto, gids: string[], todo = false): { hechos: number; error: string | null } {
+  let hechos = 0, error: string | null = null;
+  for (const id of gids) { if (!grupoPorId(p, id)) continue; const e = todo ? desagruparTodo(p, id) : desagruparNodo(p, id); if (e) error ??= e; else hechos++; }
+  return { hechos, error };
 }
 
 /** borra el grupo con todo lo que tiene (no si está bloqueado) */
