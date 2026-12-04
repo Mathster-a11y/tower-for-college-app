@@ -47,6 +47,7 @@ const PERMITIDAS: [string, string][] = [
   ['src/ui/ecuaciones/imprimir.ts', 'cond.innerHTML = `${/^[≤≥<>=]/.test(n.control.cond.trim())'],
   ['src/ui/ecuaciones/imprimir.ts', 's.innerHTML = `${simbolo(n.sim)} · ${esc(n.titulo)}`;'],
   ['src/ui/ecuaciones/imprimir.ts', 'c.innerHTML = conSimbolos(n.control!.cond,'],
+  ['src/ui/informeAnalitico.ts', "t.innerHTML = esc(s).replace(/&lt;(\\/?)(sub|sup|b)&gt;/g, '<$1$2>');"],   // esc() y después solo sub, sup y b
 ];
 
 function archivos(dir: string): string[] {

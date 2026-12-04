@@ -31,7 +31,7 @@ import type { NivelVerificacion } from './tipos';
 /** los datos de la planilla con la hoja de viento traducida al 102-25 */
 export function datosCirsoc(d: PlanillaDatos, w: Viento102): PlanillaDatos {
   const e = EXPOSICIONES[w.exposicion];
-  const I = w.Ke * (2.41 / 2.01) * (10 / KN_POR_T);
+  const I = w.Ke * (2.41 / 2.01) * (10 / KN_POR_T) * (w.factorViento ?? 1);
   return { ...d, viento: { ...d.viento, V: w.V, Kd: w.Kd, I, zg: e.zg, alfa: e.alfa, Kzt: w.Kzt, G: w.A.Gusado, Cpb: 0.8, Cps: w.A.Cps, GCpi: w.GCpi } };
 }
 

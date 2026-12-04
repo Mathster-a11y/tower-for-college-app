@@ -118,10 +118,12 @@ export interface DatosCirsoc102 {
   beta?: number;
   /** recurrencia del viento de servicio (años): 5, 10, 25, 50, 100, 200 o 500 */
   recurrenciaServicio?: number;
+  /** factor sobre las presiones del viento (1 = las del reglamento): lo usa el margen de capacidad (capacidad.ts) */
+  factorViento?: number;
 }
 export const DATOS_102_POR_DEFECTO: Required<DatosCirsoc102> = {
   ciudad: 'Mar del Plata', Vmanual: null, categoria: 'II', exposicion: 'B', Kzt: 1, altitud: 0, cerramiento: 'cerrado',
-  frecuencia: 'tabiques', n1manual: null, beta: 0.02, recurrenciaServicio: 10,
+  frecuencia: 'tabiques', n1manual: null, beta: 0.02, recurrenciaServicio: 10, factorViento: 1,
 };
 /**
  * La ciudad y la exposición que no se eligieron salen de los datos del 102-2005 que ya tiene el proyecto: la ciudad cuya
@@ -174,6 +176,8 @@ export interface Viento102 {
   /** casos de carga de la Fig. 2.4-8, en PB: fuerzas (t) y momento torsor (tm) por dirección */
   casos: CasoCarga[];
   servicio: { recurrencia: number; factor: number; Va: number; relacion: number };
+  /** factor sobre las presiones (1 = las del reglamento; margen de capacidad) */
+  factorViento: number;
 }
 export interface CasoCarga { caso: 1 | 2 | 3 | 4; texto: string; QA: number; QB: number; MtA: number; MtB: number; Mt: number }
 
@@ -223,6 +227,8 @@ export function viento102(p: Proyecto, n1?: { A: number; B: number }, SJ?: { A: 
   const V = d.Vmanual && d.Vmanual > 0 ? d.Vmanual : fila ? fila[INDICE_CATEGORIA[cat]] : CIUDADES['Mar del Plata'][1];
   const V50 = (fila ? fila[1] : V) / Math.sqrt(1.5);
   const Kd = KD_EDIFICIOS, Ke_ = Ke(d.altitud), Kzt = d.Kzt > 0 ? d.Kzt : 1, GCpi = GCPI[d.cerramiento];
+  // margen de capacidad: las presiones (y con ellas todas las fuerzas del viento) por un factor; la ráfaga no cambia
+  const fW = d.factorViento > 0 ? d.factorViento : 1;
   const pl = plantas(p);
   const iPB = pl.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
   const zPB = pl[iPB]?.cota ?? 0;
@@ -235,7 +241,7 @@ export function viento102(p: Proyecto, n1?: { A: number; B: number }, SJ?: { A: 
     const A = dir === 'A';
     const B = A ? BPB : LPB, L = A ? LPB : BPB;
     const Cps = cpSotavento(B > 0 ? L / B : 1);
-    const Kh = Kz(h, exp), qh = qz(Kh, Kzt, Kd, Ke_, V);
+    const Kh = Kz(h, exp), qh = fW * qz(Kh, Kzt, Kd, Ke_, V);
     // frecuencia (art. 1.9.2 y 1.9.3); Lef = Σ hi·Li / Σ hi (1.9-1)
     const hs = sobre.map((n, k) => ({ h: n.cota - zPB, L: A ? n.L : n.B, dz: k === 0 ? 0 : sobre[k - 1].cota - n.cota })).filter(x => x.h > 0);
     const Lef = hs.reduce((s, x) => s + x.h * x.L, 0) / (hs.reduce((s, x) => s + x.h, 0) || 1);
@@ -272,7 +278,7 @@ export function viento102(p: Proyecto, n1?: { A: number; B: number }, SJ?: { A: 
       if (z <= 0) return;
       const arriba = k === 0 ? 0 : (sobre[k - 1].cota - n.cota) / 2, abajo = (n.cota - sobre[k + 1 < sobre.length ? k + 1 : k].cota) / 2;
       const hInf = arriba + abajo + (k === 0 ? (p.sitio.parapeto ?? 0) : 0);
-      const kz = Kz(z, exp), q = qz(kz, Kzt, Kd, Ke_, V);
+      const kz = Kz(z, exp), q = fW * qz(kz, Kzt, Kd, Ke_, V);
       const pB = q * G * CP_BARLOVENTO - qh * GCpi, pS = qh * G * Cps - qh * GCpi;
       const ancho = A ? n.B : n.L;
       const W = ((pB - pS) * ancho * hInf) / 1000 / KN_POR_T;
@@ -282,7 +288,7 @@ export function viento102(p: Proyecto, n1?: { A: number; B: number }, SJ?: { A: 
     const W = niveles.reduce((s, x) => s + x.W, 0);
     // carga mínima (art. 2.1.5): 0,75 kN/m² por el área de pared proyectada (sobre PB)
     const area = niveles.reduce((s, x) => s + x.ancho * x.hInf, 0);
-    const Wmin = (0.75 * area) / KN_POR_T;
+    const Wmin = (fW * 0.75 * area) / KN_POR_T;
     const mandaMinimo = W < Wmin;
     if (mandaMinimo && W > 0) { const f = Wmin / W; let q2 = 0, m2 = 0, za = niveles[0]?.z ?? 0; niveles.forEach(x => { x.W *= f; m2 += q2 * (za - x.z); q2 += x.W; za = x.z; x.Q = q2; x.M = m2; }); }
     const ult = niveles[niveles.length - 1];
@@ -290,7 +296,7 @@ export function viento102(p: Proyecto, n1?: { A: number; B: number }, SJ?: { A: 
     const QPB = ult?.Q ?? 0;
     // franja de PB (0 a medio entrepiso): presión de z = 5 m (Kz mínimo)
     const hPB = ult ? ult.z / 2 : 0;
-    const q5 = qz(Kz(0, exp), Kzt, Kd, Ke_, V);
+    const q5 = fW * qz(Kz(0, exp), Kzt, Kd, Ke_, V);
     const WPB = (((q5 * G * CP_BARLOVENTO) - (qh * G * Cps)) * B * hPB) / 1000 / KN_POR_T;
     return { dir, B, L, Cps, Kh, qh, n1, metodoFrecuencia: metodo, Cw, Lef, aproximadaValida, n1Otros: naOtros(h), n1Guia2005: 1 / periodoGuia2005(h, L), rigido, rafaga: raf, Gusado: G, niveles, W: Math.max(W, Wmin), Wmin, mandaMinimo, QPB, MPB, WPB };
   };
@@ -308,6 +314,6 @@ export function viento102(p: Proyecto, n1?: { A: number; B: number }, SJ?: { A: 
   const factor = FACTOR_SERVICIO[rec], Va = factor * V50;
   return {
     V, V50, ciudad: fila ? d.ciudad! : null, categoria: cat, exposicion: exp, Kd, Ke: Ke_, Kzt, GCpi, h, A: dA, B: dB, casos,
-    servicio: { recurrencia: rec, factor, Va, relacion: (Va / V) ** 2 },
+    servicio: { recurrencia: rec, factor, Va, relacion: (Va / V) ** 2 }, factorViento: fW,
   };
 }

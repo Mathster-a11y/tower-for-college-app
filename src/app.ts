@@ -407,6 +407,7 @@ const xlsxPlanilla = () => import('./xlsx/planilla');
 const xlsxTablas = () => import('./xlsx/tablas');
 /** los informes para imprimir y el desglose también se cargan al pedirlos */
 const imprimirInforme = () => import('./ui/informe').then(m => m.imprimirInforme());
+const imprimirInformeAnalitico = () => import('./ui/informeAnalitico').then(m => m.imprimirInformeAnalitico(mensaje));
 const imprimirCartaPdf = () => import('./ui/cartaPdf').then(m => m.imprimirCartaPdf());
 const imprimirLaminas = () => import('./ui/lamina').then(m => m.imprimirLaminas());
 const imprimirDesglose = () => import('./ui/desglose').then(m => m.imprimirDesglose());
@@ -813,6 +814,7 @@ async function descargarLibroGuia() {
 }
 $('b-vista-planilla').addEventListener('click', () => { cerrarMenus(); if (!abrirVistaPlanilla()) mensaje('El navegador no dejó abrir otra ventana: permití las ventanas emergentes para esta página.'); });
 $('b-informe').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('imprimir el informe')) return; imprimirInforme().catch(e => fallo('No se pudo armar el informe', e)); });
+$('b-informe-analitico').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('armar el informe analítico')) return; imprimirInformeAnalitico().catch(e => fallo('No se pudo armar el informe analítico', e)); });
 $('b-carta-pdf').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('imprimir la carta')) return; imprimirCartaPdf().catch(e => fallo('No se pudo armar la carta', e)); });
 $('b-desglose').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('armar el desglose')) return; mensaje('Armando el desglose con los dibujos…'); imprimirDesglose().catch(e => fallo('No se pudo armar el desglose', e)); });
 $('b-pynite').addEventListener('click', () => { cerrarMenus(); import('./ui/exportarPynite').then(m => mensaje(m.exportarPynite())).catch(e => fallo('No se pudo armar el contraste con Pynite', e)); });
