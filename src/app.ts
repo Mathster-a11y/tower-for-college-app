@@ -1,4 +1,5 @@
 import { listaAvisos } from './ui/avisosCalculo';
+import { informeLentitud } from './ui/medidor';
 import './compat';
 import { pedirTexto, confirmar, avisar } from './ui/tarjeta';
 import { montarDivisores } from './ui/divisores';
@@ -701,6 +702,22 @@ $('b-nuevo').addEventListener('click', async () => {
   estado.etapa = 'diseno'; dibujarTodo();
 });
 $('b-guardar').addEventListener('click', () => { descargarProyecto(); cerrarMenus(); });
+// registro de lentitud (medidor.ts): se copia para pegarlo en un mensaje; si el navegador no deja copiar, se baja como .txt
+$('b-informe-lentitud').addEventListener('click', async () => {
+  cerrarMenus();
+  const p = estado.proyecto;
+  const txt = informeLentitud({
+    'Versión de la app': `v${__COMPILACION__.version} · ${__COMPILACION__.commit} (${__COMPILACION__.fecha})`,
+    Proyecto: `${p.nombre} · ${p.muros.length} muros · ${p.niveles.length} niveles · ${(p.grupos ?? []).length} grupos${p.exo ? ` · exo ${p.exo.tipo}` : ''}`,
+    'Etapa a la vista': estado.etapa,
+    'Capas del 3D prendidas': Object.entries(estado.capas).filter(([, v]) => v === true).map(([k]) => k).join(', '),
+  });
+  try { await navigator.clipboard.writeText(txt); mensaje('Informe de lentitud copiado: pegalo en el mensaje (Ctrl+V).'); }
+  catch {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = 'informe_lentitud.txt'; a.click();
+    mensaje('No se pudo copiar: se bajó «informe_lentitud.txt» para mandarlo.');
+  }
+});
 $('b-tabla').addEventListener('click', () => { void descargarTabla(); cerrarMenus(); });
 $('b-comparacion').addEventListener('click', () => { cerrarMenus(); if (resultadosListos('escribir la comparación de métodos')) void descargarComparacion(); });
 /** comparación de métodos (etapa 7): la tabla del método Combinado con sus gráficos */

@@ -13,6 +13,7 @@ import { cambiosDeEspesor, entraEnCalculo, huecoEn, muroEn, rectangulos, tipoDe 
 import { enPlanta } from '../engine/perfil';
 import { desplazar, movimientoEn, type Rototraslacion3D } from '../engine/diagramas';
 import { plantaDeNivel } from '../engine/silueta';
+import { medir } from './medidor';
 import { ALTO_BARANDA, tramosBaranda } from '../engine/barandas';
 import { circuloFino, discretizarCurva } from '../engine/curvas';
 import { prepararSecciones } from '../engine/loft';
@@ -257,7 +258,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
   }
 
   let construido = false, viejo = false;
-  function construir() {
+  function construir() { medir('rearmar el 3D', construirSinMedir, () => `${grupo.children.length} objetos`); }
+  function construirSinMedir() {
     if (!cont.isConnected) return;
     // modo con botón: con cambios sin calcular el 3D espera al botón «Calcular» (es lo que más recursos usa)
     if (estado.pendiente && construido) {
@@ -939,8 +941,12 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
   }
   new ResizeObserver(tamaño).observe(cont);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', construir);
-  estado.suscribir(construir);
-  estado.suscribirSeleccion(construir);
+  // los avisos de cambio se juntan en un solo rearmado por cuadro de pantalla: al pegar una copia llegaban dos seguidos
+  // (el cambio y, enseguida, el cálculo en segundo plano) y el 3D se rearmaba dos veces (lo más pesado de cada copia)
+  let rearmePedido = 0;
+  const pedirRearme = () => { if (!rearmePedido) rearmePedido = requestAnimationFrame(() => { rearmePedido = 0; construir(); }); };
+  estado.suscribir(pedirRearme);
+  estado.suscribirSeleccion(pedirRearme);
   construir();
   tamaño();
   const t0 = performance.now();

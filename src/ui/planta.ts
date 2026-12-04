@@ -4,6 +4,7 @@ import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, line
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
 import { ALTO_BARANDA, alternarLado, barandaEnTodo, copiarBarandasARango, ladoMasCercano, largoBarandas, puntosDeLado, tramosBaranda } from '../engine/barandas';
+import { medir } from './medidor';
 import { copiarLosaARango, fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { alinear90, enderezarSilueta } from '../engine/ortogonal';
 import { tangenteEntreArcos } from '../engine/tangente';
@@ -2907,7 +2908,8 @@ export function montarPlanta(cont: HTMLElement) {
   };
   /** manijas de los vértices del contorno: se agregan al final para quedar arriba de los muros */
   let manijasSil: SVGElement[] = [];
-  function dibujar() {
+  function dibujar() { medir('dibujar la planta', dibujarSinMedir, () => `${svg.childElementCount} elementos`); }
+  function dibujarSinMedir() {
     if (cuadroPedido) { cancelAnimationFrame(cuadroPedido); cuadroPedido = 0; }
     manijasSil = [];
     const p = estado.proyecto;
