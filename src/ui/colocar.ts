@@ -340,11 +340,31 @@ export function montarColocar(api: ApiPlanta) {
   };
 
   svg.addEventListener('pointerdown', ev => { if (herr) alTocar(ev); });
+  // mientras una herramienta sigue al cursor (mover, copiar, girar…) solo cambia la vista previa: el imán se calcula
+  // una vez por cuadro de pantalla (con el último movimiento) y se redibuja solo esta capa, no la planta entera. Antes
+  // cada movimiento redibujaba toda la planta (miles de elementos, con áreas, cotas y losas): en una computadora lenta
+  // los movimientos se apilaban y la app se congelaba (pedido del usuario, 30/11)
+  let ultimoMov: PointerEvent | null = null, cuadroMov = 0;
   svg.addEventListener('pointermove', ev => {
     if (!herr) return;
-    const t = herr === 'cota' && pts.length === 2 ? { p: api.aMundo(ev) } : api.pegar(ev);
-    cursor = t.p; api.pedirDibujo();
+    ultimoMov = ev;
+    if (cuadroMov) return;
+    cuadroMov = requestAnimationFrame(() => {
+      cuadroMov = 0;
+      const e = ultimoMov; ultimoMov = null;
+      if (!e || !herr) return;
+      const t = herr === 'cota' && pts.length === 2 ? { p: api.aMundo(e) } : api.pegar(e);
+      cursor = t.p;
+      redibujarCapa();
+    });
   });
+  /** solo la capa de esta herramienta (la vista previa), con la última vista de la planta; si no está, la planta entera */
+  function redibujarCapa() {
+    const vieja = svg.querySelector(':scope > g.capa-colocar');
+    if (!vista || !vieja) { api.pedirDibujo(); return; }
+    vieja.remove();
+    capa(vista);
+  }
   document.addEventListener('keydown', ev => {
     if ((ev.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
     if (ev.key === 'Escape' && herr) {
