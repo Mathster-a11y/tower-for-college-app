@@ -169,6 +169,7 @@ export function leerProyecto(x: unknown): Lectura {
   if (esObj(q.perfilTorre) && !nulo(q.perfilTorre.formas) && !(Array.isArray(q.perfilTorre.formas) && (q.perfilTorre.formas as unknown[]).every(x => esObj(x) && typeof x.desde === 'number' && Array.isArray(x.silueta)))) error('El perfil de la torre está dañado (cada forma por tramo necesita «desde» y su silueta).');
   if (!nulo(q.carpinteriaRetiro) && typeof q.carpinteriaRetiro !== 'number') error('«carpinteriaRetiro» tiene que ser un número o quedar vacío.');
   if (!nulo(q.envolvente) && !(typeof q.envolvente === 'object' && contornoValido((q.envolvente as { planta?: unknown }).planta, 0) && Array.isArray((q.envolvente as { perfil?: { puntos?: unknown } }).perfil?.puntos))) error('La envolvente está dañada (falta la planta o el perfil).');
+  if (!nulo(q.separadasAdrede) && !(Array.isArray(q.separadasAdrede) && (q.separadasAdrede as unknown[]).every(x => typeof x === 'string'))) error('«separadasAdrede» está dañado (una lista de pares «M1|M2»).');
   for (const k of ['juntas', 'parPerp', 'clasesPieza'] as const) if (!nulo(q[k]) && !esObj(q[k])) error(`«${k}» está dañado.`);
   if (!nulo(q.areasAuto) && !num(q.areasAuto)) error('«areasAuto» tiene que ser una cota o quedar vacío.');
   if (!nulo(q.exo) && !esObj(q.exo)) error('El exoesqueleto está dañado.');

@@ -13,7 +13,7 @@ import { jMuros, nombresLibres, piezaPropia, sacarDePieza, separarPieza, separar
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
 import { estado, COLORES } from './estado';
 import { areaMuro, cajaMuro, dInterior, huecoEn, huella, presenteEn, rectangulos, tipoDe, type HuecoLosa, type Muro, type Nivel, type Proyecto } from '../engine/modelo';
-import { agrupar, calarMuro, cerrarVano, fijarPasoGrilla, imanarNodo, inferir, muroDesdeTramo, nodosMuro, tuboEnTabiques, type GuiaInferencia, type Punto } from '../engine/dibujo';
+import { calarMuro, cerrarVano, fijarPasoGrilla, imanarNodo, inferir, muroDesdeTramo, nodosMuro, seTocan, tuboEnTabiques, type GuiaInferencia, type Punto } from '../engine/dibujo';
 import { esCirc, partes, PARTES, piezaTipo, problemaMedidas, rehacerPieza, TIPOS, type MedidasPieza, type TipoPieza } from '../engine/piezasTipo';
 import { aMetros, contornoDesdeCAD, factorUnidad, imanCAD, leerDXFCompleto, murosDesdeCAD, nodosCAD, type Entidad } from '../engine/cad';
 import { carpinteriaDeNivel } from '../engine/silueta';
@@ -26,7 +26,7 @@ import { adivinarModelo, aplicarModelo, leerOBJ, leerSTL, normalizarModelo } fro
 import { montarCorte } from './corteTorre';
 import { abrirDesplegado } from './desplegado';
 import { conSeccion, envolventeDesdeLosas, seccionesEnvolvente } from '../engine/envolvente';
-import { avisosDiseno, rangoNiveles, type AvisoDiseno } from '../engine/avisos';
+import { avisosDiseno, claveSeparadas, rangoNiveles, type AvisoDiseno } from '../engine/avisos';
 import { antihorario, FORMAS_LOSA, formaLosa, ladosLosa, salienteEnLado, seCruza, type FormaLosa, type MedidasLosa } from '../engine/losas';
 import { prepararSecciones } from '../engine/loft';
 import { loftDeNivel, nivelesDeLoft, nuevoIdLoft, problemaLoft, type Loft } from '../engine/loft';
@@ -535,6 +535,21 @@ export function montarPlanta(cont: HTMLElement) {
           dibujar();
         });
         d.append(ver);
+      }
+      // muros que se tocan en piezas distintas: unirlos (a mano, con este botón) o dejarlos separados a propósito
+      if (a.tipo === 'se-tocan' && a.muros && a.muros.length > 1) {
+        const u = document.createElement('button'); u.type = 'button'; u.textContent = 'Unir pieza';
+        u.title = `Une ${a.muros.join(', ')} en una pieza del cálculo (trabajan juntos en los dos vientos). «Separar piezas» lo deshace.`;
+        u.addEventListener('click', () => unirElegidosEnPieza(a.muros!));
+        const sep = document.createElement('button'); sep.type = 'button'; sep.textContent = 'Dejar separadas';
+        sep.title = 'Van separados a propósito (con junta, o así los calcula la cátedra): queda anotado en el proyecto y deja de avisar. Ctrl+Z deshace.';
+        sep.addEventListener('click', () => estado.cambiar(pp => {
+          const ms = a.muros!.map(id => pp.muros.find(x => x.id === id)).filter((m): m is Muro => !!m);
+          const s = new Set(pp.separadasAdrede ?? []);
+          ms.forEach((x, i) => ms.slice(i + 1).forEach(y => { if (x.piezaA !== y.piezaA && seTocan(x, y)) s.add(claveSeparadas(x.id, y.id)); }));
+          pp.separadasAdrede = [...s].sort();
+        }));
+        d.append(u, sep);
       }
       // un muro que no toma viento a propósito (un núcleo solo de gravedad): se marca y deja de avisar
       if (a.tipo === 'sin-pieza' && a.muro) {
@@ -3204,6 +3219,23 @@ export function montarPlanta(cont: HTMLElement) {
       limpias.forEach(pgs => pgs.forEach(pg => gc.appendChild(el('polygon', { points: ptsPg(pg) }))));
       svg.appendChild(gc);
     }
+    // piezas de varios muros (pedido del usuario, 04/12): un halo de color por pieza del viento elegido, debajo de los
+    // muros, para distinguirlas de los grupos del dibujo (esos llevan recuadro). Colores que no son rojo ni azul.
+    {
+      const k = estado.dir === 'A' ? 'piezaA' : 'piezaB';
+      const porPieza = new Map<string, Muro[]>();
+      p.muros.forEach(m => { if (m[k] && !muroOculto(p, m) && presenteEn(m, zN, zFund, zTop)) porPieza.set(m[k], [...(porPieza.get(m[k]) ?? []), m]); });
+      const gh = el('g', { class: 'halo-piezas' });
+      const pad = Math.max(5, Math.min(12, escala * 0.25));
+      porPieza.forEach((ms, nombre) => {
+        if (ms.length < 2) return;
+        let hsh = 0; for (const ch of nombre) hsh = (hsh * 31 + ch.charCodeAt(0)) >>> 0;
+        const g1 = el('g', { class: `halo-pieza hp${hsh % 6}`, 'data-pieza': nombre });
+        ms.forEach(m => rectangulos(m).forEach(r => g1.appendChild(el('rect', { x: X(r.x - r.ax / 2) - pad, y: Y(r.y + r.ay / 2) - pad, width: r.ax * escala + 2 * pad, height: r.ay * escala + 2 * pad, rx: pad }))));
+        gh.appendChild(g1);
+      });
+      if (gh.childNodes.length) svg.appendChild(gh);
+    }
     // muros
     const papeles = estado.calculo.asig?.papeles ?? {};
     const yaRotuladas = new Set<string>();
@@ -4206,12 +4238,15 @@ export function montarPlanta(cont: HTMLElement) {
         const p = estado.proyecto;
         const nuevos = piezaTipo(insTipo, insMed, g5(q.x), g5(q.y), new Set(p.muros.map(m => m.id)));
         if (estado.contexto) nuevos.forEach(m => { m.gd = estado.contexto!; });     // insertada dentro del grupo que se edita
-        // sus muros forman una pieza del cálculo; no se arma un grupo del Esquema (los grupos los arma el usuario)
-        p.muros = agrupar([...p.muros, ...nuevos], nuevos.map(m => m.id)).muros;
+        // cada muro es una pieza propia (pedido del usuario, 04/12: ni insertar arma piezas; si trabajan juntos, «Unir
+        // pieza»), y no se arma un grupo del Esquema (los grupos los arma el usuario)
+        const libre = nombresLibres(p);
+        nuevos.forEach(m => piezaPropia(p, m, libre));
+        p.muros = [...p.muros, ...nuevos];
         estado.seleccion = nuevos[0].id;
       });
       // se sigue insertando, con las mismas medidas, hasta Esc o hasta elegir otra herramienta
-      mensaje(`Pieza insertada (${insTipo}). Tocá otro lugar para insertar otra igual · Esc termina.`);
+      mensaje(`Insertada (${insTipo}): cada muro es una pieza propia; si trabajan juntos, elegilos y «Unir pieza». Tocá otro lugar para insertar otra igual · Esc termina.`);
       return;
     }
     if (modo === 'calar' && ev.button === 0 && calQue === 'losa') {

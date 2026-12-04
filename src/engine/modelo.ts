@@ -334,6 +334,11 @@ export interface Proyecto {
   encuentrosCalculo?: 'escuadra' | null;
   /** ya se ordenaron los grupos por pieza (piezasGrupos.gruposPorPieza): lo que se agrupe o desagrupe después se respeta */
   gruposPorPieza?: 1;
+  /**
+   * pares de muros que se tocan y van en piezas distintas a propósito («Dejar separadas» en el aviso): «M3|M7», con los
+   * ids en orden. El aviso «se tocan y están en piezas distintas» no los vuelve a mostrar.
+   */
+  separadasAdrede?: string[] | null;
   /** cota del nivel cuyas áreas de influencia se copian solas a «Área inf.» al cambiar la planta (vacío = a mano) */
   areasAuto?: number | null;
   /**

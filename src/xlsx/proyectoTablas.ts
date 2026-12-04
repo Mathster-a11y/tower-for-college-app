@@ -185,6 +185,8 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
     p => (p.envolvente ? JSON.stringify(p.envolvente) : null),
     (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (x && Array.isArray(x.planta) && x.planta.length >= 3 && x.perfil && Array.isArray(x.perfil.puntos)) p.envolvente = x; } catch { /* no es JSON */ } }],
   ['Grupos de un muro revisados', 'marca interna: sí = ya se soltaron una vez los grupos de un solo muro que armaban las versiones anteriores (así no se vuelve a hacer y se respetan los que armaste)', p => b2s(!!p.gruposPorPieza), (p, v) => { if (sino(v)) p.gruposPorPieza = 1; }],
+  ['Muros separados a propósito', 'pares de muros que se tocan y van en piezas distintas a propósito (no avisan): «M3|M7; M4|M9»', p => (p.separadasAdrede?.length ? p.separadasAdrede.join('; ') : null),
+    (p, v) => { const xs = txt(v).split(';').map(x => x.trim()).filter(x => /^[^|]+\|[^|]+$/.test(x)); if (xs.length) p.separadasAdrede = xs; }],
   ['Carpintería fija', 'sí = la carpintería no sigue a las losas: los tramos no la recalculan y las losas se editan sin tocarla (vacío = sigue)', p => b2s(!!p.carpinteriaFija), (p, v) => { if (sino(v)) p.carpinteriaFija = true; }],
   ['Panelería', 'montantes cada m; antepecho opaco m; travesaños intermedios; y si va, reparto (parejo o fijo); origen (inicio, centro o fin); desfase m: «1,5; 0,9; 0» o «1,5; 0,9; 0; fijo; centro; 0,25» (vacío = sin paneles)',
     p => { const q = p.paneleria; if (!q) return null; const f = (x: number) => String(x).replace('.', ','); const base = [f(q.modulo), f(q.antepecho ?? 0), f(q.intermedios ?? 0)]; return (q.regla === 'fijo' ? [...base, 'fijo', q.origen ?? 'centro', f(q.desfase ?? 0)] : base).join('; '); },
