@@ -132,7 +132,7 @@ export function compararMetodos(p: Proyecto, calcular: (p: Proyecto) => Calculo)
       const v = c.cirsoc?.verif.find(x => x.dir === pz.dir && x.nombre === pz.nombre);
       if (!v?.muros.length) return null;
       return v.muros.every(x => x.relacionNecesaria <= 1 + 1e-9 && x.rhoNecesaria <= 0.04 + 1e-12) ? 'verifica' : 'no verifica';
-    }, 'Cuantía vertical del peor muro de la pieza (As / área). Guía: la que pide la tracción, As = T / σe, sin la mínima de la cátedra (0,8 %). CIRSOC y FEM: la menor que deja todas las combinaciones adentro del diagrama de interacción del 201 (no menos que la mínima de 14.3; máximo 4 %).');
+    }, 'Cuantía vertical del peor muro de la pieza (As / área). Guía: la que pide la tracción, As = T / σe, sin la mínima de la cátedra (0,8 %). CIRSOC y FEM: la menor que deja todas las combinaciones adentro del diagrama de interacción del 201 (no menos que la mínima de 11.6 del 201-25; máximo 4 %).');
   }
   const resumen = Object.fromEntries(METODOS_COMPARADOS.map(m => {
     const cs = calc[m].controles;

@@ -1,5 +1,5 @@
 /**
- * Método FEM (plan de trabajo, etapa 6): las reglas del CIRSOC (cargas 101-25 y 102-25, hormigón 201-2005) con el
+ * Método FEM (plan de trabajo, etapa 6): las reglas del CIRSOC (cargas 101-25 y 102-25, hormigón 201-25) con el
  * reparto de un modelo de la torre en lugar de la rototraslación de la guía.
  *
  *  - Modelo pseudo-3D (engine/fem/pseudo3d.ts): losas rígidas con tres grados de libertad por piso (ux, uy, θ) y cada

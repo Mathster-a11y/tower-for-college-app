@@ -66,7 +66,7 @@ export const TEXTOS_METODO: Record<'Planilla' | 'Guía' | 'CIRSOC' | 'FEM' | 'Fl
   },
   CIRSOC: {
     titulo: 'Método CIRSOC',
-    subtitulo: 'La planilla con el reparto analítico de la guía, con los reglamentos vigentes: CIRSOC 102-25, 101-25 y 201-2005',
+    subtitulo: 'La planilla con el reparto analítico de la guía, con los reglamentos vigentes: CIRSOC 102-25, 101-25 y 201-25',
     que: [
       'Usa el motor de la planilla y el reparto analítico de la guía (J real, rototraslación muro por muro), pero con las cargas y la verificación de los reglamentos vigentes: el viento de resistencia del 102-25 (velocidad por categoría de riesgo, frecuencia y factor de ráfaga), los cuatro casos de carga, las combinaciones del 101-25 y la resistencia del 201 (estados límite, no tensiones admisibles).',
     ],

@@ -1,6 +1,6 @@
 /**
  * Método «CIRSOC» (plan de trabajo, etapa 4): cargas del CIRSOC 101-25 y 102-25, reparto de la guía (rototraslación
- * muro por muro) y verificación del CIRSOC 201-2005.
+ * muro por muro) y verificación del CIRSOC 201-25.
  *
  * Para que todas las etapas (viento, fuerzas, estabilidad, rigidez, rototraslación) muestren el método CIRSOC con los
  * mismos dibujos y fórmulas, se usa el motor de la planilla con los parámetros del 102-25 traducidos a su hoja de viento:
@@ -118,7 +118,7 @@ export function partesPorCaso(rg: RotoGuia, nombre: string, B: number, Qdir: num
 
 /**
  * Una pieza hecha solo de columnas (tubo circular macizo, o un rectángulo con largo ≤ 2,5 veces el espesor) no es un
- * tabique: no se verifica con el diagrama de interacción del tabique (14.x, 11.10). Antes entraban las columnas de la
+ * tabique: no se verifica con el diagrama de interacción del tabique (capítulos 11 y 22). Antes entraban las columnas de la
  * torre de 34 y salían «no verifica» con ρ = 4 %, en 1,2 D + 0,5 W y sin momento.
  */
 export function esSoloColumnas(pz: PiezaEquivalente, porId: Map<string, Muro>): boolean {
@@ -281,7 +281,7 @@ export function controlesCirsoc(p: Proyecto, base: Control[], valores: PlanillaR
       planilla: null, guia: top, unidad: 'm', estado: est(top <= def.h / lim && peorPiso <= 1 / lim),
       nota: `Viento de servicio de ${w.servicio.recurrencia} años (${nf(f * 100, 0)} % de la presión de cálculo)${ex ? '' : `; Ec = 4700·√f′c = ${nf(E, 0)} t/m² (CIRSOC 201, 8.5.1; la planilla usa ${nf(Eplanilla, 0)})`}. Azotea ${nf(top * 1000, 1)} mm (límite ${nf((def.h / lim) * 1000, 1)} mm); peor piso ${dondePiso}: 1/${peorPiso > 0 ? Math.round(1 / peorPiso) : '∞'}.` });
   }
-  // dinteles por resistencia (201-2005, cap. 11): el resbalamiento de la guía, t = Qj·S/J, por la altura del piso, con el
+  // dinteles por resistencia (201-25, 22.5 y 9.6.3): el resbalamiento de la guía, t = Qj·S/J, por la altura del piso, con el
   // corte de la pieza en el peor caso de carga y 1,0 W
   const iPBd = p.niveles.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
   const hPiso = iPBd > 0 ? p.niveles[iPBd - 1].cota - p.niveles[iPBd].cota : 0;
@@ -298,9 +298,9 @@ export function controlesCirsoc(p: Proyecto, base: Control[], valores: PlanillaR
       const t = (Vp * (Jm / Jp) * estaticoCorte(m.espesor, m.largo, ab.s)) / Jm;          // t/m
       const hd = hPiso - (ab.desde + ab.alto);
       const cd = corteDintel201(t * hPiso, m.espesor, hd, ab.ancho, fcD);
-      out.push({ grupo: `CIRSOC 201, viento ${v.dir}`, nombre: `${m.id}${m.aberturas!.length > 1 ? ` · abertura ${k + 1}` : ''}: dintel en PB`, criterio: "Vu ≤ φ·Vn, con Vn ≤ ⅚ √f'c b d (estribos para lo que no toma el hormigón)", fuente: 'CIRSOC 201-2005, 11.1, 11.3 y 11.5',
+      out.push({ grupo: `CIRSOC 201, viento ${v.dir}`, nombre: `${m.id}${m.aberturas!.length > 1 ? ` · abertura ${k + 1}` : ''}: dintel en PB`, criterio: "Vu ≤ φ·(Vc + 0,66 √f'c b d) (estribos para lo que no toma el hormigón)", fuente: 'CIRSOC 201-25, 22.5.1.2, Tabla 22.5.5.1 y Tabla 9.6.3.4',
         planilla: null, guia: cd.phiVnMax > 0 ? cd.Vu / cd.phiVnMax : Infinity, unidad: 'Vu/φVn,máx', estado: est(cd.verifica),
-        nota: `${hd > 0 ? `Vu = ${nf(cd.Vu, 2)} t (t = ${nf(t, 2)} t/m × ${nf(hPiso, 2)} m) · dintel ${nf(hd, 2)} × ${nf(m.espesor, 2)} m, d = ${nf(cd.d, 2)} m · φVc = ${nf(cd.phiVc, 2)} t · estribos ${cd.Avs > 0 ? `${nf(cd.Avs, 2)} cm²/m${cd.AvsNec > cd.AvsMin ? ' (por corte)' : ' (mínimos, 11-13)'}` : 'no hacen falta por corte'}${cd.granAltura ? ` · luz/alto = ${nf(ab.ancho / hd, 2)} < 4: viga de gran altura (11.8), con armadura en las dos direcciones` : ''}.` : 'La abertura llega al piso de arriba: no hay dintel.'}` });
+        nota: `${hd > 0 ? `Vu = ${nf(cd.Vu, 2)} t (t = ${nf(t, 2)} t/m × ${nf(hPiso, 2)} m) · dintel ${nf(hd, 2)} × ${nf(m.espesor, 2)} m, d = ${nf(cd.d, 2)} m · φVc = ${nf(cd.phiVc, 2)} t · estribos ${cd.Avs > 0 ? `${nf(cd.Avs, 2)} cm²/m${cd.AvsNec > cd.AvsMin ? ' (por corte)' : ' (mínimos, Tabla 9.6.3.4)'}` : 'no hacen falta por corte'}${cd.granAltura ? ` · luz/alto = ${nf(ab.ancho / hd, 2)} ≤ 4: proporciones de viga de gran altura (9.9, como referencia): conviene armadura en las dos direcciones` : ''}.` : 'La abertura llega al piso de arriba: no hay dintel.'}` });
     }));
   }
   // durabilidad: el f'c mínimo de la clase de exposición (CIRSOC 200-24, Tabla 2.5)
@@ -313,19 +313,19 @@ export function controlesCirsoc(p: Proyecto, base: Control[], valores: PlanillaR
     if (nivel === 'completa') {
       const peor = v.muros.reduce((a, x) => (x.relacion > a.relacion ? x : a), v.muros[0]);
       if (!peor) continue;
-      out.push({ grupo, nombre: `${v.nombre}: flexocompresión (diagrama de interacción)`, criterio: 'Mu ≤ φMn con la cuantía mínima; si no, la necesaria', fuente: 'CIRSOC 201, 10.2, 10.3, 14.3',
+      out.push({ grupo, nombre: `${v.nombre}: flexocompresión (diagrama de interacción)`, criterio: 'Mu ≤ φMn con la cuantía mínima; si no, la necesaria', fuente: 'CIRSOC 201-25, 22.2, 22.4, 21.2.2 y 11.6',
         planilla: null, guia: peor.relacion, unidad: 'uso con ρ mín', estado: v.muros.every(x => x.rhoNecesaria < 0.04) ? (peor.relacion <= 1 ? 'verifica' : 'atención') : 'no verifica',
         nota: v.muros.map(x => `${x.id} (${x.papel}): ρ ${x.rhoNecesaria > x.rhoMin ? `necesaria ${pc(x.rhoNecesaria)} (mínima ${pc(x.rhoMin)})` : `mínima ${pc(x.rhoMin)} alcanza`} → ${x.armado}; peor: ${x.peor.combinacion}`).join(' · ') });
     } else {
       const ok = v.muros.every(x => x.NuMax <= x.axialEmp && x.cordon.C <= x.cordon.Cadm);
-      out.push({ grupo, nombre: `${v.nombre}: compresión y cordones (simple)`, criterio: 'Nu ≤ φPn (14.5) y C ≤ 0,65·0,85 f\'c·A cordón', fuente: 'CIRSOC 201, 14.5; cordones de borde',
+      out.push({ grupo, nombre: `${v.nombre}: compresión y cordones (simple)`, criterio: 'Nu ≤ φPn (11.5.3.1) y C ≤ 0,65·0,85 f\'c·A cordón', fuente: 'CIRSOC 201-25, 11.5.3; cordones de borde',
         planilla: null, guia: Math.max(...v.muros.map(x => Math.max(x.NuMax / x.axialEmp, x.cordon.C / x.cordon.Cadm))), unidad: 'uso', estado: est(ok),
         nota: v.muros.map(x => `${x.id}: Nu ${nf(x.NuMax, 0)} ≤ ${nf(x.axialEmp, 0)} t; T borde ${nf(Math.max(0, x.cordon.T), 1)} t → As ${nf(x.cordon.AsBorde, 1)} cm² por borde`).join(' · ') });
     }
     const pc2 = v.muros.filter(x => x.papel === 'alma');
-    if (pc2.length) out.push({ grupo, nombre: `${v.nombre}: corte en el plano`, criterio: 'Vu ≤ φVn = 0,75 (Vc + Vs) ≤ 0,75 · 5/6 √f\'c h d', fuente: 'CIRSOC 201, 11.10',
+    if (pc2.length) out.push({ grupo, nombre: `${v.nombre}: corte en el plano`, criterio: 'Vu ≤ φVn = 0,75 (αc √f\'c + ρt fy) Acv ≤ 0,75 · 0,66 √f\'c Acv', fuente: 'CIRSOC 201-25, 11.5.4',
       planilla: null, guia: Math.max(...pc2.map(x => (x.corte.phiVn > 0 ? x.corte.Vu / x.corte.phiVn : Infinity))), unidad: 'Vu/φVn', estado: est(pc2.every(x => x.corte.verifica)),
-      nota: pc2.map(x => `${x.id}: Vu ${nf(x.corte.Vu, 1)} t, φVn ${nf(x.corte.phiVn, 1)} t (φVc ${nf(x.corte.phiVc, 1)} t), horizontal ρ = ${pc(x.rhoH)}${x.corte.necesitaArmaduraCorte ? ' (Vu > φVc/2: ρ ≥ 0,25 %)' : ''}`).join(' · ') });
+      nota: pc2.map(x => `${x.id}: Vu ${nf(x.corte.Vu, 1)} t, φVn ${nf(x.corte.phiVn, 1)} t (φVc ${nf(x.corte.phiVc, 1)} t), horizontal ρ = ${pc(x.rhoH)}${x.corte.necesitaArmaduraCorte ? ' (11.6.2: ρ ≥ 0,25 %)' : ''}`).join(' · ') });
   }
   return out;
 }

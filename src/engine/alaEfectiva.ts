@@ -1,8 +1,9 @@
 /**
  * Ancho de ala efectivo de los muros estructurales (método CIRSOC; pedido del usuario, 30/11). El ala de una pieza
  * (los muros perpendiculares al viento) cuenta desde la cara del alma hasta la menor de: la mitad de la distancia al
- * alma vecina y el 25 % de la altura total del muro (ACI 318-19, 18.10.5.2; el mismo criterio que el 21.7.5.2 del
- * ACI 318-05, base del CIRSOC 201-2005 que usa la app: confirmar el artículo de la versión vigente del 201).
+ * alma vecina y el 25 % de la altura total del muro (ACI 318-19, 18.10.5.2). El CIRSOC 201-25 no da un ancho de ala
+ * para tabiques (6.3.2 es para vigas T, y el proyecto sismorresistente de tabiques va al INPRES-CIRSOC 103, Parte II,
+ * según 11.1.2): se mantiene ese criterio, el mismo del 21.7.5.2 del ACI 318-05 en que se basaba el 201-2005.
  * Entre dos almas el ala siempre cuenta entera (cada mitad va a su alma); el límite que puede mandar es el del vuelo
  * de afuera de las almas de los extremos: 0,25·H. En una torre H es de decenas de metros y casi nunca manda; sí, en un
  * muro corto en altura (zDesde/zHasta) con un ala muy larga o una extensión grande.
