@@ -46,7 +46,7 @@ const VISTAS: [Vista3D, string, string][] = [
   ['iso', 'Isométrica', 'Los tres ejes con el mismo ángulo (35,26° desde el suelo)'],
   ['dimetrica', 'Dimétrica', 'Dos ejes iguales (a 45° en planta, 20,7° desde el suelo)'],
   ['trimetrica', 'Trimétrica', 'Los tres ejes distintos (a 30° en planta, 25° desde el suelo)'],
-  ['planta', 'Arriba', 'Desde arriba (la planta)'],
+  ['planta', 'Planta', 'Desde arriba (la planta)'],
   ['frente', 'A', 'Cara A: desde el −y de la planta (la cara que recibe el viento A)'],
   ['contrafrente', 'A′', 'Cara A′: desde el +y de la planta (la de atrás del viento A)'],
   ['izquierda', 'B', 'Cara B: desde el −x de la planta (la cara que recibe el viento B)'],
@@ -286,7 +286,7 @@ let oyendoSeleccion = false;
  */
 type Polo = { vista: Vista3D; txt: string; d: [number, number, number]; cls: string; t: string };
 const POLOS: Polo[] = [
-  { vista: 'planta', txt: 'Arriba', d: [0, 1, 0], cls: 'up', t: 'Desde arriba (la planta)' },
+  { vista: 'planta', txt: 'Planta', d: [0, 1, 0], cls: 'up', t: 'Planta: desde arriba' },
   { vista: 'abajo', txt: 'Abajo', d: [0, -1, 0], cls: 'up', t: 'Desde abajo' },
   { vista: 'frente', txt: 'A', d: [0, 0, 1], cls: 'a', t: 'Cara A (recibe el viento A)' },
   { vista: 'contrafrente', txt: 'A′', d: [0, 0, -1], cls: 'a2', t: 'Cara A′ (atrás del viento A)' },
@@ -376,8 +376,13 @@ function esferaVistas(): { el: H; actualizar: () => void } {
     qInv.copy(q).invert();
     // la luz viene de arriba a la izquierda de la pantalla: se pasa al mundo
     vL.copy(L).applyQuaternion(q);
-    const verde = rgb('--esf', '#3cbf5c'), up = rgb('--esf-up', '#e9edf1'), a = rgb('--esf-a', '#e2a72e'), b = rgb('--esf-b', '#9a5bc0');
-    const osc = (c: [number, number, number]) => c.map(x => x * 0.82) as [number, number, number];
+    // los colores de la app (estilo.css, .esfera-nav): caras como los campos, esquinas como los encabezados
+    const verde = rgb('--esf', '#e6eaee'), up = rgb('--esf-up', '#ffffff'), a = rgb('--esf-a', '#ffffff'), b = rgb('--esf-b', '#f7f8f9');
+    const borde = rgb('--esf-borde', '#b3bcc5'), resalte = rgb('--esf-resalte', '#ef9f27');
+    const tinta = getComputedStyle(el).getPropertyValue('--esf-tinta').trim() || '#1f2328';
+    // la cara de atrás de cada par, un poco más oscura (A′ y B′; en el tema oscuro, un poco más clara)
+    const claro = (up[0] + up[1] + up[2]) / 3 > 128;
+    const osc = (c: [number, number, number]) => c.map(x => (claro ? x * 0.92 : Math.min(255, x * 1.12 + 6))) as [number, number, number];
     const col = [up, up, a, osc(a), b, osc(b)];
     const R = RT * dpr, img = g.createImageData(N, N), d = img.data;
     const iRes = POLOS.findIndex(p => p.vista === resaltado), esqRes = resaltado.startsWith('esq') ? resaltado : '';
@@ -391,11 +396,13 @@ function esferaVistas(): { el: H; actualizar: () => void } {
         if (!r) continue;
         nOk++;
         if (k0 === -9) k0 = r.cara;
-        let c = r.cara >= 0 ? col[r.cara] : verde;
-        const lam = Math.max(0, r.n.dot(vL)), luz = 0.74 + 0.36 * lam + (r.cara < 0 ? 0.25 * Math.pow(lam, 24) : 0.08 * Math.pow(lam, 8));
-        let f = luz;
+        let c: [number, number, number] = r.cara >= 0 ? col[r.cara] : verde;
+        // luz suave y pareja (la app es plana): poco sombreado y un brillo apenas en las esquinas
+        const lam = Math.max(0, r.n.dot(vL)), luz = claro ? 0.86 + 0.16 * lam : 0.9 + 0.3 * lam;
+        const f = luz + (r.cara < 0 ? 0.08 * Math.pow(lam, 20) : 0);
         const esq = r.cara < 0 ? `esq${r.p.x >= 0 ? '+' : '-'}${r.p.y >= 0 ? '+' : '-'}${r.p.z >= 0 ? '+' : '-'}` : '';
-        if ((r.cara >= 0 && r.cara === iRes) || (esq && esq === esqRes)) f *= 1.22;
+        // lo que está bajo el mouse, con el color de lo elegido de la app
+        if ((r.cara >= 0 && r.cara === iRes) || (esq && esq === esqRes)) c = c.map((x, k) => x * 0.45 + resalte[k] * 0.55) as [number, number, number];
         cr += Math.min(255, c[0] * f); cg += Math.min(255, c[1] * f); cb += Math.min(255, c[2] * f);
       }
       if (!nOk) continue;
@@ -403,25 +410,38 @@ function esferaVistas(): { el: H; actualizar: () => void } {
       d[o4] = cr / nOk; d[o4 + 1] = cg / nOk; d[o4 + 2] = cb / nOk; d[o4 + 3] = (255 * nOk) / 4;
       clase[j * N + i] = k0;
     }
-    // las aristas: donde cambia la superficie (disco ↔ esfera) y el contorno, en oscuro
+    // las aristas: donde cambia la superficie (disco ↔ esfera) y el contorno, con el color de borde de la app
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = clase[j * N + i]; if (k === -9) continue;
       const vec = [clase[j * N + i + 1], clase[(j + 1) * N + i], clase[j * N + i - 1], clase[(j - 1) * N + i]];
       if (i + 1 >= N || j + 1 >= N || i < 1 || j < 1 || vec.some(x => x !== k && x !== undefined)) {
-        const o4 = (j * N + i) * 4, borde = vec.some(x => x === -9) ? 0.25 : 0.35;
-        d[o4] *= borde; d[o4 + 1] *= borde; d[o4 + 2] *= borde; d[o4 + 3] = Math.max(d[o4 + 3], 200);
+        const o4 = (j * N + i) * 4, k2 = vec.some(x => x === -9) ? 0.95 : 0.8;
+        for (let m = 0; m < 3; m++) d[o4 + m] = d[o4 + m] * (1 - k2) + borde[m] * k2;
+        d[o4 + 3] = Math.max(d[o4 + 3], 200);
       }
     }
     g.putImageData(img, 0, 0);
-    // los nombres de las caras que miran hacia acá, en el centro de su disco
+    // los nombres de las caras que miran hacia acá, en el centro de su disco; las dos que reciben el viento (A y B)
+    // llevan arriba una marca de viento (tres trazos con el color de las cargas): A′ y B′ no, son sotavento
     g.textAlign = 'center'; g.textBaseline = 'middle';
+    const viento = getComputedStyle(el).getPropertyValue('--esf-viento').trim() || '#d85a30';
     POLOS.forEach(p => {
       v.set(...p.d).applyQuaternion(qInv);
       if (v.z < 0.35) return;
-      const fs = (p.txt.length > 2 ? 8 : 12) * dpr * (0.5 + 0.5 * v.z);
-      g.font = letraLienzo(+fs.toFixed(1), 700);
-      g.fillStyle = 'rgba(17,17,17,.9)';
-      g.fillText(p.txt, N / 2 + R * MEDIO_LADO * v.x, N / 2 - R * MEDIO_LADO * v.y + fs * 0.04);
+      const k = 0.5 + 0.5 * v.z, fs = (p.txt.length > 2 ? 8.5 : 12) * dpr * k;
+      const cx = N / 2 + R * MEDIO_LADO * v.x, cy = N / 2 - R * MEDIO_LADO * v.y;
+      const barlo = p.cls === 'a' || p.cls === 'b';
+      g.font = letraLienzo(+fs.toFixed(1), 600);
+      g.fillStyle = tinta;
+      g.fillText(p.txt, cx, cy + fs * 0.04 + (barlo ? fs * 0.22 : 0));
+      if (barlo) {
+        g.strokeStyle = viento; g.lineCap = 'round'; g.lineWidth = Math.max(1, 1.3 * dpr * k);
+        // tres ráfagas de distinto largo, corridas (no un «≡»)
+        const y0 = cy - fs * 0.62;
+        [[-0.42, 0.34, -0.25], [-0.2, 0.5, 0], [-0.5, 0.12, 0.25]].forEach(([x0, x1, dy]) => {
+          g.beginPath(); g.moveTo(cx + x0 * fs, y0 + dy * fs); g.lineTo(cx + x1 * fs, y0 + dy * fs); g.stroke();
+        });
+      }
     });
   };
   return { el, actualizar };

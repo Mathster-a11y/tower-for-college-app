@@ -524,11 +524,14 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .seg.vistas-visor > button { border-radius: 9px; }
 .visor3d { position: relative; }
 /* etapa «Vista 3D»: esfera de vistas (arriba a la derecha; visor3d.ts). Sin rojo ni azul: son tracción y compresión */
-.esfera-nav { --esf: #3cbf5c; --esf-up: #e9edf1; --esf-a: #e2a72e; --esf-b: #9a5bc0; position: absolute; top: 10px; right: 10px; width: 60px; height: 60px; z-index: 3; touch-action: none; }
-.esfera-nav .esfera-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.esfera-nav {
+  /* cubo de orientación con los colores de la app (siguen al tema): caras como los campos, esquinas como los encabezados,
+     bordes de los controles y el resaltado de lo elegido; sin rojo ni azul (tracción y compresión) */
+  --esf: var(--header); --esf-up: var(--field); --esf-a: var(--field); --esf-b: var(--zebra);
+  --esf-borde: var(--field-edge); --esf-tinta: var(--ink); --esf-resalte: var(--elegido); --esf-viento: var(--carga);
+  position: absolute; top: 10px; right: 10px; width: 60px; height: 60px; z-index: 3; touch-action: none; }
+.esfera-nav .esfera-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 1px 3px rgba(0,0,0,.18)); }
 .esfera-nav .esfera-acc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .esfera-nav { --esf: #2fa64e; } }
-:root[data-theme="dark"] .esfera-nav { --esf: #2fa64e; }
 @media (pointer: coarse) { .esfera-nav { width: 76px; height: 76px; } }
 .leyenda-dato { display: grid; gap: 4px; font-size: 0.85em; }
 .leyenda-dato .escala-dato { height: 12px; border: 1px solid var(--edge); border-radius: 2px; }
