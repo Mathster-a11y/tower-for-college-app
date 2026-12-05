@@ -42,8 +42,16 @@ function poner(el: HTMLElement, p: Pos) {
  * Agrega el asa al cuadro y lo hace movible dentro de «area». «clave» identifica el cuadro para recordar dónde quedó.
  * en línea: el asa va como primer elemento de una barra horizontal; si no, arriba al centro del cuadro.
  */
+/**
+ * los cuadros que ya se hicieron movibles o redimensionables (por el cuadro, no buscando el asa adentro: un cuadro que
+ * se rearma queda un instante sin su asa, y si justo ahí se lo preparaba de nuevo recibía una segunda asa con su propio
+ * vigilante; los dos vigilantes querían su asa primera y se corregían uno al otro para siempre: la app quedaba colgada.
+ * Le pasó al usuario en la tablet, con las cartas debajo del 3D, al pegar una copia)
+ */
+const movibles = new WeakSet<HTMLElement>(), redimensionables = new WeakSet<HTMLElement>();
 export function hacerMovible(el: HTMLElement, area: HTMLElement, clave: string, o: { enLinea?: boolean } = {}) {
-  if (el.querySelector(':scope > .asa-mover')) return;
+  if (movibles.has(el) || el.querySelector(':scope > .asa-mover')) return;
+  movibles.add(el);
   el.classList.add('movible');
   const asa = document.createElement('button');
   asa.type = 'button';
@@ -105,7 +113,12 @@ export function hacerMovible(el: HTMLElement, area: HTMLElement, clave: string, 
     poner(el, p); leer()[clave] = p; guardar();
   });
   // los cuadros que se rearman (replaceChildren) pierden el asa: se vuelve a poner primera
-  new MutationObserver(() => { if (el.firstElementChild !== asa) el.prepend(asa); }).observe(el, { childList: true });
+  // (si ya hay otra asa primera, no se pelea con ella: se saca la de más)
+  new MutationObserver(() => {
+    if (el.firstElementChild === asa) return;
+    if (el.firstElementChild?.classList.contains('asa-mover')) { if (asa.parentElement === el) asa.remove(); return; }
+    el.prepend(asa);
+  }).observe(el, { childList: true });
   // si la ventana o el panel cambian de tamaño, el cuadro vuelve a entrar en la planta
   new ResizeObserver(() => { const p = desplazamiento(el); if (p[0] || p[1]) poner(el, acotar(el, area, p)); }).observe(area);
 }
@@ -161,7 +174,8 @@ function ponerTam(el: HTMLElement, t: [number, number] | null) {
 
 /** agrega el tirador para cambiar el tamaño de la carta (dentro de «area»); «clave» recuerda el tamaño */
 export function hacerRedimensionable(el: HTMLElement, area: HTMLElement, clave: string) {
-  if (el.querySelector(':scope > .asa-tamano')) return;
+  if (redimensionables.has(el) || el.querySelector(':scope > .asa-tamano')) return;
+  redimensionables.add(el);
   el.classList.add('redimensionable');
   const asa = document.createElement('button');
   asa.type = 'button';
@@ -200,5 +214,9 @@ export function hacerRedimensionable(el: HTMLElement, area: HTMLElement, clave: 
   asa.addEventListener('click', ev => ev.stopPropagation());
   asa.addEventListener('dblclick', ev => { ev.stopPropagation(); ponerTam(el, null); delete leerTam()[clave]; guardarTam(); area.dispatchEvent(new Event('carta-cambiada')); });
   // los cuadros que se rearman pierden el tirador: se vuelve a poner último
-  new MutationObserver(() => { if (el.lastElementChild !== asa) el.append(asa); }).observe(el, { childList: true });
+  new MutationObserver(() => {
+    if (el.lastElementChild === asa) return;
+    if (el.lastElementChild?.classList.contains('asa-tamano')) { if (asa.parentElement === el) asa.remove(); return; }
+    el.append(asa);
+  }).observe(el, { childList: true });
 }

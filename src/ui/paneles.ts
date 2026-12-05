@@ -5,17 +5,18 @@ import { conEspesor } from '../engine/juntas';
 import { dibujoPerfil } from './perfil';
 import { AUTOR, ANIO, HASTA, LICENCIA_NOMBRE, LICENCIA_URL, vigente } from '../autoria';
 import { estado, fmt, COLORES } from './estado';
-import { tarjeta } from './tarjeta';
+import { confirmar, tarjeta } from './tarjeta';
 import { aplicarRenumerar, planRenumerar, textoPlan } from '../engine/renumerar';
 import { NOMBRE_CLASE, tipoDe, type ClasePieza, type Muro, type Nivel, type RolMolde, type TipoElemento } from '../engine/modelo';
-import { agrupar, armarPiezas, desagrupar, espejarGrupo, girarGrupo, seTocan } from '../engine/dibujo';
+import { desagrupar, espejarGrupo, girarGrupo } from '../engine/dibujo';
 import { TENSION_ADM } from '../engine/verificaciones';
 import { datosAlturaDe, pesoMuro } from '../engine/flexocompresion';
 import { cotasDesdeCorte, factorUnidad, leerDXFCompleto, nombrarNiveles } from '../engine/cad';
 import { grilla, filasElegidas, elegirFila, aNumero, type Columna } from './grilla';
 import { h, seccion, type H } from './comp';
 import { seccionEsquema } from './esquema';
-import { borrarMuros, copiarNodo, envolverPiezas, grupoCerrado, grupoPorId, motivoNoEditable, motivoNoTransformable, muroBloqueado, murosDe } from '../engine/grupos';
+import { borrarMuros, copiarNodo, grupoCerrado, grupoPorId, motivoNoEditable, motivoNoTransformable, muroBloqueado, murosDe } from '../engine/grupos';
+import { piezaPropia, separarPieza, separarPiezasDe, unirEnPieza } from '../engine/piezasGrupos';
 import { cajaMuro } from '../engine/modelo';
 
 const num = (v: string) => { const x = parseFloat(v.replace(',', '.')); return isFinite(x) ? x : null; };
@@ -223,7 +224,7 @@ function seccionGrupos(c: H) {
   const p = estado.proyecto, asig = estado.calculo.asig;
   const nombres = [...new Set(p.muros.map(m => m.grupo).filter(Boolean) as string[])];
   if (!nombres.length) {
-    c.append(h('p', { class: 'nota chica' }, 'Grupos: elegí un muro de una pieza y apretá «Agrupar pieza» para manejarla como un elemento (mover, girar, espejar) y elegir el papel de cada muro en la hoja J.'));
+    c.append(h('p', { class: 'nota chica' }, 'Piezas de varios muros: ninguna todavía (cada muro es una pieza propia). Elegí los que trabajan juntos y tocá «Unir en una pieza»: acá vas a poder girarla, espejarla, elegir el papel de cada muro en la hoja J o separarla.'));
     return;
   }
   const selGrupo = p.muros.find(m => m.id === estado.seleccion)?.grupo;
@@ -264,14 +265,15 @@ function seccionGrupos(c: H) {
       b('Espejar ↔', 'Espeja el grupo respecto de un eje vertical por su baricentro', () => { p.muros = espejarGrupo(p.muros, g, 'x'); }),
       b('Espejar ↕', 'Espeja el grupo respecto de un eje horizontal por su baricentro', () => { p.muros = espejarGrupo(p.muros, g, 'y'); }),
       b('Papeles automáticos', 'Vuelve a los papeles que propone la app en los dos vientos', () => { p.muros.forEach(m => { if (m.grupo === g) { m.rolA = ''; m.rolB = ''; } }); }),
-      b('Desagrupar', 'Los muros quedan sueltos (en la misma pieza)', () => { p.muros = desagrupar(p.muros, g); }),
+      // lo contrario de «Unir en una pieza»: cada muro vuelve a ser una pieza propia (antes, «Desagrupar» dejaba la pieza
+      // unida en el cálculo y la sacaba de esta lista: no había cómo deshacerla desde acá)
+      b('Separar la pieza', 'Cada muro pasa a ser una pieza propia en el cálculo (ya no trabajan juntos). Ctrl+Z deshace.', () => { const n = ms[0].piezaA; const r = n ? separarPieza(p, n) : { error: 'Sin pieza.' }; if ('error' in r) { p.muros = desagrupar(p.muros, g); } avisoPanel('texto' in r ? r.texto : `Grupo ${g} deshecho.`); }),
     );
     const avisosG = [...(pz('A')?.avisos ?? []).map(a => `A: ${a}`), ...(pz('B')?.avisos ?? []).map(a => `B: ${a}`)].filter(a => !a.includes('Nota: el alma'));
     det.append(h('div', { class: 'scroll' }, t), acc, ...avisosG.map(a => h('p', { class: a.includes('Nota:') ? 'nota chica' : 'aviso-linea' }, a)));
     sec.cuerpo.append(det);
   });
   c.append(sec.el);
-  void armarPiezas;
 }
 function nuevoMuro(): Muro {
   const p = estado.proyecto;
@@ -287,7 +289,7 @@ export function panelMuros(c: H) {
   c.append(h('p', { class: 'nota chica' }, '«Desde» y «Hasta» de cada muro también se ven y se cambian en el corte. ', irCorte));
   const acc = h('div', { class: 'fila-acciones' });
   const nuevo = h('button', { type: 'button' }, 'Nuevo muro');
-  nuevo.addEventListener('click', () => estado.cambiar(() => { const m = nuevoMuro(); m.piezaA = `T${contador}`; p.muros.push(m); estado.seleccion = m.id; }));
+  nuevo.addEventListener('click', () => estado.cambiar(() => { const m = piezaPropia(p, nuevoMuro()); p.muros.push(m); estado.seleccion = m.id; }));
   const dup = h('button', { type: 'button' }, 'Duplicar');
   dup.title = 'Duplica el elemento elegido (si está en un grupo cerrado, duplica el grupo entero)';
   dup.addEventListener('click', () => {
@@ -306,9 +308,9 @@ export function panelMuros(c: H) {
     if (muroBloqueado(p, s)) { avisoPanel(`${s.id} está bloqueado 🔒.`); return; }
     estado.cambiar(() => {
       // copia suelta: su propia pieza, sin «pegado a», sin vano y sin la referencia del componente
-      const id = nuevoMuro().id, t = `T${id.slice(1)}`;
+      const id = nuevoMuro().id;
       const { cref: _c, vano: _v, grupo: _g, pieza: _pz, ...resto } = s; void _c; void _v; void _g; void _pz;
-      const m: Muro = { ...resto, id, x: +(s.x + 1).toFixed(2), piezaA: t, piezaB: `${t}B`, pegadoA: '', pegadoB: '' };
+      const m: Muro = piezaPropia(p, { ...resto, id, x: +(s.x + 1).toFixed(2) } as Muro);
       p.muros.push(m); estado.seleccion = id;
     });
   });
@@ -327,23 +329,27 @@ export function panelMuros(c: H) {
   const tab = h('button', { type: 'button' }, 'Descargar tabla (.xlsx)');
   tab.title = 'Niveles y muros del proyecto en un Excel: sirve de plantilla para llenar y volver a importar';
   tab.addEventListener('click', () => document.dispatchEvent(new CustomEvent('torre:tabla')));
-  // agrupar: los muros de la pieza del muro elegido (o los que se tocan con él) pasan a ser un elemento
-  const bAgr = h('button', { type: 'button', title: 'Hace un elemento con la pieza del muro elegido: se mueve, gira y espeja entera, y cada muro lleva el color de su columna en la hoja J' }, 'Agrupar pieza');
-  bAgr.addEventListener('click', () => estado.cambiar(() => {
-    const sel = p.muros.find(m => m.id === estado.seleccion);
-    if (!sel) { avisoPanel('Elegí un muro de la pieza (en la planta o en la tabla) y después «Agrupar pieza».'); return; }
-    { const mot = motivoNoEditable(p, sel, estado.contexto); if (mot) { avisoPanel(mot); return; } }
-    let ids = sel.piezaA ? p.muros.filter(m => m.piezaA === sel.piezaA).map(m => m.id) : [sel.id];
-    if (ids.length === 1) {               // sin pieza: los que se tocan con él (y los que se tocan con esos)
-      const set = new Set([sel.id]); let cambio = true;
-      while (cambio) { cambio = false; p.muros.forEach(m => { if (!set.has(m.id) && [...set].some(id => seTocan(p.muros.find(x => x.id === id)!, m))) { set.add(m.id); cambio = true; } }); }
-      ids = [...set];
-    }
-    p.muros = agrupar(p.muros, ids).muros;
-    // y es un grupo cerrado del Esquema (se entra con doble clic): solo esta pieza, las demás quedan como estaban
-    { const g = p.muros.find(m => m.id === ids[0])?.grupo; if (g) envolverPiezas(p, undefined, 'grupo', g); }
-  }));
-  acc.append(nuevo, dup, borrar, bAgr, imp, tab);
+  // unir en una pieza del cálculo los muros elegidos (filas o planta): solo a mano, nunca por contacto (pedido del usuario, 04/12)
+  const bAgr = h('button', { type: 'button', title: 'Une en una pieza del cálculo los muros elegidos (filas de la tabla, o lazo / Mayús + clic en la planta): trabajan juntos en los dos vientos. «Separar la pieza» lo deshace.' }, 'Unir en una pieza');
+  bAgr.addEventListener('click', () => {
+    const f = filasElegidas('muros');
+    const ids = f && f[1] > f[0] ? p.muros.slice(f[0], f[1] + 1).map(m => m.id) : [...new Set([...estado.multi.m, ...estado.multi.g.flatMap(g => murosDe(p, g).map(m => m.id))])];
+    if (ids.length < 2) { avisoPanel('Elegí dos o más muros (varias filas de la tabla, o en la planta con el lazo o Mayús + clic) y tocá «Unir en una pieza».'); return; }
+    const r: { v: { texto: string } | { error: string } } = { v: { error: '' } };
+    estado.cambiar(pp => { r.v = unirEnPieza(pp, ids); });
+    avisoPanel('texto' in r.v ? r.v.texto : r.v.error);
+  });
+  // todas las piezas individuales de una vez (cada muro que llega, una pieza propia): lo contrario de unir, para todo el proyecto
+  const bInd = h('button', { type: 'button', title: 'Separa todas las piezas de varios muros: cada muro que llega pasa a ser una pieza propia en el cálculo. Ctrl+Z deshace.' }, 'Todas individuales');
+  bInd.addEventListener('click', async () => {
+    const varias = [...new Set(p.muros.map(m => m.piezaA).filter(Boolean))].filter(n => p.muros.filter(m => m.piezaA === n).length > 1);
+    if (!varias.length) { avisoPanel('Todas las piezas ya son de un solo muro.'); return; }
+    if (!(await confirmar('Todas las piezas individuales', `Se separan ${varias.length} piezas (${varias.slice(0, 8).join(', ')}${varias.length > 8 ? '…' : ''}): cada muro pasa a trabajar solo y el J de cada pieza baja. Ctrl+Z deshace.`, 'Separar todas'))) return;
+    const r: { v: { texto: string } | { error: string } } = { v: { error: '' } };
+    estado.cambiar(pp => { r.v = separarPiezasDe(pp, pp.muros.map(m => m.id)); });
+    avisoPanel('texto' in r.v ? `${varias.length} piezas separadas: cada muro es una pieza propia. Ctrl+Z deshace.` : r.v.error);
+  });
+  acc.append(nuevo, dup, borrar, bAgr, bInd, imp, tab);
   c.append(seccionEsquema(), acc, seccionQuePasaSi());
   c.append(h('p', { class: 'nota' }, 'Una fila por elemento. Tipo: tabique (o columna rectangular), tubo rectangular (largo = lado en x, «Lado y», espesor de pared) o tubo circular (largo = diámetro, espesor de pared; macizo si el espesor es la mitad del diámetro). Dirección Y: paralelo al viento A; X: paralelo al viento B. Un ala dice en «Pegado a» el alma a la que se une. «Desde» y «Hasta»: niveles donde arranca y termina (vacío = de la fundación a la azotea); en el cálculo de PB entran los que llegan a la fundación. Se puede pegar una tabla copiada de Excel con las columnas en este orden.'));
   const numM = (titulo: string, clave: 'x' | 'y' | 'largo' | 'espesor' | 'areaInf', min = -Infinity): Columna<Muro> => ({

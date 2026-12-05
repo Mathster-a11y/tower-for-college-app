@@ -4,15 +4,16 @@ import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, line
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
 import { ALTO_BARANDA, alternarLado, barandaEnTodo, copiarBarandasARango, ladoMasCercano, largoBarandas, puntosDeLado, tramosBaranda } from '../engine/barandas';
+import { medir } from './medidor';
 import { copiarLosaARango, fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { alinear90, enderezarSilueta } from '../engine/ortogonal';
 import { tangenteEntreArcos } from '../engine/tangente';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
-import { jMuros, sacarDePieza, separarPieza } from '../engine/piezasGrupos';
+import { jMuros, nombresLibres, piezaPropia, sacarDePieza, separarPieza, separarPiezasDe, unirEnPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
 import { estado, COLORES } from './estado';
 import { areaMuro, cajaMuro, dInterior, huecoEn, huella, presenteEn, rectangulos, tipoDe, type HuecoLosa, type Muro, type Nivel, type Proyecto } from '../engine/modelo';
-import { agrupar, armarPiezas, calarMuro, cerrarVano, fijarPasoGrilla, imanarNodo, inferir, muroDesdeTramo, nodosMuro, tuboEnTabiques, type GuiaInferencia, type Punto } from '../engine/dibujo';
+import { agrupar, calarMuro, cerrarVano, fijarPasoGrilla, imanarNodo, inferir, muroDesdeTramo, nodosMuro, tuboEnTabiques, type GuiaInferencia, type Punto } from '../engine/dibujo';
 import { esCirc, partes, PARTES, piezaTipo, problemaMedidas, rehacerPieza, TIPOS, type MedidasPieza, type TipoPieza } from '../engine/piezasTipo';
 import { aMetros, contornoDesdeCAD, factorUnidad, imanCAD, leerDXFCompleto, murosDesdeCAD, nodosCAD, type Entidad } from '../engine/cad';
 import { carpinteriaDeNivel } from '../engine/silueta';
@@ -188,8 +189,10 @@ export function montarPlanta(cont: HTMLElement) {
   };
   barraSel.append(cuentaSel, bLista, bFueraSel,
     bSel('Borrar', 'Borra lo elegido (Supr). Ctrl+Z deshace.', () => borrarElegidos(), 'peligro'),
-    bSel('Agrupar', 'Junta lo elegido en un grupo (Ctrl+G)', () => agruparElegidos()),
+    bSel('Agrupar', 'Junta lo elegido en un grupo del dibujo (Ctrl+G): no cambia el cálculo', () => agruparElegidos()),
     bDesagSel,
+    bSel('Unir pieza', 'Une los muros elegidos en una pieza del cálculo (trabajan juntos en los dos vientos; Ctrl+J)', () => unirElegidosEnPieza()),
+    bSel('Separar piezas', 'Las piezas de los muros elegidos se separan: cada muro pasa a ser una pieza propia en el cálculo (Ctrl+Mayús+J)', () => { void separarElegidas(); }),
     bSel('Soltar', 'Vacía la selección (Esc)', () => { estado.multi = { m: [], g: [] }; estado.avisarPanel(); }));
   barraSel.append(listaSel);
   cont.appendChild(barraSel);
@@ -229,6 +232,7 @@ export function montarPlanta(cont: HTMLElement) {
     bSel('Entrar', 'Editar sus elementos (doble clic)', () => { const id = estado.grupoSel; if (!id) return; estado.contexto = id; estado.grupoSel = null; mensaje(`Editando «${grupoPorId(estado.proyecto, id)?.nombre}»: Esc para salir.`); estado.avisarPanel(); }),
     bSel('Desagrupar', 'Deshace el grupo del dibujo: lo que tiene queda suelto y elegido, y la pieza sigue igual en el cálculo (Ctrl+Mayús+G)', () => { if (estado.grupoSel) desagruparElegidos([estado.grupoSel]); }),
     bDesagTodo,
+    bSel('Unir pieza', 'Todos los muros del grupo pasan a ser una pieza del cálculo (Ctrl+J)', () => { if (estado.grupoSel) unirElegidosEnPieza(murosDe(estado.proyecto, estado.grupoSel).map(m => m.id)); }),
     bSel('Separar la pieza', 'Cada muro pasa a ser una pieza propia en el cálculo (ya no trabajan juntos); avisa cuánto J se pierde', () => { void separarLaPieza(); }),
     bSel('Duplicar', 'Copia independiente del grupo entero', () => duplicarGrupo(false)),
     bSel('Copia vinculada', 'Otra copia del mismo componente: si se edita una, cambian todas', () => duplicarGrupo(true)),
@@ -320,6 +324,35 @@ export function montarPlanta(cont: HTMLElement) {
     const r = res.r;
     if ('error' in r) mensaje(r.error); else { estado.grupoSel = r.id; estado.multi = { m: [], g: [] }; mensaje(`Grupo nuevo: «${grupoPorId(estado.proyecto, r.id)?.nombre}». Doble clic para entrar a editarlo.`); estado.avisarPanel(); }
   }
+  /** los muros de lo elegido: la selección múltiple (con los muros de sus grupos), el grupo elegido o el muro elegido */
+  const murosElegidos = (): string[] => {
+    const p = estado.proyecto, ids = new Set<string>(estado.multi.m);
+    estado.multi.g.forEach(g => murosDe(p, g).forEach(m => ids.add(m.id)));
+    if (!ids.size && estado.grupoSel) murosDe(p, estado.grupoSel).forEach(m => ids.add(m.id));
+    if (!ids.size && estado.seleccion) ids.add(estado.seleccion);
+    return [...ids];
+  };
+  /** une en una pieza del cálculo los muros elegidos (pedido del usuario, 04/12: las piezas se arman solo a mano) */
+  function unirElegidosEnPieza(ids = murosElegidos()) {
+    if (ids.length < 2) { mensaje('Elegí los muros que trabajan juntos (lazo, o Mayús + clic) y tocá «Unir pieza».'); return; }
+    const r: { v: { texto: string } | { error: string } } = { v: { error: '' } };
+    estado.cambiar(pp => { r.v = unirEnPieza(pp, ids); });
+    mensaje('texto' in r.v ? r.v.texto : r.v.error); estado.avisarPanel();
+  }
+  /** separa las piezas de los muros elegidos (lo contrario de «Unir pieza») */
+  async function separarElegidas(ids = murosElegidos()) {
+    const p = estado.proyecto, nombres = [...new Set(ids.map(id => p.muros.find(m => m.id === id)?.piezaA).filter((n): n is string => !!n))].filter(n => p.muros.filter(m => m.piezaA === n).length > 1);
+    if (!nombres.length) { mensaje('Lo elegido ya son piezas de un solo muro: no hay nada que separar.'); return; }
+    if (!(await confirmar(`Separar ${nombres.length === 1 ? `la pieza ${nombres[0]}` : `las piezas ${nombres.join(', ')}`}`, 'Cada muro pasa a ser una pieza propia en el cálculo: ya no trabajan juntos (el J baja). Para soltar solo el dibujo, sin tocar el cálculo, usá «Desagrupar». Se puede deshacer.', 'Separar'))) return;
+    const r: { v: { texto: string } | { error: string } } = { v: { error: '' } };
+    estado.cambiar(pp => { r.v = separarPiezasDe(pp, ids); });
+    mensaje('texto' in r.v ? r.v.texto : r.v.error); estado.avisarPanel();
+  }
+  document.addEventListener('keydown', ev => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'j' || (ev.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]') || !cont.isConnected || cont.closest('[hidden]')) return;
+    ev.preventDefault();
+    if (ev.shiftKey) void separarElegidas(); else unirElegidosEnPieza();
+  });
   /** lo copiado con Ctrl+C (o «Copiar» del menú): qué y desde qué punto (el centro de su caja) */
   let portapapeles: { sel: Seleccion; ref: { x: number; y: number }; contexto: string | null } | null = null;
   /** dónde está el puntero en la planta (para pegar ahí) */
@@ -414,10 +447,10 @@ export function montarPlanta(cont: HTMLElement) {
   barra.setAttribute('aria-label', 'Herramienta');
   const bMover = document.createElement('button'), bDibujar = document.createElement('button'), bArmar = document.createElement('button');
   bMover.type = bDibujar.type = bArmar.type = 'button';
-  bMover.textContent = 'Mover'; bDibujar.textContent = 'Dibujar'; bArmar.textContent = 'Armar';
+  bMover.textContent = 'Mover'; bDibujar.textContent = 'Dibujar'; bArmar.textContent = 'Unir pieza';
   bMover.title = 'Arrastrar un muro para moverlo (flechas: 5 cm; con Mayúsculas: 1 m)';
   bDibujar.title = 'Clic en el inicio y clic en el fin: el muro sale horizontal o vertical y se pega a los extremos de otros muros. Sigue encadenado; Esc o doble clic termina. Después del primer punto se puede escribir el largo y Enter.';
-  bArmar.title = 'Los muros que se tocan forman una pieza (T1, T2… en el viento A y T1B, T2B… en el B); el ala queda pegada a su alma.';
+  bArmar.title = 'Une en una pieza del cálculo los muros elegidos (lazo o Mayús + clic): trabajan juntos en los dos vientos y el ala queda pegada a su alma. Las piezas nunca se arman solas: cada muro nuevo es una pieza propia. «Separar la pieza» lo deshace.';
   let refrescarBarraTr = () => { /* se completa cuando está la barra de transformaciones */ };
   /**
    * indicación de la herramienta activa: qué hacer ahora, en una línea sobre la leyenda (en una tablet no hay globos de
@@ -516,12 +549,7 @@ export function montarPlanta(cont: HTMLElement) {
   const ponerModo = (m: typeof modo) => { if (m !== 'silueta') { modoTangente = false; modoBaranda = false; } if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); };
   bMover.addEventListener('click', () => ponerModo('mover'));
   bDibujar.addEventListener('click', () => ponerModo(modo === 'dibujar' ? 'mover' : 'dibujar'));
-  bArmar.addEventListener('click', () => {
-    estado.cambiar(() => { estado.proyecto.muros = armarPiezas(estado.proyecto.muros); });
-    const ms = estado.proyecto.muros, nA = new Set(ms.map(m => m.piezaA).filter(Boolean)).size, nB = new Set(ms.map(m => m.piezaB).filter(Boolean)).size;
-    const t = `Piezas armadas: ${nA} en el viento A y ${nB} en el viento B (los muros que se tocan forman una pieza; el ala queda pegada a su alma).`;
-    mensaje(t); indicar(t);
-  });
+  bArmar.addEventListener('click', () => unirElegidosEnPieza());
   // calcar un plano: imagen de fondo con escala (dos clics y la medida real), posición y transparencia
   const bCalco = document.createElement('label');
   bCalco.className = 'boton';
@@ -713,8 +741,9 @@ export function montarPlanta(cont: HTMLElement) {
     const bMuros = boton('Crear muros y columnas', 'Los pares de líneas paralelas (8 a 60 cm) y los rectángulos cerrados de las capas «muros» pasan a ser tabiques; los círculos, columnas. Después se arman las piezas.', () => {
       const nuevos = murosDesdeCAD(deUso('muros'), new Set(estado.proyecto.muros.map(m => m.id)));
       if (!nuevos.length) { mensaje('No encontré muros en las capas marcadas como «muros» (pares de líneas paralelas, rectángulos o círculos).'); return; }
-      estado.cambiar(() => { estado.proyecto.muros = armarPiezas([...estado.proyecto.muros, ...nuevos]); });
-      mensaje(`Se crearon ${nuevos.length} elementos. Revisalos en la tabla de muros y agrupá las piezas que correspondan.`);
+      // cada muro importado es una pieza propia: las piezas que trabajan juntas las une el usuario
+      estado.cambiar(() => { const libre = nombresLibres(estado.proyecto); nuevos.forEach(m => piezaPropia(estado.proyecto, m, libre)); estado.proyecto.muros = [...estado.proyecto.muros, ...nuevos]; });
+      mensaje(`Se crearon ${nuevos.length} elementos, cada uno como una pieza propia. Para los que trabajan juntos (una T, un núcleo), elegilos y tocá «Unir pieza».`);
     });
     const contorno = (u: 'losa' | 'carpintería') => boton(u === 'losa' ? 'Usar como losa' : 'Usar como carpintería', u === 'losa' ? 'El contorno cerrado más grande de las capas «losa» pasa a ser la silueta de este nivel.' : 'El contorno cerrado más grande de las capas «carpintería» pasa a ser la carpintería de este nivel: su caja da a máx y b máx.', () => {
       const v = contornoDesdeCAD(deUso(u));
@@ -2468,9 +2497,9 @@ export function montarPlanta(cont: HTMLElement) {
     { id: 'carp', nombre: 'Carpintería', ayuda: 'El contorno al que le pega el viento: por piso (de losa a losa) o envolvente, o a mano.',
       hecho: () => { const p = estado.proyecto; return tramosCarpinteria(p).length > 0 || p.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3); },
       acciones: () => [['Abrir Carpintería', 'La carta de la carpintería: tramos, plana o curva, panelería', () => { if (!(modo === 'silueta' && editaCarp)) bCarp.click(); }]] },
-    { id: 'estructura', nombre: 'Estructura', ayuda: 'Tabiques, núcleos y columnas: dibujalos, insertá piezas tipo o colocalos con la carta; después «Armar» forma las piezas.',
+    { id: 'estructura', nombre: 'Estructura', ayuda: 'Tabiques, núcleos y columnas: dibujalos, insertá piezas tipo o colocalos con la carta; cada muro es una pieza propia; los que trabajan juntos se eligen y se unen con «Unir pieza».',
       hecho: () => estado.proyecto.muros.length > 0,
-      acciones: () => [['Dibujar', 'Muros a mano, encadenados', () => bDibujar.click()], ['Insertar…', 'Piezas tipo: núcleos, tubos, columnas', () => bIns.click()], ...(col.botones[0] ? [['Colocar', 'Colocar con números', () => col.botones[0].click()] as [string, string, () => void]] : []), ['Armar', 'Los muros que se tocan forman piezas', () => bArmar.click()]] },
+      acciones: () => [['Dibujar', 'Muros a mano, encadenados', () => bDibujar.click()], ['Insertar…', 'Piezas tipo: núcleos, tubos, columnas', () => bIns.click()], ...(col.botones[0] ? [['Colocar', 'Colocar con números', () => col.botones[0].click()] as [string, string, () => void]] : []), ['Unir pieza', 'Los muros elegidos trabajan juntos en el cálculo', () => bArmar.click()]] },
     { id: 'verificar', nombre: 'Verificar', ayuda: 'Los avisos de diseño y las etapas de cálculo (viento, fuerzas, estabilidad…, a la izquierda).',
       hecho: () => estado.proyecto.muros.length > 0 && avisos.length === 0,
       acciones: () => [[avisos.length ? `Ver los ${avisos.length} avisos` : 'Sin avisos ✓', 'Lo que conviene revisar, con un botón para ir a cada uno', () => { if (!avAbierto) bAvisos.click(); }], ['Ir a Viento', 'La etapa 02: el viento sobre la torre', () => clicEn('.etapas button, nav button, .riel button', 'Viento')]] },
@@ -2907,7 +2936,8 @@ export function montarPlanta(cont: HTMLElement) {
   };
   /** manijas de los vértices del contorno: se agregan al final para quedar arriba de los muros */
   let manijasSil: SVGElement[] = [];
-  function dibujar() {
+  function dibujar() { medir('dibujar la planta', dibujarSinMedir, () => `${svg.childElementCount} elementos`); }
+  function dibujarSinMedir() {
     if (cuadroPedido) { cancelAnimationFrame(cuadroPedido); cuadroPedido = 0; }
     manijasSil = [];
     const p = estado.proyecto;
@@ -4290,7 +4320,7 @@ export function montarPlanta(cont: HTMLElement) {
       if (Math.hypot(q.x - inicio.x, q.y - inicio.y) < 0.05) return;
       const a0 = inicio;
       estado.cambiar(() => {
-        const id = nuevoId(), t = `T${id.slice(1)}`;
+        const id = nuevoId(), t = nombresLibres(estado.proyecto)();     // un nombre libre: «T» + el número del muro podía ser el de otra pieza y unirla
         const base: Muro = { id, dir: 'Y', x: 0, y: 0, largo: 1, espesor: ultimoEspesor, llega: true, areaInf: 10, piezaA: t, pegadoA: '', piezaB: `${t}B`, pegadoB: '', ...(estado.contexto ? { gd: estado.contexto } : {}) };
         const off = corrimientoRef(a0, q, ultimoEspesor);
         const nuevo = ponerPerfil(base, { v: rectLibre(a0, q, ultimoEspesor).map(v => ({ x: +(v.x + off.x).toFixed(4), y: +(v.y + off.y).toFixed(4) })) });
@@ -4311,7 +4341,9 @@ export function montarPlanta(cont: HTMLElement) {
       const a0 = inicio!, off = corrimientoRef(a0, fin, ultimoEspesor);
       const m: Muro = { id, ...t, x: +(t.x + off.x).toFixed(4), y: +(t.y + off.y).toFixed(4), llega: true, areaInf: 10, piezaA: '', pegadoA: '', piezaB: '', pegadoB: '', ...(estado.contexto ? { gd: estado.contexto } : {}) };
       const lr = ladoRef(m, [a0, fin]); if (lr) m.refLado = lr;
-      estado.proyecto.muros = armarPiezas([...estado.proyecto.muros, m]);
+      // una pieza propia: no se junta sola con los muros que toca (las piezas se unen a mano, «Unir pieza»)
+      piezaPropia(estado.proyecto, m);
+      estado.proyecto.muros = [...estado.proyecto.muros, m];
       estado.seleccion = id;
     });
     inicio = { x: +fin.x.toFixed(3), y: +fin.y.toFixed(3) };      // encadenado: el próximo arranca donde terminó este

@@ -15,6 +15,7 @@
  * datos que la app nunca produce (tipos equivocados, números que no son números, listas con huecos).
  * Es código puro (sin DOM), así se prueba con vitest.
  */
+import { cortarCiclosGrupos } from './grupos';
 import { normalizarProyecto, type Muro, type Nivel, type Proyecto } from './modelo';
 import { IDS_METODO, METODOS, type IdMetodo } from './metodos/tipos';
 import { CIUDADES, GCPI } from './cargas/cirsoc102';
@@ -265,6 +266,8 @@ export function leerProyecto(x: unknown): Lectura {
     if (m.gd && !grupos.has(m.gd)) { delete m.gd; sueltas++; }
   });
   (proyecto.grupos ?? []).forEach(g => { if (g.padre && !grupos.has(g.padre)) { delete g.padre; sueltas++; } });
+  // un grupo dentro de sí mismo (o en círculo con otro) colgaba la app al elegirlo o copiarlo: se suelta
+  sueltas += cortarCiclosGrupos(proyecto);
   (proyecto.cotas ?? []).forEach(c => [c.a, c.b].forEach(pt => { if (pt?.ref && !ids.has(pt.ref.id)) { delete pt.ref; sueltas++; } }));
   if (sueltas) avisos.push(`${sueltas === 1 ? 'Una referencia apuntaba' : `${sueltas} referencias apuntaban`} a muros o grupos que no existen: se soltó.`);
 

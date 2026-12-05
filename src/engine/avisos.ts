@@ -193,7 +193,7 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
       const g = hueco(a, b);
       if (g > 0.01 && g <= 0.1) out.push({ tipo: 'junta-abierta', muro: a.id, muros: [a.id, b.id], cotas: [],
         texto: `${a.id} y ${b.id} no se tocan: quedan ${cm(g)} cm entre ellos. Para armar las piezas cuentan como separados.`,
-        arreglo: `Alargá uno hasta la cara del otro (Planta → «Extender o recortar hasta…», o el largo en la carta del muro). Si van juntos en una pieza, después tocá «Armar».` });
+        arreglo: `Alargá uno hasta la cara del otro (Planta → «Extender o recortar hasta…», o el largo en la carta del muro). Si van juntos en una pieza, elegilos y tocá «Unir pieza».` });
     }
   }
   // un tabique sin pieza en un viento (suelto y perpendicular: no entra en esa hoja) que en el otro viento forma pieza
@@ -211,14 +211,14 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
         const piezasD = [...new Set(comp.map(x => nombres(x)[d]).filter(Boolean))];
         out.push({ tipo: 'sin-pieza-un-viento', muro: m.id, muros: [m.id, ...comp.map(x => x.id)], cotas: [],
           texto: `${m.id} no entra en el viento ${d}: ahí quedó solo, perpendicular al viento. En el viento ${o} forma la pieza ${otro} con ${comp.map(x => x.id).join(', ')}, que en el viento ${d} ${piezasD.length === 1 ? `son la pieza ${piezasD[0]}` : `están en ${piezasD.join(', ')}`}.`,
-          arreglo: `Si es parte de esa pieza, ponele en «Pieza ${d}» (Diseño → Muros) el mismo nombre que ${comp[0].id}${piezasD.length > 1 ? ' y juntá las demás' : ''}, o elegí esos muros y tocá «Armar». Fijate también si se tocan (aviso de juntas abiertas).` });
+          arreglo: `Si es parte de esa pieza, ponele en «Pieza ${d}» (Diseño → Muros) el mismo nombre que ${comp[0].id}${piezasD.length > 1 ? ' y juntá las demás' : ''}, o elegí esos muros y tocá «Unir pieza». Fijate también si se tocan (aviso de juntas abiertas).` });
       }
     });
   }
   if (papeles) p.muros.forEach(m => {
     const pa = papeles[m.id];
     if (!pa || !m.llega || m.soloGravedad) return;
-    if ((pa.A ?? 'sin pieza') === 'sin pieza' && (pa.B ?? 'sin pieza') === 'sin pieza') out.push({ tipo: 'sin-pieza', muro: m.id, muros: [m.id], cotas: [], texto: `${m.id} no forma pieza en ningún viento: no toma viento.`, arreglo: 'Tocá «Armar» (los muros que se tocan forman una pieza) o asignale una pieza en Diseño → Muros.' });
+    if ((pa.A ?? 'sin pieza') === 'sin pieza' && (pa.B ?? 'sin pieza') === 'sin pieza') out.push({ tipo: 'sin-pieza', muro: m.id, muros: [m.id], cotas: [], texto: `${m.id} no forma pieza en ningún viento: no toma viento.`, arreglo: 'Elegilo con los muros con que trabaja y tocá «Unir pieza», o asignale una pieza en Diseño → Muros. Si lleva solo peso, marcalo «solo de gravedad».' });
   });
   return out;
 }

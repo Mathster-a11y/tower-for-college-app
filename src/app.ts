@@ -1,7 +1,8 @@
 import { listaAvisos } from './ui/avisosCalculo';
+import { informeLentitud } from './ui/medidor';
 import './compat';
 import { pedirTexto, confirmar, avisar } from './ui/tarjeta';
-import { montarDivisores } from './ui/divisores';
+import { agrandarCentro, centroAgrandado, montarDivisores } from './ui/divisores';
 import { instalarClics } from './ui/clic';
 import { SincroSheets, paquete, proyectoDesdeHoja, type Lectura } from './sync/sheets';
 import './estilo.css';
@@ -145,6 +146,13 @@ const guardarCalcAbierto = () => { try { localStorage.setItem('torre3d.calculoAb
 function dibujarTira(e: Etapa) {
   const t = $('tira-centro');
   t.replaceChildren(h('span', { class: 'nombre' }, e.nombreCentro()), h('span', { class: 'espacio' }));
+  // agrandar el dibujo del centro (pliega los dos paneles) y volver (pedido del usuario, 04/12, para Flexión y las demás)
+  if (e.centro !== 'planta') {
+    const gr = centroAgrandado();
+    const bA = h('button', { type: 'button', class: 'chico b-agrandar', 'aria-pressed': String(gr), title: gr ? 'Volver a abrir los paneles de los costados como estaban' : 'Agrandar el dibujo: pliega los paneles de los costados (se vuelven a abrir con este botón o con las flechas de los bordes)' }, gr ? '⤡ Achicar' : '⤢ Agrandar');
+    bA.addEventListener('click', () => { agrandarCentro(); dibujarTira(etapaPorId(estado.etapa)); });
+    t.append(bA);
+  }
   // las opciones de cálculo; en la etapa de diseño quedan plegadas en «Cálculo ▾» (se diseña sin pensar en el método)
   const calc: HTMLElement[] = [];
   // método de cálculo (uno solo, guardado en el proyecto) y sus opciones: versión de la planilla y armado de piezas
@@ -702,6 +710,22 @@ $('b-nuevo').addEventListener('click', async () => {
   estado.etapa = 'diseno'; dibujarTodo();
 });
 $('b-guardar').addEventListener('click', () => { descargarProyecto(); cerrarMenus(); });
+// registro de lentitud (medidor.ts): se copia para pegarlo en un mensaje; si el navegador no deja copiar, se baja como .txt
+$('b-informe-lentitud').addEventListener('click', async () => {
+  cerrarMenus();
+  const p = estado.proyecto;
+  const txt = informeLentitud({
+    'Versión de la app': `v${__COMPILACION__.version} · ${__COMPILACION__.commit} (${__COMPILACION__.fecha})`,
+    Proyecto: `${p.nombre} · ${p.muros.length} muros · ${p.niveles.length} niveles · ${(p.grupos ?? []).length} grupos${p.exo ? ` · exo ${p.exo.tipo}` : ''}`,
+    'Etapa a la vista': estado.etapa,
+    'Capas del 3D prendidas': Object.entries(estado.capas).filter(([, v]) => v === true).map(([k]) => k).join(', '),
+  });
+  try { await navigator.clipboard.writeText(txt); mensaje('Informe de lentitud copiado: pegalo en el mensaje (Ctrl+V).'); }
+  catch {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain' })); a.download = 'informe_lentitud.txt'; a.click();
+    mensaje('No se pudo copiar: se bajó «informe_lentitud.txt» para mandarlo.');
+  }
+});
 $('b-tabla').addEventListener('click', () => { void descargarTabla(); cerrarMenus(); });
 $('b-comparacion').addEventListener('click', () => { cerrarMenus(); if (resultadosListos('escribir la comparación de métodos')) void descargarComparacion(); });
 /** comparación de métodos (etapa 7): la tabla del método Combinado con sus gráficos */

@@ -6,6 +6,7 @@
  */
 import type { Muro, Proyecto } from './modelo';
 import { desagruparNodo, envolverPiezas, grupoPorId, hijosGrupo, muroBloqueado, murosDirectos } from './grupos';
+import { agrupar } from './dibujo';
 import { jEnDireccion, propiedadesSeccion } from './seccionPieza';
 
 /** J de un conjunto de muros (la sección con que entra al cálculo) en la dirección de un viento */
@@ -38,7 +39,7 @@ export function gruposPorPieza(p: Proyecto, nombres?: (g: string, ms: Muro[]) =>
 }
 
 /** nombres de pieza libres: T1, T2… sin repetir los de cálculo ni los de las piezas armadas */
-function nombresLibres(p: Proyecto) {
+export function nombresLibres(p: Proyecto) {
   const usados = new Set<string>();
   p.muros.forEach(m => [m.piezaA, m.piezaB, m.grupo].forEach(x => x && usados.add(x)));
   let k = 1;
@@ -112,4 +113,52 @@ export function sacarDePieza(p: Proyecto, id: string): { texto: string } | { err
   // si la pieza quedó de un solo muro, su grupo ya no hace falta
   if (resto.length === 1 && gd && grupoPorId(p, gd) && murosDirectos(p, gd).length === 1 && !hijosGrupo(p, gd).length) desagruparNodo(p, gd);
   return { texto: `${m.id} salió de la pieza ${nombre}${n ? ` y es la pieza ${n}` : ' y quedó sin pieza (no llega)'}. J viento A de ${nombre}: ${f2(antes)} → ${f2(jMuros(resto, 'A'))} m⁴. Ctrl+Z deshace.` };
+}
+
+/**
+ * Un muro nuevo es una pieza propia en los dos vientos (pedido del usuario, 04/12: las piezas se arman solo a mano; un
+ * muro que se dibuja, se importa o se copia no se junta solo con los que toca). El nombre es uno libre: nunca el de otra
+ * pieza, que la uniría sin avisar.
+ */
+export function piezaPropia(p: Proyecto, m: Muro, libre = nombresLibres(p)): Muro {
+  const n = libre();
+  m.piezaA = n; m.piezaB = `${n}B`; m.pegadoA = ''; m.pegadoB = '';
+  delete m.rolA; delete m.rolB; delete m.grupo; delete m.pieza; delete m.portico;
+  return m;
+}
+
+/**
+ * Une los muros elegidos en una pieza del cálculo (en los dos vientos): es lo contrario de «Separar la pieza». El nombre
+ * es el de la pieza más rígida de las que se juntan; cada ala queda pegada al alma que toca. Los otros muros de esas
+ * piezas que no se eligieron siguen con su pieza. No arma ningún grupo del dibujo.
+ */
+export function unirEnPieza(p: Proyecto, ids: string[]): { texto: string; nombre: string } | { error: string } {
+  const ms = [...new Set(ids)].map(id => p.muros.find(m => m.id === id)).filter((m): m is Muro => !!m);
+  if (ms.length < 2) return { error: 'Elegí dos o más muros para unirlos en una pieza (lazo, o Mayús + clic).' };
+  const bloq = ms.find(m => muroBloqueado(p, m)); if (bloq) return { error: `${bloq.id} está bloqueado: desbloquealo primero.` };
+  const fuera = ms.filter(m => !m.llega);
+  const nombres = [...new Set(ms.map(m => m.piezaA).filter(Boolean))];
+  if (nombres.length === 1 && p.muros.filter(m => m.piezaA === nombres[0]).length === ms.length) return { error: `Esos muros ya son la pieza ${nombres[0]}.` };
+  const sumaAntes = nombres.reduce((s, n) => s + jMuros(p.muros.filter(m => m.piezaA === n && ms.includes(m)), 'A'), 0) + ms.filter(m => !m.piezaA).reduce((s, m) => s + jMuros([m], 'A'), 0);
+  // el nombre: el de la pieza más rígida que entra (así no cambia el de la principal)
+  const mayor = nombres.reduce<string>((a, n) => (!a || jMuros(p.muros.filter(m => m.piezaA === n), 'A') > jMuros(p.muros.filter(m => m.piezaA === a), 'A') ? n : a), '');
+  const quedan = mayor ? p.muros.filter(m => m.piezaA === mayor && !ms.includes(m)) : [];
+  const nombre = mayor && !quedan.length ? mayor : nombresLibres(p)();
+  // lo que pierde un muro al cambiar de pieza: «pegado a» muros de afuera y los papeles elegidos a mano
+  const set = new Set(ms.map(m => m.id));
+  p.muros.forEach(o => { if (!set.has(o.id)) { if (set.has(o.pegadoA)) o.pegadoA = ''; if (set.has(o.pegadoB)) o.pegadoB = ''; } });
+  ms.forEach(m => { delete m.rolA; delete m.rolB; delete m.portico; });
+  if (p.clasesPieza) nombres.forEach(n => { if (n !== nombre && !p.muros.some(m => m.piezaA === n && !set.has(m.id))) { delete p.clasesPieza![n]; delete p.clasesPieza![`${n}B`]; } });
+  p.muros = agrupar(p.muros, ms.map(m => m.id), nombre).muros;
+  const despues = jMuros(p.muros.filter(m => m.piezaA === nombre), 'A');
+  return { nombre, texto: `${ms.map(m => m.id).join(', ')} forman la pieza ${nombre} (en el viento B, ${nombre}B). J viento A: ${f2(sumaAntes)} m⁴ por separado → ${f2(despues)} m⁴ juntos.${fuera.length ? ` ${fuera.map(m => m.id).join(', ')} no ${fuera.length === 1 ? 'llega' : 'llegan'} a la fundación: no entra${fuera.length === 1 ? '' : 'n'} al J de PB.` : ''} «Separar la pieza» lo deshace (o Ctrl+Z).` };
+}
+
+/** separa todas las piezas de los muros elegidos (cada muro, una pieza propia); devuelve el resumen */
+export function separarPiezasDe(p: Proyecto, ids: string[]): { texto: string } | { error: string } {
+  const nombres = [...new Set(ids.map(id => p.muros.find(m => m.id === id)?.piezaA).filter((n): n is string => !!n))].filter(n => p.muros.filter(m => m.piezaA === n).length > 1);
+  if (!nombres.length) return { error: 'Lo elegido ya son piezas de un solo muro: no hay nada que separar.' };
+  const textos: string[] = [];
+  for (const n of nombres) { const r = separarPieza(p, n); if ('error' in r) return r; textos.push(r.texto.replace(/ Ctrl\+Z deshace\.$/, '')); }
+  return { texto: `${textos.join(' · ')} Ctrl+Z deshace.` };
 }

@@ -31,9 +31,24 @@ export const hijosGrupo = (p: Proyecto, gid: string | null) => (p.grupos ?? []).
 export const murosDirectos = (p: Proyecto, gid: string | null) => p.muros.filter(m => (m.gd ?? null) === gid);
 /** ids de todos los grupos del subárbol (incluido el mismo) */
 export function subgrupos(p: Proyecto, gid: string): string[] {
-  const out = [gid];
-  for (let i = 0; i < out.length; i++) hijosGrupo(p, out[i]).forEach(h => out.push(h.id));
+  // (con los ya vistos: un grupo que fuera su propio padre, o dos que fueran padre uno del otro, hacían crecer la lista
+  //  sin fin y la pestaña quedaba colgada)
+  const out = [gid], vistos = new Set(out);
+  for (let i = 0; i < out.length; i++) hijosGrupo(p, out[i]).forEach(h => { if (!vistos.has(h.id)) { vistos.add(h.id); out.push(h.id); } });
   return out;
+}
+/** corta los círculos de grupos (un grupo dentro de sí mismo, o dentro de uno de sus hijos); devuelve cuántos cortó */
+export function cortarCiclosGrupos(p: Proyecto): number {
+  let cortes = 0;
+  (p.grupos ?? []).forEach(g => {
+    const vistos = new Set<string>([g.id]);
+    let x = grupoPorId(p, g.padre);
+    while (x) {
+      if (vistos.has(x.id)) { delete g.padre; cortes++; break; }
+      vistos.add(x.id); x = grupoPorId(p, x.padre);
+    }
+  });
+  return cortes;
 }
 /** muros del subárbol de un grupo */
 export function murosDe(p: Proyecto, gid: string): Muro[] {

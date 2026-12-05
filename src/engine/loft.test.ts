@@ -118,3 +118,40 @@ describe('loft: la losa interpolada no se infla al pasar a arcos', () => {
     }
   });
 });
+
+describe('loft de losas con esquinas redondeadas (sin quiebres: pedido del usuario, 04/12)', () => {
+  it('torre de 34: cada losa intermedia es un cuadrilátero con 4 arcos tangentes, y los radios van parejo de una sección a la otra', async () => {
+    const { ejemploPlanta34 } = await import('./ejemplo34');
+    const { aplicarLofts, aEmpalmes } = await import('./loft');
+    const p = ejemploPlanta34();
+    aplicarLofts(p);
+    const zs = p.niveles.filter(n => n.cota > 7.2 + 1e-6 && n.cota < 118.8 - 1e-6);
+    expect(zs.length).toBeGreaterThan(20);
+    const radios = zs.map(n => {
+      const v = n.silueta!;
+      expect(v.length).toBe(8);                                   // 4 rectos y 4 arcos, nada más
+      expect(v.filter(q => q.b).length).toBe(4);
+      // tangencia: en cada arco, la dirección de llegada del lado y la tangente del arco coinciden (sin quiebre)
+      v.forEach((q, i) => {
+        if (!q.b) return;
+        const prev = v[(i - 1 + v.length) % v.length], sig = v[(i + 1) % v.length];
+        const dLado = Math.atan2(q.y - prev.y, q.x - prev.x), dCuerda = Math.atan2(sig.y - q.y, sig.x - q.x), th = 4 * Math.atan(q.b);
+        let dif = Math.abs((dCuerda - th / 2) - dLado); dif = Math.min(dif, Math.abs(dif - 2 * Math.PI));
+        expect(dif).toBeLessThan(1e-3);
+      });
+      const e = aEmpalmes(v)!;
+      return e.r;
+    });
+    // cada radio cambia de a poco (lineal con la altura): sin saltos de un piso al otro
+    for (let k = 0; k < 4; k++) {
+      const serie = radios.map(r => r[k]);
+      const pasos = serie.slice(1).map((x, i) => x - serie[i]);
+      expect(Math.max(...pasos) - Math.min(...pasos)).toBeLessThan(1e-3);
+    }
+  });
+  it('una losa que no es un polígono con empalmes (un círculo) sigue con el loft de puntos', async () => {
+    const { aEmpalmes } = await import('./loft');
+    expect(aEmpalmes([{ x: -5, y: 0, b: 1 }, { x: 5, y: 0, b: 1 }])).toBeNull();
+    expect(aEmpalmes([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 6 }, { x: 0, y: 6 }])?.r).toEqual([0, 0, 0, 0]);
+  });
+});

@@ -3,6 +3,7 @@
  * punto, partir, unir dos tramos alineados y armar una esquina entre dos muros perpendiculares.
  * Trabajan con tabiques (los tubos no se alargan ni se parten).
  */
+import { piezaPropia } from './piezasGrupos';
 import type { Muro, Proyecto } from './modelo';
 import { tipoDe } from './modelo';
 import { muroBloqueado } from './grupos';
@@ -32,6 +33,7 @@ export function desfasar(p: Proyecto, id: string, d: number, lado: Punto): { id:
   const nid = idLibre(p);
   const { gd: _g, cref: _c, vano: _v, grupo: _gr, pieza: _pz, ...resto } = m; void _g; void _c; void _v; void _gr; void _pz;
   const n: Muro = { ...resto, id: nid, x: m.dir === 'Y' ? r4(m.x + s * d) : m.x, y: m.dir === 'X' ? r4(m.y + s * d) : m.y, piezaA: '', piezaB: '', pegadoA: '', pegadoB: '' };
+  piezaPropia(p, n);                 // una pieza propia (antes quedaba sin pieza y no tomaba viento)
   if (m.gd) n.gd = m.gd;
   p.muros.push(n);
   return { id: nid };

@@ -3,6 +3,7 @@
  * con todas las combinaciones del 101-25 y los cuatro casos de carga del viento. El centro dibuja el diagrama de
  * interacción del muro elegido con las solicitaciones de cada combinación.
  */
+import { centroAgrandado } from './divisores';
 import { estado, fmt } from './estado';
 import { formula, h, kpi, n, op, r, seccion, v, type H } from './comp';
 import { tablaValores, type Tam } from './diagramas';
@@ -77,7 +78,7 @@ export function centroFlexCirsoc(c: H, tam: Tam) {
   const todos = vs.flatMap(x => x.muros.map(m => ({ pz: x, m })));
   const sel = todos.find(x => x.m.id === muroElegido) ?? todos[0];
   if (!sel) { c.append(h('p', { class: 'nota' }, 'No hay piezas en este viento.')); return; }
-  c.append(h('figure', { class: 'diagrama' }, h('figcaption', {}, `${sel.pz.nombre} · ${sel.m.id} (${sel.m.papel}): diagrama de interacción con ρ = ${pc(sel.m.rhoNecesaria)} y las combinaciones`), dibujoNM(sel.m, Math.min(tam.ancho ?? 640, 760), 460)));
+  c.append(h('figure', { class: 'diagrama' }, h('figcaption', {}, `${sel.pz.nombre} · ${sel.m.id} (${sel.m.papel}): diagrama de interacción con ρ = ${pc(sel.m.rhoNecesaria)} y las combinaciones`), dibujoNM(sel.m, centroAgrandado() ? Math.min(tam.ancho ?? 640, ((tam.alto ?? 600) - 120) * 1.5) : Math.min(tam.ancho ?? 640, 760), centroAgrandado() ? Math.max(460, (tam.alto ?? 600) - 120) : 460)));
   c.append(h('p', { class: 'nota' }, 'Cada punto es una combinación de carga (caso de viento y sentido). Adentro de la curva, verifica. La curva es la de la cuantía necesaria; con la mínima se achica.'));
 }
 

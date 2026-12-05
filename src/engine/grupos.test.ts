@@ -276,3 +276,20 @@ describe('desagrupar más fácil', async () => {
     expect(p.grupos ?? []).toHaveLength(0);
   });
 });
+
+describe('grupos en círculo (la app quedaba colgada al elegir o copiar)', () => {
+  it('subgrupos termina aunque un grupo sea su propio padre o dos lo sean uno del otro, y el lector corta el círculo', async () => {
+    const { ejemploPlanta34 } = await import('./ejemplo34');
+    const { subgrupos, cortarCiclosGrupos } = await import('./grupos');
+    const { leerProyecto } = await import('./lector');
+    const p = ejemploPlanta34();
+    const [a, b] = p.grupos!;
+    a.padre = a.id;
+    expect(subgrupos(p, a.id)).toEqual([a.id]);
+    a.padre = b.id; b.padre = a.id;
+    expect(new Set(subgrupos(p, a.id))).toEqual(new Set([a.id, b.id]));
+    const r = leerProyecto(JSON.stringify(p));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(cortarCiclosGrupos(r.proyecto)).toBe(0);
+  });
+});

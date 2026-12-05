@@ -1,4 +1,5 @@
 import { gruposPorPieza } from '../engine/piezasGrupos';
+import { medir } from './medidor';
 import { ejemploGuia, type Proyecto } from '../engine/modelo';
 import { protegerBloqueados, protegerFijos, sincronizarComponentes } from '../engine/grupos';
 import { areasInfluencia } from '../engine/areas';
@@ -226,7 +227,8 @@ class Estado {
     this.cambiosPendientes++;
     this.fondo.pedir({ revision: this.revision, proyecto: JSON.stringify(this.proyecto) });
   }
-  private llegoCalculo(r: RespuestaCalculo) {
+  private llegoCalculo(r: RespuestaCalculo) { medir('recibir el cálculo y mostrarlo', () => this.llegoCalculoSinMedir(r)); }
+  private llegoCalculoSinMedir(r: RespuestaCalculo) {
     // ya se aplicó algo igual o más nuevo (por ejemplo, «Calcular» o una exportación calcularon en el momento)
     if (r.revision <= this.revCalculada) return;
     this.revCalculada = r.revision;
@@ -238,7 +240,9 @@ class Estado {
     this.notificar();
   }
   /** cambia el proyecto, recalcula, guarda en el navegador y avisa a las vistas */
-  cambiar(f?: (p: Proyecto) => void) {
+  /** aplica un cambio al proyecto (medido: registro de lentitud, medidor.ts) */
+  cambiar(f?: (p: Proyecto) => void) { medir('aplicar el cambio (con la planta y los avisos)', () => this.cambiarSinMedir(f), () => `${this.proyecto.muros.length} muros`); }
+  private cambiarSinMedir(f?: (p: Proyecto) => void) {
     if (f) f(this.proyecto);
     // grupos: lo bloqueado no cambia y las copias vinculadas siguen a la que se editó
     if (this.proyecto.grupos?.length) {
