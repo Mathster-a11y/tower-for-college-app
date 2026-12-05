@@ -41,6 +41,7 @@ import { ID_EXO, areasInfluencia, cuatroColores, vecindades, type AreasInfluenci
 import { montarColocar, type ApiPlanta } from './colocar';
 import { aplicar as aplicarOp, cajaSel, copiarCon, resolver as resolverSel, vacia as vaciaSel, type Seleccion } from '../engine/colocar';
 import { enPlanta, ponerPerfil, principales, propiedades as propsPerfil } from '../engine/perfil';
+import { datosArco, muroDesdeReceta, recetaArco, recetaEnPlanta, type DatosArco, type Receta } from '../engine/muroCamino';
 import { imanDeGuias, montarGuias, opGuias } from './guias';
 import { crucesSobre } from '../engine/guias';
 import { montarEditorContorno } from './editorContorno';
@@ -2643,6 +2644,45 @@ export function montarPlanta(cont: HTMLElement) {
       const t = tipoDe(m), mot = muroBloqueado(p, m) ? `${m.id} está bloqueado 🔒: desbloquealo en el Esquema.` : null;
       const med = mk('div', '', 'prec-medidas');
       if (mot) med.append(mk('span', mot, 'prec-nota'));
+      else if (t === 'perfil' && m.receta) {
+        // muro sobre un camino (pedido del usuario, 04/12): se edita por su receta; el contorno se rehace (arcos exactos)
+        const arco = datosArco(m), r0 = recetaEnPlanta(m)!;
+        const rehacer = (nueva: Receta | { error: string }, txt: string) => {
+          if ('error' in nueva) { mensaje(nueva.error); clavePrec = ''; armarPanelPrec(); return; }
+          let err: string | null = null;
+          estado.cambiar(pp => { const i = pp.muros.findIndex(o => o.id === m.id); if (i < 0) return; const n = muroDesdeReceta(pp.muros[i], nueva); if ('error' in n) err = n.error; else pp.muros[i] = n; });
+          clavePrec = ''; mensaje(err ?? `${m.id}: ${txt}.`);
+        };
+        const numCampo = (etq: string, v: number, unidad: string, ayuda: string, poner: (x: number) => void, positivo = true) => {
+          const l = mk('label', '', 'prec-campo'); l.title = ayuda; l.append(etq);
+          const i = mk('input'); i.type = 'text'; i.inputMode = 'decimal'; i.value = f2(v);
+          i.addEventListener('change', () => { const x = Number(i.value.replace(',', '.')); if (!isFinite(x) || (positivo && !(x > 0))) { i.value = f2(v); mensaje(`${etq}: ${positivo ? 'tiene que ser mayor que cero' : 'no es un número'}.`); return; } poner(+x.toFixed(4)); });
+          l.append(i, unidad); return l;
+        };
+        med.append(mk('span', arco ? 'Muro en arco: se edita por sus números (el contorno se rehace solo; girarlo o escalarlo no cambia el espesor).' : 'Muro sobre un camino: espesor y lado se cambian acá; el contorno se rehace solo.', 'prec-nota'));
+        if (arco) {
+          const conArco = (cambio: Partial<DatosArco>, txt: string) => rehacer(recetaArco({ ...arco, ...cambio }), txt);
+          med.append(
+            numCampo('centro x', arco.cx, 'm', 'Centro del círculo (x)', x => conArco({ cx: x }, `centro en x = ${f2(x)} m`), false),
+            numCampo('centro y', arco.cy, 'm', 'Centro del círculo (y)', x => conArco({ cy: x }, `centro en y = ${f2(x)} m`), false),
+            numCampo('radio', arco.R, 'm', 'Radio de la línea dibujada (el camino): según el lado, es la cara de adentro, el eje o la cara de afuera', x => conArco({ R: x }, `radio ${f2(x)} m`)),
+            numCampo('desde', arco.desde, '°', 'Ángulo donde empieza el muro, medido desde +x en sentido antihorario', x => conArco({ desde: x }, `empieza a ${f2(x)}°`), false),
+            numCampo('abarca', arco.abarca, '°', 'Ángulo que abarca (+ antihorario, − horario; menos de 360°)', x => conArco({ abarca: x }, `abarca ${f2(x)}°`), false),
+            numCampo('espesor', arco.e, 'm', 'Espesor del muro (al girar o escalar queda igual)', x => conArco({ e: x }, `espesor ${f2(x)} m`)),
+          );
+          const sl = mk('select'); sl.title = 'Dónde queda el muro respecto de la línea dibujada';
+          ([['adentro', 'hacia el centro'], ['eje', 'centrado (eje)'], ['afuera', 'hacia afuera']] as const).forEach(([v, tx]) => { const o = mk('option', tx); o.value = v; o.selected = arco.lado === v; sl.append(o); });
+          sl.addEventListener('change', () => conArco({ lado: sl.value as DatosArco['lado'] }, `muro ${sl.selectedOptions[0].textContent}`));
+          const ll = mk('label', '', 'prec-campo'); ll.append('lado', sl); med.append(ll);
+        } else {
+          med.append(numCampo('espesor', r0.e, 'm', 'Espesor del muro (al girar o escalar queda igual)', x => rehacer({ ...r0, e: x }, `espesor ${f2(x)} m`)));
+          const sl = mk('select'); sl.title = 'El camino es la cara izquierda, el eje o la cara derecha (según el sentido en que se dibujó)';
+          ([['izq', 'muro a la izquierda'], ['eje', 'el camino es el eje'], ['der', 'muro a la derecha']] as const).forEach(([v, tx]) => { const o = mk('option', tx); o.value = v; o.selected = r0.just === v; sl.append(o); });
+          sl.addEventListener('change', () => rehacer({ ...r0, just: sl.value as Receta['just'] }, sl.selectedOptions[0].textContent ?? ''));
+          const ll = mk('label', '', 'prec-campo'); ll.append('lado', sl); med.append(ll);
+        }
+        const be = mk('button', 'Contorno a mano…'); be.type = 'button'; be.title = 'Editar el contorno vértice por vértice: el muro deja de recordar su camino (ya no se edita por sus números)'; be.addEventListener('click', () => edc.abrir(m)); med.append(be);
+      }
       else if (t === 'perfil') { const be = mk('button', 'Editar el contorno'); be.type = 'button'; be.title = 'También: doble clic en el perfil'; be.addEventListener('click', () => edc.abrir(m)); med.append(mk('span', 'Perfil irregular: su forma se edita con el contorno.', 'prec-nota'), be); }
       else {
         const campoM = (etq: string, v: number, ayuda: string, poner: (w: import('../engine/modelo').Muro, x: number) => string | null) => {

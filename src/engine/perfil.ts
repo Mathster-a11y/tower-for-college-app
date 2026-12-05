@@ -131,6 +131,8 @@ export function ponerPerfil(m: Muro, p: Perfil): Muro {
   const ax = pr.x1 - pr.x0, ay = pr.y1 - pr.y0;
   const n: Muro = { ...m, tipo: 'perfil', perfil, x: r4(xg), y: r4(yg), dir: ay >= ax ? 'Y' : 'X', largo: r4(Math.max(ax, ay)), espesor: r4(Math.min(ax, ay)) };
   delete n.ladoY;
+  // un contorno nuevo ya no sale de la receta del muro curvo: se suelta (muroCamino.ts la vuelve a poner si corresponde)
+  delete n.receta;
   return n;
 }
 

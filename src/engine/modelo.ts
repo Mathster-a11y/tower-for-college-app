@@ -163,6 +163,12 @@ export interface Muro {
    * respecto del baricentro (x, y). largo, espesor y dir son los de su caja (para las tablas).
    */
   perfil?: import('./perfil').Perfil;
+  /**
+   * muro curvo (o recto) hecho sobre un camino: su receta. El camino va en las mismas coordenadas que el perfil (relativo
+   * a x, y), con el espesor y la justificación; el perfil sale de acá (muroCamino.ts) y se rehace al cambiar cualquier dato,
+   * al girarlo, espejarlo o escalarlo (el espesor queda igual). Si el contorno se edita a mano, la receta se suelta.
+   */
+  receta?: { v: import('./perfil').VerticePerfil[]; cerrado: boolean; e: number; just: 'izq' | 'eje' | 'der' } | null;
   /** grupo de dibujo que lo contiene (ver grupos.ts); no cambia el cálculo */
   gd?: string;
   /** en una copia de componente: referencia del muro en la definición (el mismo en todas las copias) */

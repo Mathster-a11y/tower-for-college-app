@@ -151,6 +151,7 @@ export function leerProyecto(x: unknown): Lectura {
       if (!nulo(m.caladoJ) && m.caladoJ !== 'entero' && m.caladoJ !== 'corte') error(`${nom}: «caladoJ» tiene que ser «entero» o «corte».`);
       if (!nulo(m.vano) && !(esObj(m.vano) && typeof m.vano.con === 'string' && num(m.vano.ancho) && (m.vano.tipo === 'dintel' || m.vano.tipo === 'hueco'))) error(`${nom}: el vano está dañado.`);
       if (!nulo(m.perfil) && !(esObj(m.perfil) && contornoValido(m.perfil.v, 0) && (nulo(m.perfil.huecos) || (Array.isArray(m.perfil.huecos) && m.perfil.huecos.every(h => contornoValido(h, 0)))))) error(`${nom}: el contorno del perfil está dañado.`);
+      if (!nulo(m.receta) && !(esObj(m.receta) && contornoValido(m.receta.v, 0) && (m.receta.v as unknown[]).length >= 2 && num(m.receta.e) && (m.receta.e as number) > 0 && ['izq', 'eje', 'der'].includes(m.receta.just as string) && typeof m.receta.cerrado === 'boolean')) error(`${nom}: la receta del muro curvo (camino, espesor y justificación) está dañada.`);
       if (!nulo(m.circular) && !(esObj(m.circular) && num(m.circular.D) && num(m.circular.d) && m.circular.D > 0)) error(`${nom}: la columna circular está dañada.`);
       if (!nulo(m.pieza) && !(esObj(m.pieza) && typeof m.pieza.tipo === 'string' && esObj(m.pieza.med))) error(`${nom}: la pieza tipo está dañada.`);
       for (const k of ['grupo', 'gd', 'cref'] as const) if (!nulo(m[k]) && typeof m[k] !== 'string') error(`${nom}: «${k}» tiene que ser texto.`);

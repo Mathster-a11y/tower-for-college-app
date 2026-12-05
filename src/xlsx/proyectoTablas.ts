@@ -18,6 +18,7 @@ import type { MedidasPieza, TipoPieza } from '../engine/piezasTipo';
 import type { Hoja, Valor } from './tablas';
 import { EXO_POR_DEFECTO, type TipoExo } from '../engine/exo';
 import { IDS_METODO, type IdMetodo } from '../engine/metodos/tipos';
+import { muroDesdeReceta } from '../engine/muroCamino';
 
 export interface Tabla { nombre: string; filas: Valor[][]; anchos: number[] }
 export const T = {
@@ -215,7 +216,7 @@ function medLeer(s: string): MedidasPieza {
 }
 
 const CAB_MUROS = ['Muro', 'Dir.', 'x (m)', 'y (m)', 'Largo (m)', 'Espesor (m)', 'Llega', 'Área inf. (m²)', 'Pieza A', 'Pegado a (A)', 'Pieza B', 'Pegado a (B)', 'Tipo', 'Lado y',
-  'Desde', 'Hasta', 'Rol A', 'Rol B', 'Pórtico', 'Grupo', 'Pieza tipo', 'Medidas de la pieza', 'Vano con', 'Vano ancho (m)', 'Vano tipo', 'Grupo de dibujo', 'Ref. componente', 'Espesor en altura', 'Línea de referencia', 'Aberturas', 'Calado (J)', 'Solo gravedad', 'Extensiones (m)'];
+  'Desde', 'Hasta', 'Rol A', 'Rol B', 'Pórtico', 'Grupo', 'Pieza tipo', 'Medidas de la pieza', 'Vano con', 'Vano ancho (m)', 'Vano tipo', 'Grupo de dibujo', 'Ref. componente', 'Espesor en altura', 'Línea de referencia', 'Aberturas', 'Calado (J)', 'Solo gravedad', 'Extensiones (m)', 'Muro sobre camino'];
 const CAB_CONT = ['Elemento', 'Clase', 'Anillo', 'Nº', 'x (m)', 'y (m)', 'b (arco)', 'c1 x', 'c1 y', 'c2 x', 'c2 y'];
 
 /** las tablas del proyecto, listas para escribir en la planilla o en Google Sheets */
@@ -243,11 +244,13 @@ export function tablasProyecto(p: Proyecto): Tabla[] {
     b2s(!!m.soloGravedad),
     // extensiones más allá del nudo: «inicio=0,5; fin=1» (el largo ya las incluye)
     m.extIni || m.extFin ? [m.extIni ? `inicio=${String(m.extIni).replace('.', ',')}` : '', m.extFin ? `fin=${String(m.extFin).replace('.', ',')}` : ''].filter(Boolean).join('; ') : null,
+    // muro curvo con receta: «espesor=0,3; justificación=eje; cerrado=no» (el camino va en «T3D Contornos», clase «eje de muro»)
+    m.receta ? `espesor=${String(m.receta.e).replace('.', ',')}; justificación=${m.receta.just}; cerrado=${m.receta.cerrado ? SI : 'no'}` : null,
   ] as Valor[])] });
   const cont: Valor[][] = [CAB_CONT];
   const vert = (el: string, clase: string, anillo: number, v: { x: number; y: number; b?: number; c1?: { x: number; y: number }; c2?: { x: number; y: number } }[]) =>
     v.forEach((q, k) => cont.push([el, clase, anillo, k + 1, q.x, q.y, q.b ?? null, q.c1?.x ?? null, q.c1?.y ?? null, q.c2?.x ?? null, q.c2?.y ?? null]));
-  p.muros.forEach(m => { if (m.perfil) { vert(m.id, 'perfil', 0, m.perfil.v); (m.perfil.huecos ?? []).forEach((h, i) => vert(m.id, 'perfil', i + 1, h)); } });
+  p.muros.forEach(m => { if (m.perfil) { vert(m.id, 'perfil', 0, m.perfil.v); (m.perfil.huecos ?? []).forEach((h, i) => vert(m.id, 'perfil', i + 1, h)); } if (m.receta) vert(m.id, 'eje de muro', 0, m.receta.v); });
   p.niveles.forEach(n => { if (n.silueta) vert(n.nombre, 'silueta', 0, n.silueta); if (n.carpinteria) vert(n.nombre, 'carpintería', 0, n.carpinteria); });
   (p.huecosLosa ?? []).forEach(h => vert(h.id, 'hueco de losa', 0, h.v));
   (p.caminos ?? []).forEach(c => vert(c.id, 'camino', 0, c.v));
@@ -321,6 +324,7 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
     return n.cota;
   };
   const tipoDe = (v: Valor): TipoElemento => { const t = norm(v); return t.includes('rect') ? 'tubo-rect' : t.includes('circ') ? 'tubo-circ' : t.startsWith('perfil') ? 'perfil' : 'tabique'; };
+  const recetaTxt = new Map<string, string>();
   p.muros = leerHoja(H(T.muros)).map(g => {
     const id = txt(g('Muro'));
     const m: Muro = {
@@ -368,6 +372,7 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
       if (x !== null && x > 0 && x < m.largo) { if (/^ini/i.test(k)) m.extIni = x; else if (/^fin/i.test(k)) m.extFin = x; }
       else avisos.push(`Muro ${id}: no entendí la extensión «${par}» (formato: inicio=0,5; fin=1).`);
     });
+    if (txt(g('Muro sobre camino'))) recetaTxt.set(id, txt(g('Muro sobre camino')));
     return m;
   });
   // contornos
@@ -392,6 +397,19 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
     const huecos: VerticePerfil[][] = [];
     for (let k = 1; anillo('perfil', m.id, k); k++) huecos.push(anillo('perfil', m.id, k)!);
     m.perfil = huecos.length ? { v, huecos } : { v };
+  });
+  // muros sobre un camino: la receta («Muro sobre camino» + el camino en «eje de muro»); el contorno se rehace desde ella,
+  // así un cambio del camino o del espesor hecho en la planilla llega al muro
+  p.muros.forEach(m => {
+    const cam = anillo('eje de muro', m.id), fila = recetaTxt.get(m.id);
+    if (!cam || !fila || cam.length < 2) return;
+    const o: Record<string, string> = {};
+    fila.split(';').forEach(par => { const [k, v] = par.split('=').map(x => x.trim()); if (k) o[norm(k)] = v ?? ''; });
+    const e = Number((o.espesor ?? '').replace(',', '.')), just = o.justificacion as 'izq' | 'eje' | 'der';
+    if (!(e > 0) || !['izq', 'eje', 'der'].includes(just)) { avisos.push(`Muro ${m.id}: «Muro sobre camino» no se entiende («${fila}»); queda el contorno.`); return; }
+    const r = muroDesdeReceta(m, { v: cam.map(q => ({ x: q.x + m.x, y: q.y + m.y, ...(q.b ? { b: q.b } : {}), ...(q.c1 && q.c2 ? { c1: { x: q.c1.x + m.x, y: q.c1.y + m.y }, c2: { x: q.c2.x + m.x, y: q.c2.y + m.y } } : {}) })), cerrado: sino(o.cerrado ?? 'no'), e, just });
+    if ('error' in r) { avisos.push(`Muro ${m.id}: ${r.error} (queda el contorno).`); return; }
+    Object.assign(m, r);
   });
   p.niveles.forEach(n => {
     const s = anillo('silueta', n.nombre), c = anillo('carpintería', n.nombre);
