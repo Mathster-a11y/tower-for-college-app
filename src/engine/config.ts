@@ -25,7 +25,11 @@ export type Metodo = 'app' | 'planilla';
  * planilla (PB baja a la fila que haga falta). Solo para los métodos CIRSOC y FEM, que no se escriben en la planilla:
  * con Planilla y Guía la app tiene que dar lo mismo que el Excel, que admite hasta 49 niveles sobre PB.
  */
-export const config: { motor: Motor; metodo: Metodo; filasLibres: boolean } = { motor: 'actual', metodo: 'app', filasLibres: false };
+/**
+ * acoplar: método CIRSOC; los muros separados por aberturas con dinteles van a la hoja J como muros acoplados (método
+ * continuo, acopleCalados.ts). Con los demás métodos siguen la regla de la cátedra (calado entero).
+ */
+export const config: { motor: Motor; metodo: Metodo; filasLibres: boolean; acoplar?: boolean } = { motor: 'actual', metodo: 'app', filasLibres: false, acoplar: false };
 
 export function usarConfig<T>(c: Partial<typeof config>, f: () => T): T {
   const antes = { ...config };

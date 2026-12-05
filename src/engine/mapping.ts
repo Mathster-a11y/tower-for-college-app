@@ -23,6 +23,7 @@ import { detectarJuntas, huellasLimpias, propiedadesPoligonos } from './juntas';
 import { seccionReal } from './seccionPieza';
 import { criterioDelProyecto } from './escuadra';
 import { propsPoligonos, seccionDebil } from './aberturas';
+import { acopleDePieza } from './acopleCalados';
 
 export type Direccion = 'A' | 'B';
 export type Papel = 'alma' | 'alma der.' | 'ala sup.' | 'ala inf.' | 'columna' | 'tubo' | 'perfil' | 'fuera del cálculo' | 'sin pieza';
@@ -50,6 +51,8 @@ export interface PiezaEquivalente {
   alasMedio?: string[];
   /** clase elegida a mano (vacío = automática) */
   clase?: import('./modelo').ClasePieza;
+  /** método CIRSOC: muros acoplados por dinteles (lados, dinteles, κ y el par); su J es el de la hoja */
+  acople?: import('./acopleCalados').AcoplePieza;
   /** elemento especial: su sección real (área, J en este viento, baricentro) y el rectángulo equivalente de la hoja J */
   especial?: { A: number; J: number; xg: number; yg: number; b: number; h: number; tipos: string[] };
 }
@@ -213,7 +216,7 @@ export function perfilPlanilla(nombre: string, dir: Direccion, muros0: Muro[], p
  * molde forzado; tubo y pórtico, sus columnas de la hoja J; singular y especial van como el rectángulo equivalente de
  * la sección real (mismo J en este viento y misma área): un tabique solo da su propio rectángulo.
  */
-function piezaPorClase(nombre: string, dir: Direccion, muros: Muro[], papeles: Asignacion['papeles'], clase: ClasePieza): PiezaEquivalente {
+function piezaPorClase(nombre: string, dir: Direccion, muros: Muro[], papeles: Asignacion['papeles'], clase: ClasePieza, forzar?: { J: number; A: number }): PiezaEquivalente {
   const tabiques = muros.every(m => tipoDe(m) === 'tabique' && !m.portico);
   const otra = (txt: string) => { const pz = elegirPerfil(nombre, dir, muros, papeles); pz.avisos.push(`${NOMBRE_CLASE[clase]}: ${txt}; se usa la clasificación automática.`); return pz; };
   if ((clase === 'simetrica' || clase === 'asimetrica') && tabiques) {
@@ -234,7 +237,7 @@ function piezaPorClase(nombre: string, dir: Direccion, muros: Muro[], papeles: A
   const avisos: string[] = [];
   const set = (m: Muro, p: Papel) => { papeles[m.id] = { ...(papeles[m.id] ?? { A: 'sin pieza', B: 'sin pieza' }), [dir]: p }; };
   const sr = seccionReal(muros);
-  const area = sr ? sr.A + muros.filter(m => m.aberturas?.length).reduce((q, m) => q + propsPoligonos(seccionDebil(m) ?? []).A, 0) : muros.reduce((q, m) => q + (m.aberturas?.length ? propsPoligonos(seccionDebil(m) ?? []).A : areaMuro(m)), 0);
+  const area = forzar ? forzar.A : sr ? sr.A + muros.filter(m => m.aberturas?.length).reduce((q, m) => q + propsPoligonos(seccionDebil(m) ?? []).A, 0) : muros.reduce((q, m) => q + (m.aberturas?.length ? propsPoligonos(seccionDebil(m) ?? []).A : areaMuro(m)), 0);
   const xg = sr && !muros.some(m => m.aberturas?.length) ? sr.xg : muros.reduce((q, m) => q + areaMuro(m) * m.x, 0) / Math.max(1e-12, muros.reduce((q, m) => q + areaMuro(m), 0));
   const yg = sr && !muros.some(m => m.aberturas?.length) ? sr.yg : muros.reduce((q, m) => q + areaMuro(m) * m.y, 0) / Math.max(1e-12, muros.reduce((q, m) => q + areaMuro(m), 0));
   const base = { nombre, dir, muros: muros.map(m => m.id), area, areaInf: muros.reduce((q, m) => q + m.areaInf, 0), filaHoja: null, avisos, posicion: dir === 'A' ? xg : yg, clase };
@@ -244,7 +247,7 @@ function piezaPorClase(nombre: string, dir: Direccion, muros: Muro[], papeles: A
     // paralelo al viento: su J fuerte; perpendicular: el débil (como en la hoja de la otra dirección)
     return { ...base, molde: 'simétrico', fila: m.dir === dirAlma ? { B: m.espesor, C: m.largo } : { B: m.largo, C: m.espesor } };
   }
-  const J = Jreal(muros, dir);
+  const J = forzar ? forzar.J : Jreal(muros, dir);
   if (!(J > 0 && area > 0)) return otra('no se pudo calcular la sección');
   // sin redondear (al 1e-8 m): el J del rectángulo de la hoja queda igual al de la sección real (la hoja «Elementos especiales» lo controla)
   const h = Math.round(Math.sqrt((12 * J) / area) * 1e8) / 1e8, b = Math.round((area / h) * 1e8) / 1e8;
@@ -750,6 +753,18 @@ export function aPlanilla(p: Proyecto): Asignacion {
     const g = new Map<string, Muro[]>();
     activos.forEach(m => { const k = dir === 'A' ? m.piezaA : m.piezaB; if (k) g.set(k, [...(g.get(k) ?? []), m]); });
     return [...g.entries()].map(([nombre, ms0]) => {
+      // método CIRSOC: muros separados por aberturas (calados o puertas con «Calar») unidos por dinteles: muros acoplados
+      // (método continuo, acopleCalados.ts), ni la sección neta ni muros sueltos (pedido del usuario, 04/12)
+      const cfg0 = p.clasesPieza?.[nombre];
+      if (config.acoplar && cfg0?.enJ !== false && !(cfg0?.clase && cfg0.clase !== 'auto')) {
+        const ac = acopleDePieza(p, ms0, dir);
+        if (ac) {
+          const pz: PiezaEquivalente = { ...piezaPorClase(nombre, dir, ms0, papeles, 'especial', { J: ac.Jef, A: ac.area }), clase: undefined, acople: ac };
+          const f2 = (v: number) => v.toFixed(2).replace('.', ',');
+          pz.avisos.push(`Muros acoplados por dinteles (${ac.lados.length} lados, ${ac.dinteles.length} ${ac.dinteles.length === 1 ? 'fila' : 'filas'} de dinteles de ${ac.dinteles.map(d => `${f2(d.b)} × ${f2(d.d)} m`).join(', ')}): J = ${f2(ac.Jef)} m⁴, entre ${f2(ac.Jsueltos)} (sueltos) y ${f2(ac.Jneta)} (sección neta), κ = ${f2(ac.kappa)}; el par de axiles toma el ${Math.round(ac.fraccionPar * 100)} % del vuelco.`);
+          return pz;
+        }
+      }
       // tramos unidos por un dintel (puertas): para la hoja J van como un solo muro entero, como en la guía (el dintel
       // transmite el corte entre los dos tramos; la guía verifica el dintel aparte)
       const unidos: [Muro, Muro][] = [];
@@ -800,7 +815,8 @@ export function aPlanilla(p: Proyecto): Asignacion {
     // el J real es el de todos los muros de la pieza (también los que se dejan fuera del molde)
     const ms = pz.muros.map(id => porId.get(id)!).filter(Boolean);
     pz.Jhoja = calcFilaJ({ S: 0.01, W: 0.01, X: 0.01, ...pz.fila }, pz.dir === 'B', false).AY;
-    pz.Jreal = Jreal(ms, pz.dir);
+    // muros acoplados (método CIRSOC): su J «real» es el acoplado, no el de la sección neta
+    pz.Jreal = pz.acople ? pz.Jhoja : Jreal(ms, pz.dir);
     if (ms.some(m => m.aberturas?.length)) {
       const At = ms.reduce((q, m) => q + (m.aberturas?.length ? propsPoligonos(seccionDebil(m) ?? []).A : areaMuro(m)), 0);
       const tA = ms.reduce((q, m) => { if (!m.aberturas?.length) return q + areaMuro(m) * (pz.dir === 'A' ? m.x : m.y); const k = propsPoligonos(seccionDebil(m) ?? []); return q + k.A * (pz.dir === 'A' ? k.xg : k.yg); }, 0);
