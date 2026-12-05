@@ -293,6 +293,8 @@ const POLOS: Polo[] = [
   { vista: 'izquierda', txt: 'B', d: [-1, 0, 0], cls: 'b', t: 'Cara B (recibe el viento B)' },
   { vista: 'derecha', txt: 'B′', d: [1, 0, 0], cls: 'b2', t: 'Cara B′ (atrás del viento B)' },
 ];
+/** el «arriba» del rótulo de cada cara (las laterales: el cielo; la planta: hacia A′, como la vista Planta; abajo: hacia A) */
+const ARRIBA_CARA: Partial<Record<Vista3D, THREE.Vector3>> = { planta: new THREE.Vector3(0, 0, -1), abajo: new THREE.Vector3(0, 0, 1) };
 /** la esfera tiene radio 1; el medio lado del cubo es a/2 = r/√2 */
 const MEDIO_LADO = Math.SQRT1_2;
 function nombreEsquina(sx: number, sy: number, sz: number) {
@@ -421,28 +423,24 @@ function esferaVistas(): { el: H; actualizar: () => void } {
       }
     }
     g.putImageData(img, 0, 0);
-    // los nombres de las caras que miran hacia acá, en el centro de su disco; las dos que reciben el viento (A y B)
-    // llevan arriba una marca de viento (tres trazos con el color de las cargas): A′ y B′ no, son sotavento
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    const viento = getComputedStyle(el).getPropertyValue('--esf-viento').trim() || '#d85a30';
+    // los nombres de las caras, impresos sobre el plano de su disco: se acortan con la cara vista de costado y giran con
+    // ella. Cada cara tiene su «arriba» (el cielo en las laterales; hacia A′ en la planta, como la vista Planta; hacia A
+    // abajo) y su derecha = arriba × normal, así se leen derecho (nunca espejados) mirando desde afuera.
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = tinta;
+    const sc = (R * MEDIO_LADO) / 100;                               // 100 unidades = el radio del disco
     POLOS.forEach(p => {
-      v.set(...p.d).applyQuaternion(qInv);
-      if (v.z < 0.35) return;
-      const k = 0.5 + 0.5 * v.z, fs = (p.txt.length > 2 ? 8.5 : 12) * dpr * k;
-      const cx = N / 2 + R * MEDIO_LADO * v.x, cy = N / 2 - R * MEDIO_LADO * v.y;
-      const barlo = p.cls === 'a' || p.cls === 'b';
-      g.font = letraLienzo(+fs.toFixed(1), 600);
-      g.fillStyle = tinta;
-      g.fillText(p.txt, cx, cy + fs * 0.04 + (barlo ? fs * 0.22 : 0));
-      if (barlo) {
-        g.strokeStyle = viento; g.lineCap = 'round'; g.lineWidth = Math.max(1, 1.3 * dpr * k);
-        // tres ráfagas de distinto largo, corridas (no un «≡»)
-        const y0 = cy - fs * 0.62;
-        [[-0.42, 0.34, -0.25], [-0.2, 0.5, 0], [-0.5, 0.12, 0.25]].forEach(([x0, x1, dy]) => {
-          g.beginPath(); g.moveTo(cx + x0 * fs, y0 + dy * fs); g.lineTo(cx + x1 * fs, y0 + dy * fs); g.stroke();
-        });
-      }
+      const n = v.set(...p.d), arriba = ARRIBA_CARA[p.vista] ?? new THREE.Vector3(0, 1, 0);
+      const der = arriba.clone().cross(n);
+      const nc = n.clone().applyQuaternion(qInv);
+      if (nc.z < 0.12) return;                                       // casi de canto: no se lee
+      const dc = der.applyQuaternion(qInv), ac = arriba.clone().applyQuaternion(qInv);
+      // texto: +x = derecha de la cara, +y (del lienzo) = abajo de la cara
+      g.setTransform(sc * dc.x, -sc * dc.y, -sc * ac.x, sc * ac.y, N / 2 + R * MEDIO_LADO * nc.x, N / 2 - R * MEDIO_LADO * nc.y);
+      g.globalAlpha = Math.min(1, (nc.z - 0.12) / 0.25);
+      g.font = letraLienzo(p.txt.length > 2 ? 40 : 86, 600);
+      g.fillText(p.txt, 0, 4);
     });
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
   };
   return { el, actualizar };
 }
