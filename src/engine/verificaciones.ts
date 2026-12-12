@@ -9,13 +9,46 @@ import type { PiezaEquivalente } from './mapping';
 import { calcFunicular } from './funicular';
 import { verificarDireccion } from './flexocompresion';
 import { datosAltura, moduloHormigon, rigidez } from './diagramas';
-import { armarTabique, corteDintel, esbeltez, estaticoCorte, flechaGuia, TAU_ADM, textoBarras } from './metodos/guia';
+import { armarTabique, corteDintel, esbeltez, estaticoCorte, flechaGuia, TAU_ADM, textoBarras, type CorteDintel } from './metodos/guia';
 import { tipoDe } from './modelo';
 
 export type Estado = 'verifica' | 'no verifica' | 'atención' | 'informativo';
 export interface Control {
   grupo: string; nombre: string; criterio: string; fuente: string;
   planilla: number | null; guia: number | null; unidad: string; estado: Estado; nota?: string;
+}
+
+/** un dintel de PB con el procedimiento de la guía (5, «Esfuerzo de corte»): τ = T / (alto · espesor) contra τ adm */
+export interface DintelGuia { dir: 'A' | 'B'; m: Proyecto['muros'][number]; k: number; ab: NonNullable<Proyecto['muros'][number]['aberturas']>[number]; cd: CorteDintel }
+/** los dinteles de PB de los tabiques con aberturas, como la guía: los usan los controles y el dibujo de los dinteles */
+export function dintelesGuia(p: Proyecto, piezas: PiezaEquivalente[], filaNivel: number[], c: ResultadoCorregido, hormigon: string): DintelGuia[] {
+  const out: DintelGuia[] = [];
+  const niv = p.niveles, g = c.guia.mnyq;
+  if (piezas.length && filaNivel.length) {
+    const iPBn = niv.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
+    const hPiso = iPBn > 0 ? niv[iPBn - 1].cota - niv[iPBn].cota : 0;
+    const filaPB = filaNivel[iPBn] ?? -1;
+    const tauAdm = TAU_ADM(hormigon);
+    for (const dir of ['A', 'B'] as const) {
+      const rg2 = dir === 'A' ? c.rotoA : c.rotoB;
+      const QPB = filaPB >= 0 ? (dir === 'A' ? g.I[filaPB] : g.N[filaPB]) : NaN;
+      if (!rg2 || !(QPB > 0) || !(hPiso > 0)) continue;
+      piezas.filter(pz => pz.dir === dir && pz.filaHoja !== null).forEach(pz => {
+        const ms = pz.muros.map(id => p.muros.find(m => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m);
+        const conAb = ms.filter(m => tipoDe(m) === 'tabique' && m.aberturas?.length && (m.dir === 'Y') === (dir === 'A'));
+        const el = rg2.paralelos.find(x => x.nombre === pz.nombre);
+        if (!conAb.length || !el || !rg2.Q) return;
+        const Qpieza = (QPB * (el.tras + el.rot)) / rg2.Q;
+        const Jpieza = ms.filter(m => (m.dir === 'Y') === (dir === 'A')).reduce((x, m) => x + (m.espesor * m.largo ** 3) / 12, 0) || 1;
+        conAb.forEach(m => m.aberturas!.forEach((ab, k) => {
+          const Jm = (m.espesor * m.largo ** 3) / 12;
+          const cd = corteDintel(Qpieza * (Jm / Jpieza), estaticoCorte(m.espesor, m.largo, ab.s), Jm, hPiso, hPiso - (ab.desde + ab.alto), m.espesor, tauAdm);
+          out.push({ dir, m, k, ab, cd });
+        }));
+      });
+    }
+  }
+  return out;
 }
 
 /** número en castellano (coma decimal, punto de miles) para las notas */
@@ -131,31 +164,10 @@ export function controles(p: Proyecto, d: PlanillaDatos, r: PlanillaRes, c: Resu
     }
   }
   // método Guía (etapa 2): corte en los dinteles de los tabiques con aberturas, en PB (guía 5, «Esfuerzo de corte»)
-  if (piezas.length && filaNivel.length) {
-    const iPBn = niv.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
-    const hPiso = iPBn > 0 ? niv[iPBn - 1].cota - niv[iPBn].cota : 0;
-    const filaPB = filaNivel[iPBn] ?? -1;
-    const tauAdm = TAU_ADM(hormigon);
-    for (const dir of ['A', 'B'] as const) {
-      const rg2 = dir === 'A' ? c.rotoA : c.rotoB;
-      const QPB = filaPB >= 0 ? (dir === 'A' ? g.I[filaPB] : g.N[filaPB]) : NaN;
-      if (!rg2 || !(QPB > 0) || !(hPiso > 0)) continue;
-      piezas.filter(pz => pz.dir === dir && pz.filaHoja !== null).forEach(pz => {
-        const ms = pz.muros.map(id => p.muros.find(m => m.id === id)).filter((m): m is NonNullable<typeof m> => !!m);
-        const conAb = ms.filter(m => tipoDe(m) === 'tabique' && m.aberturas?.length && (m.dir === 'Y') === (dir === 'A'));
-        const el = rg2.paralelos.find(x => x.nombre === pz.nombre);
-        if (!conAb.length || !el || !rg2.Q) return;
-        const Qpieza = (QPB * (el.tras + el.rot)) / rg2.Q;
-        const Jpieza = ms.filter(m => (m.dir === 'Y') === (dir === 'A')).reduce((x, m) => x + (m.espesor * m.largo ** 3) / 12, 0) || 1;
-        conAb.forEach(m => m.aberturas!.forEach((ab, k) => {
-          const Jm = (m.espesor * m.largo ** 3) / 12;
-          const cd = corteDintel(Qpieza * (Jm / Jpieza), estaticoCorte(m.espesor, m.largo, ab.s), Jm, hPiso, hPiso - (ab.desde + ab.alto), m.espesor, tauAdm);
-          out.push({ grupo: `Corte en dinteles, viento ${dir}`, nombre: `${m.id}${m.aberturas!.length > 1 ? ` · abertura ${k + 1}` : ''}: dintel en PB`, criterio: `τ = T / (h dintel · b) ≤ ${tauAdm.toFixed(0)} kg/cm² (${hormigon})`, fuente: 'guía 5',
-            planilla: null, guia: cd.tau, unidad: 'kg/cm²', estado: est(cd.verifica),
-            nota: `Qj = ${nf(cd.Qj, 2)} t · S = ${nf(cd.S, 4)} m³ · J = ${nf(cd.J, 3)} m⁴ → t = ${nf(cd.t, 2)} t/m; T = t · ${nf(cd.hPiso, 2)} m = ${nf(cd.T, 2)} t; dintel de ${nf(cd.hDintel, 2)} m.${hormigon.replace(/\s/g, '').toUpperCase() !== 'H30' ? ' τ adm proporcional a la de la guía para H30 (24 kg/cm²): confirmar con la cátedra.' : ''}` });
-        }));
-      });
-    }
+  for (const { dir, m, k, cd } of dintelesGuia(p, piezas, filaNivel, c, hormigon)) {
+    out.push({ grupo: `Corte en dinteles, viento ${dir}`, nombre: `${m.id}${m.aberturas!.length > 1 ? ` · abertura ${k + 1}` : ''}: dintel en PB`, criterio: `τ = T / (h dintel · b) ≤ ${cd.tauAdm.toFixed(0)} kg/cm² (${hormigon})`, fuente: 'guía 5',
+      planilla: null, guia: cd.tau, unidad: 'kg/cm²', estado: est(cd.verifica),
+      nota: `Qj = ${nf(cd.Qj, 2)} t · S = ${nf(cd.S, 4)} m³ · J = ${nf(cd.J, 3)} m⁴ → t = ${nf(cd.t, 2)} t/m; T = t · ${nf(cd.hPiso, 2)} m = ${nf(cd.T, 2)} t; dintel de ${nf(cd.hDintel, 2)} m.${hormigon.replace(/\s/g, '').toUpperCase() !== 'H30' ? ' τ adm proporcional a la de la guía para H30 (24 kg/cm²): confirmar con la cátedra.' : ''}` });
   }
   // torre de perfil variable (Diseño → Perfil): peso corrido, viento excéntrico y P-Δ (propuesta del exo, pág. 14)
   if (esPerfilVariable(p) && filaNivel.length && piezas.length) {

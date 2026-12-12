@@ -17,7 +17,7 @@ import { sueloCirsoc } from '../fundaciones';
 import { pesoExoFundacion, type ExoDireccion } from '../exoReglamento';
 import type { PiezaEquivalente } from '../mapping';
 import type { RotoGuia } from '../correcciones';
-import { cortePorTorsion } from '../torsionNucleos';
+import { cortePorTorsion, type NucleoCerrado } from '../torsionNucleos';
 import { datosAlturaDe, partesDePieza, verificarPieza } from '../flexocompresion';
 import { corteDintel201, fcDe, moduloEc201, verificarMuro201, type Solicitacion, type VerifMuro201 } from '../verificacion/cirsoc201';
 import { armarTabique, estaticoCorte, textoBarras } from './guia';
@@ -130,6 +130,28 @@ export function esSoloColumnas(pz: PiezaEquivalente, porId: Map<string, Muro>): 
   });
 }
 
+/** ancho de la planta perpendicular al viento «dir» en PB (B con el viento A, L con el B), como lo usa la verificación */
+export function anchoPB(p: Proyecto, dir: 'A' | 'B'): number {
+  const iPB = p.niveles.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
+  let B = 0, Lp = 0;
+  p.niveles.slice(0, iPB + 1).forEach(n => { B = n.B ?? B; Lp = n.L ?? Lp; });
+  return dir === 'A' ? B : Lp;
+}
+/**
+ * Torsor (tm) que toma cada núcleo cerrado en la base en los casos 1 a 4 del 102-25 (Fig. 2.4-8). Con FEM, el del modelo;
+ * si no, el reparto de la guía con su rigidez equivalente: Mt · Jeq / Σ J·a², con la excentricidad de cada caso
+ * (e; e ± 0,15 B al 75 %; e al 75 %; e ± 0,15 B al 56,3 % más la torsión del otro viento). Lo usan la verificación del
+ * 201 (corte que el flujo q = T / 2·Am le suma a las paredes) y el dibujo de Bredt.
+ */
+export function torsoresNucleos(rg: RotoGuia | undefined, Bdir: number, QPB: number, torsionOtro: number, torsorFem?: (nucleo: string) => number[] | null): { n: NucleoCerrado; T: number[] }[] {
+  const torsorGuia = (Jeq: number) => {
+    if (!rg || !(rg.SJa2 > 0)) return [0, 0, 0, 0];
+    const f = Jeq / rg.SJa2, ePeor = Math.max(Math.abs(rg.e + 0.15 * Bdir), Math.abs(rg.e - 0.15 * Bdir));
+    return [QPB * Math.abs(rg.e) * f, 0.75 * QPB * ePeor * f, 0.75 * QPB * Math.abs(rg.e) * f, 0.563 * (QPB * ePeor + torsionOtro) * f];
+  };
+  return (rg?.nucleos ?? []).map(n => ({ n, T: torsorFem?.(n.nombre) ?? torsorGuia(n.Jeq) }));
+}
+
 /**
  * Verificación CIRSOC 201 de todas las piezas de una dirección, en PB, muro por muro como la guía (almas a
  * flexocompresión con su parte del momento, alas con la fuerza del par), con todas las combinaciones del 101-25 y los
@@ -147,17 +169,11 @@ export function verificarDireccion201(p: Proyecto, piezas: PiezaEquivalente[], r
   const iPB = p.niveles.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
   const lc = iPB > 0 ? p.niveles[iPB - 1].cota - p.niveles[iPB].cota : 3;
   const porId = new Map(p.muros.map(m => [m.id, m]));
-  const Bdir = (() => { let B = 0, Lp = 0; p.niveles.slice(0, iPB + 1).forEach(n => { B = n.B ?? B; Lp = n.L ?? Lp; }); return dir === 'A' ? B : Lp; })();
+  const Bdir = anchoPB(p, dir);
   const torsionOtro = 0.15 * Botro * QotroPB;
   const combos = combinaciones();
   // núcleos cerrados (Bredt): el torsor que toman en cada caso le suma corte a sus paredes (q = T / 2·Am por el largo)
-  const nucleos = rg?.nucleos ?? [];
-  const torsorGuia = (Jeq: number) => {
-    if (!rg || !(rg.SJa2 > 0)) return [0, 0, 0, 0];
-    const f = Jeq / rg.SJa2, ePeor = Math.max(Math.abs(rg.e + 0.15 * Bdir), Math.abs(rg.e - 0.15 * Bdir));
-    return [QPB * Math.abs(rg.e) * f, 0.75 * QPB * ePeor * f, 0.75 * QPB * Math.abs(rg.e) * f, 0.563 * (QPB * ePeor + torsionOtro) * f];
-  };
-  const torsores = nucleos.map(n => ({ n, T: torsorFem?.(n.nombre) ?? torsorGuia(n.Jeq) }));
+  const torsores = torsoresNucleos(rg, Bdir, QPB, torsionOtro, torsorFem);
   const corteTorsion = (id: string, ci: number) => torsores.reduce((s, x) => s + cortePorTorsion(x.n, id, dir, x.T[ci] ?? 0), 0);
   return piezas.filter(pz => pz.dir === dir && pz.filaHoja !== null && !esSoloColumnas(pz, porId)).map(pz => {
     const muros = pz.muros.map(id => porId.get(id)).filter((m): m is Muro => !!m);
@@ -209,6 +225,35 @@ export function vuelco102(p: Proyecto, w: Viento102, acero = 0): { Mv: number; M
 
 const nf = (x: number, d: number) => x.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const pc = (x: number) => `${nf(x * 100, 2)} %`;
+
+/** un dintel de PB verificado con el 201-25: el muro, la abertura, el resbalamiento t (t/m), el alto del dintel y el corte */
+export interface DintelCirsoc { v: VerifPieza201; m: Muro; k: number; ab: NonNullable<Muro['aberturas']>[number]; hPiso: number; hd: number; t: number; cd: ReturnType<typeof corteDintel201> }
+/**
+ * Dinteles por resistencia (201-25, 22.5 y 9.6.3): el resbalamiento de la guía, t = Qj·S/J, por la altura del piso, con
+ * el corte de la pieza en el peor caso de carga y 1,0 W. Los usan los controles y el dibujo de los dinteles.
+ */
+export function dintelesCirsoc(p: Proyecto, verif: VerifPieza201[]): DintelCirsoc[] {
+  const iPBd = p.niveles.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
+  const hPiso = iPBd > 0 ? p.niveles[iPBd - 1].cota - p.niveles[iPBd].cota : 0;
+  const fcD = fcDe(p.hormigon || 'H30');
+  const out: DintelCirsoc[] = [];
+  if (!(hPiso > 0)) return out;
+  for (const v of verif) {
+    const ids = new Set(v.muros.map(x => x.id));
+    const ms = p.muros.filter(m => ids.has(m.id));
+    const conAb = ms.filter(m => tipoDe(m) === 'tabique' && m.aberturas?.length && (m.dir === 'Y') === (v.dir === 'A'));
+    if (!conAb.length) continue;
+    const Vp = Math.max(0, ...v.Vcasos);
+    const Jp = ms.filter(m => (m.dir === 'Y') === (v.dir === 'A')).reduce((x, m) => x + (m.espesor * m.largo ** 3) / 12, 0) || 1;
+    conAb.forEach(m => m.aberturas!.forEach((ab, k) => {
+      const Jm = (m.espesor * m.largo ** 3) / 12;
+      const t = (Vp * (Jm / Jp) * estaticoCorte(m.espesor, m.largo, ab.s)) / Jm;          // t/m
+      const hd = hPiso - (ab.desde + ab.alto);
+      out.push({ v, m, k, ab, hPiso, hd, t, cd: corteDintel201(t * hPiso, m.espesor, hd, ab.ancho, fcD) });
+    }));
+  }
+  return out;
+}
 
 /**
  * Los controles del método CIRSOC: reemplazan a los de la guía donde el reglamento dice otra cosa (vuelco con
@@ -283,25 +328,10 @@ export function controlesCirsoc(p: Proyecto, base: Control[], valores: PlanillaR
   }
   // dinteles por resistencia (201-25, 22.5 y 9.6.3): el resbalamiento de la guía, t = Qj·S/J, por la altura del piso, con el
   // corte de la pieza en el peor caso de carga y 1,0 W
-  const iPBd = p.niveles.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
-  const hPiso = iPBd > 0 ? p.niveles[iPBd - 1].cota - p.niveles[iPBd].cota : 0;
-  const fcD = fcDe(p.hormigon || 'H30');
-  for (const v of verif) {
-    const ids = new Set(v.muros.map(x => x.id));
-    const ms = p.muros.filter(m => ids.has(m.id));
-    const conAb = ms.filter(m => tipoDe(m) === 'tabique' && m.aberturas?.length && (m.dir === 'Y') === (v.dir === 'A'));
-    if (!conAb.length || !(hPiso > 0)) continue;
-    const Vp = Math.max(0, ...v.Vcasos);
-    const Jp = ms.filter(m => (m.dir === 'Y') === (v.dir === 'A')).reduce((x, m) => x + (m.espesor * m.largo ** 3) / 12, 0) || 1;
-    conAb.forEach(m => m.aberturas!.forEach((ab, k) => {
-      const Jm = (m.espesor * m.largo ** 3) / 12;
-      const t = (Vp * (Jm / Jp) * estaticoCorte(m.espesor, m.largo, ab.s)) / Jm;          // t/m
-      const hd = hPiso - (ab.desde + ab.alto);
-      const cd = corteDintel201(t * hPiso, m.espesor, hd, ab.ancho, fcD);
-      out.push({ grupo: `CIRSOC 201, viento ${v.dir}`, nombre: `${m.id}${m.aberturas!.length > 1 ? ` · abertura ${k + 1}` : ''}: dintel en PB`, criterio: "Vu ≤ φ·(Vc + 0,66 √f'c b d) (estribos para lo que no toma el hormigón)", fuente: 'CIRSOC 201-25, 22.5.1.2, Tabla 22.5.5.1 y Tabla 9.6.3.4',
-        planilla: null, guia: cd.phiVnMax > 0 ? cd.Vu / cd.phiVnMax : Infinity, unidad: 'Vu/φVn,máx', estado: est(cd.verifica),
-        nota: `${hd > 0 ? `Vu = ${nf(cd.Vu, 2)} t (t = ${nf(t, 2)} t/m × ${nf(hPiso, 2)} m) · dintel ${nf(hd, 2)} × ${nf(m.espesor, 2)} m, d = ${nf(cd.d, 2)} m · φVc = ${nf(cd.phiVc, 2)} t · estribos ${cd.Avs > 0 ? `${nf(cd.Avs, 2)} cm²/m${cd.AvsNec > cd.AvsMin ? ' (por corte)' : ' (mínimos, Tabla 9.6.3.4)'}` : 'no hacen falta por corte'}${cd.granAltura ? ` · luz/alto = ${nf(ab.ancho / hd, 2)} ≤ 4: proporciones de viga de gran altura (9.9, como referencia): conviene armadura en las dos direcciones` : ''}.` : 'La abertura llega al piso de arriba: no hay dintel.'}` });
-    }));
+  for (const { v, m, k, ab, hPiso, hd, t, cd } of dintelesCirsoc(p, verif)) {
+    out.push({ grupo: `CIRSOC 201, viento ${v.dir}`, nombre: `${m.id}${m.aberturas!.length > 1 ? ` · abertura ${k + 1}` : ''}: dintel en PB`, criterio: "Vu ≤ φ·(Vc + 0,66 √f'c b d) (estribos para lo que no toma el hormigón)", fuente: 'CIRSOC 201-25, 22.5.1.2, Tabla 22.5.5.1 y Tabla 9.6.3.4',
+      planilla: null, guia: cd.phiVnMax > 0 ? cd.Vu / cd.phiVnMax : Infinity, unidad: 'Vu/φVn,máx', estado: est(cd.verifica),
+      nota: `${hd > 0 ? `Vu = ${nf(cd.Vu, 2)} t (t = ${nf(t, 2)} t/m × ${nf(hPiso, 2)} m) · dintel ${nf(hd, 2)} × ${nf(m.espesor, 2)} m, d = ${nf(cd.d, 2)} m · φVc = ${nf(cd.phiVc, 2)} t · estribos ${cd.Avs > 0 ? `${nf(cd.Avs, 2)} cm²/m${cd.AvsNec > cd.AvsMin ? ' (por corte)' : ' (mínimos, Tabla 9.6.3.4)'}` : 'no hacen falta por corte'}${cd.granAltura ? ` · luz/alto = ${nf(ab.ancho / hd, 2)} ≤ 4: proporciones de viga de gran altura (9.9, como referencia): conviene armadura en las dos direcciones` : ''}.` : 'La abertura llega al piso de arriba: no hay dintel.'}` });
   }
   // durabilidad: el f'c mínimo de la clase de exposición (CIRSOC 200-24, Tabla 2.5)
   const d2 = datos201De(p), cl = CLASES_EXPOSICION[d2.exposicion], fcP = fcDe(p.hormigon || 'H30');

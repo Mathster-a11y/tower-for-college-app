@@ -37,7 +37,7 @@ import { panelExo, centroExo, estadoExo, momentoTabiques, exoEnElCalculo, datosE
 import { centroCirsoc102, panelCirsoc102 } from './cirsoc102';
 import { centroFlexCirsoc, panelFlexCirsoc } from './cirsoc201';
 import { centroRigidezFem, panelRigidezFem, seccionRepartoFem } from './fem';
-import { graficoSuelo, sueloDelMetodo } from './graficosCalculo';
+import { graficoBredt, graficoDinteles, graficoSuelo, sueloDelMetodo } from './graficosCalculo';
 import { cuadroRigidez } from '../engine/rigidezRelativa';
 import type { Proyecto } from '../engine/modelo';
 import type { Asignacion } from '../engine/mapping';
@@ -595,6 +595,7 @@ const rototrasl: Etapa = {
       caja('rt-ley-ala', 'ala o muro perpendicular', `Muro claro|Ala de una pieza o muro perpendicular al viento ${estado.dir}: no toma traslación en este viento (en el otro viento puede ser alma). Los perpendiculares sí toman la parte de la rotación (paso 3).`),
       mu('var(--deformada)', paso === 1 ? 'J de cada tabique' : 'traslación'), mu('var(--corte)', 'rotación'), mu('var(--elegido)', paso === 1 ? 'eje de inercia y R' : 'eje de inercia y funicular'), mu('var(--carga)', 'viento W'));
     c.append(ley);
+    if (paso >= 3) { const fb = graficoBredt(estado.dir, tam); if (fb) c.append(fb); }
   },
   nombreCentro: () => (estado.sub.pasoRoto === '6' ? `Torre 3D · rototraslación exagerada, viento ${estado.dir}` : `Planta · rototraslación, viento ${estado.dir}`),
   estado: () => (estado.calculo.asig?.piezas.length ? (grupoControles(['Reparto']).some(c => c.estado === 'no verifica') ? 'revisar' : 'completa') : 'pendiente'),
@@ -869,7 +870,8 @@ const flexion: Etapa = {
     });
   },
   centro(c, tam) {
-    if (usaCirsoc201()) { centroFlexCirsoc(c, tam); return; }
+    const dinteles = () => { const f = graficoDinteles(estado.dir, tam); if (f) c.append(f); };
+    if (usaCirsoc201()) { centroFlexCirsoc(c, tam); dinteles(); return; }
     const vs = verifs();
     const d = datos();
     const adm = TENSION_ADM(d.p.hormigon || 'H30');
@@ -916,6 +918,7 @@ const flexion: Etapa = {
     const t = tablaValores(['Muro', 'F (m²)', 'Ng (t)', 'Nq (t)', 'M·y/J', 'σ desc. ext.', 'σ desc. int.', 'σ carg. ext.', 'σ carg. int.', 'As (cm²)'], filas, [0, 3, 1, 1, 1, 1, 1, 1, 1, 1]);
     det.append(t);
     c.append(det, h('p', { class: 'nota' }, 'Arriba de cero, tracción (zona sombreada): la línea punteada es el edificio sin sobrecarga, que es el que más tracciona. La línea llena es con sobrecarga, que es el que más comprime. Tensiones en kg/cm².'));
+    dinteles();
   },
   nombreCentro: () => `Flexocompresión · viento ${estado.dir}`,
   estado: () => peor(grupoControles(usaCirsoc201() ? ['CIRSOC 201'] : ['Flexocompresión'])),
