@@ -38,7 +38,7 @@ export function escribirGeometria(L: LibroK, da: HojaK, d: Geometria, r0: number
   nombrar('niv_cota', rngD(2, rN0, rN1)); nombrar('niv_B', rngD(3, rN0, rN1)); nombrar('niv_L', rngD(4, rN0, rN1)); nombrar('niv_pisos', rngD(5, rN0, rN1));
   const rMs = rN1 + 2;
   da.seccion(rMs, 'Muros: un renglón por rectángulo (un tubo rectangular son 4; un tubo circular o un perfil, 1 con su área y su J)', ancho);
-  da.cabecera(rMs + 1, 1, ['Muro', 'Pieza en el viento A', 'Pieza en el viento B', 'x: centro (m)', 'y: centro (m)', 'ax: medida en x (m)', 'ay: medida en y (m)', 'Tubo circular (1 = sí)', 'A propia (m²)', 'J propio viento A (m⁴)', 'J propio viento B (m⁴)', 'Área de influencia (m²)', 'Llega hasta la cota (m)', 'Factor de peso']);
+  da.cabecera(rMs + 1, 1, ['Muro', 'Pieza en el viento A', 'Pieza en el viento B', 'x: centro (m)', 'y: centro (m)', 'ax: medida en x (m)', 'ay: medida en y (m)', 'Tubo circular (1 = sí)', 'A propia (m²)', 'J propio viento A (m⁴)', 'J propio viento B (m⁴)', 'Área de influencia (m²)', 'Llega hasta la cota (m)', 'Factor de peso', 'Acople por dinteles, viento A (m⁴)', 'Acople por dinteles, viento B (m⁴)']);
   const rM0 = rMs + 2, rM1 = rM0 + Math.max(R, 1) - 1;
   d.rects.forEach((x, i) => {
     const r = rM0 + i;
@@ -47,8 +47,11 @@ export function escribirGeometria(L: LibroK, da: HojaK, d: Geometria, r0: number
     da.put(8, r, x.tubo ? 1 : null, dato('0')); da.put(9, r, x.A, dato('0.0000')); da.put(10, r, x.JA, dato('0.0000')); da.put(11, r, x.JB, dato('0.0000'));
     const primero = x.zHasta !== null;
     da.put(12, r, primero ? x.areaInf ?? 0 : null, dato('0.00')); da.put(13, r, primero ? x.zHasta : null, dato('0.00')); da.put(14, r, primero ? x.factor ?? 1 : null, dato('0.000'));
+    // muros acoplados por dinteles (método CIRSOC): lo que se le suma al J de la pieza (J acoplado − J de la sección neta)
+    if (x.dJA != null) da.put(15, r, x.dJA, dato('0.0000'));
+    if (x.dJB != null) da.put(16, r, x.dJB, dato('0.0000'));
   });
-  ['m_muro', 'm_pA', 'm_pB', 'm_x', 'm_y', 'm_ax', 'm_ay', 'm_tubo', 'm_A', 'm_JA', 'm_JB', 'm_inf', 'm_top', 'm_fac'].forEach((n, i) => nombrar(n, rngD(i + 1, rM0, rM1)));
+  ['m_muro', 'm_pA', 'm_pB', 'm_x', 'm_y', 'm_ax', 'm_ay', 'm_tubo', 'm_A', 'm_JA', 'm_JB', 'm_inf', 'm_top', 'm_fac', 'm_dJA', 'm_dJB'].forEach((n, i) => nombrar(n, rngD(i + 1, rM0, rM1)));
   da.put(1, rM1 + 1, 'Área de influencia, cota y factor de peso van en el primer rectángulo de cada muro; los demás rectángulos del muro los comparten.', 'nota');
   const rPs = rM1 + 3;
   da.seccion(rPs, 'Piezas (cómo se arma cada una: los rectángulos de arriba que llevan su nombre)', ancho);
@@ -136,7 +139,9 @@ export function hojaSecciones(L: LibroK, nombreHoja: string, titulo: string, geo
       se.f(10, r, `IF(B${r}="",0,SUMPRODUCT((B$${f0}:B$${f1}=B${r})*D$${f0}:D$${f1}*G$${f0}:G$${f1})/SUMPRODUCT((B$${f0}:B$${f1}=B${r})*D$${f0}:D$${f1}))`, num('0.000'));
       se.f(11, r, `IF(B${r}="",0,G${r}-J${r})`, num('0.000'));
       se.f(12, r, `IF(B${r}="",0,D${r}*K${r}^2)`, num('0.0000'));
-      se.f(13, r, `IF(B${r}="",0,I${r}+L${r})`, res('0.0000'));
+      // + la corrección por muros acoplados por dinteles (método CIRSOC), si la hay
+      const dJ = m(A ? 15 : 16);
+      se.f(13, r, `IF(B${r}="",0,I${r}+L${r}+IF(${dJ}="",0,${dJ}))`, res('0.0000'));
     }
     return { f0, f1 };
   };

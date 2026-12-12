@@ -1,5 +1,5 @@
 /**
- * Etapa «Flexión» con el método CIRSOC: verificación de cada pieza en PB según CIRSOC 201-2005 (simple o completa),
+ * Etapa «Flexión» con el método CIRSOC: verificación de cada pieza en PB según CIRSOC 201-25 (simple o completa),
  * con todas las combinaciones del 101-25 y los cuatro casos de carga del viento. El centro dibuja el diagrama de
  * interacción del muro elegido con las solicitaciones de cada combinación.
  */
@@ -26,7 +26,7 @@ const pc = (x: number) => `${fmt(x * 100, 2)} %`;
 export function panelFlexCirsoc(c: H) {
   const p = estado.proyecto, d = datos201De(p), cfg = estado.config;
   const vs = piezasDir();
-  c.append(h('p', { class: 'nota' }, `Verificación por resistencia del CIRSOC 201-2005 (${cfg.verificacion}), en PB, muro por muro como la guía: almas a flexocompresión con su parte del momento, alas con la fuerza del par. Cargas mayoradas: combinaciones del 101-25 con el viento del 102-25 (1,0 W) en sus cuatro casos de carga${cfg.metodo === 'fem' ? ', con el momento y el corte de cada pieza que da el modelo FEM (no la rototraslación)' : ''}.`));
+  c.append(h('p', { class: 'nota' }, `Verificación por resistencia del CIRSOC 201-25 (${cfg.verificacion}), en PB, muro por muro como la guía: almas a flexocompresión con su parte del momento, alas con la fuerza del par. Cargas mayoradas: combinaciones del 101-25 con el viento del 102-25 (1,0 W) en sus cuatro casos de carga${cfg.metodo === 'fem' ? ', con el momento y el corte de cada pieza que da el modelo FEM (no la rototraslación)' : ''}.`));
   const dat = seccion('Hormigón y armadura (CIRSOC 201)').cuerpo; c.append(dat.parentElement!);
   dat.append(h('div', { class: 'grilla2' },
     elegir('Tabique (200-24, Tabla 8.3)', [['interior', 'no expuesto al aire libre ni contra el suelo'], ['exterior', 'al aire libre o contra el suelo']], d.recubrimiento, x => cambiar201({ recubrimiento: x })),
@@ -62,13 +62,13 @@ function cuentas(cu: H, m: VerifMuro201, pz: VerifPieza201) {
   cu.append(
     formula('Parte del viento que toma la pieza (casos 1 a 4)', pz.partes.map((x, i) => `caso ${i + 1}: ${n(x * 100, 1)} %`).join(' · '), 'rototraslación de la guía; casos 2 y 4 con e ± 0,15 B (Fig. 2.4-8 del 102-25)'),
     formula('Peor combinación', `${v('N', 'u')}${op('=')}${r(m.peor.Nu, 1, 't')} · ${v('M', 'u')}${op('=')}${r(m.peor.Mu, 1, 'tm')}`, m.peor.combinacion),
-    formula('Cuantía vertical', `${v('ρ', 'mín')}${op('=')}${n(m.rhoMin * 100, 2)} %${op('→')}${v('ρ', 'nec')}${op('=')}${r(m.rhoNecesaria * 100, 2, '%')}`, m.rhoMin === 0.0012 ? '14.3.2: 0,0012 (Ø ≤ 16, fy = 420)' : '11.10.9.4: Vu > φVc/2 → ρ ≥ 0,0025'),
-    formula('Momento resistente con la mínima', `${v('φ')}${v('M', 'n')}${op('=')}${r(m.phiMn, 1, 'tm')}${op(m.relacion <= 1 ? '≥' : '<')}${v('M', 'u')}`, `diagrama de interacción: εcu = 0,003, 0,85 f'c en β1·c, φ de 0,65 a 0,90 (9.3.2)`),
+    formula('Cuantía vertical', `${v('ρ', 'mín')}${op('=')}${n(m.rhoMin * 100, 2)} %${op('→')}${v('ρ', 'nec')}${op('=')}${r(m.rhoNecesaria * 100, 2, '%')}`, m.rhoMin === 0.0012 ? 'Tabla 11.6.1: 0,0012 (Ø ≤ 16, fy = 420)' : '11.6.2: 0,0025 + 0,5 (2,5 − hw/lw)(ρt − 0,0025) ≥ 0,0025'),
+    formula('Momento resistente con la mínima', `${v('φ')}${v('M', 'n')}${op('=')}${r(m.phiMn, 1, 'tm')}${op(m.relacion <= 1 ? '≥' : '<')}${v('M', 'u')}`, `diagrama de interacción: εcu = 0,003, 0,85 f'c en β1·c, φ de 0,65 a 0,90 (Tabla 21.2.2)`),
   );
-  if (m.papel === 'alma') cu.append(formula('Corte en el plano (11.10)', `${v('V', 'u')}${op('=')}${n(m.corte.Vu, 1)} t${op(m.corte.verifica ? '≤' : '>')}${v('φ')}${v('V', 'n')}${op('=')}0,75 · (${n(m.corte.Vc, 1)} + ${n(m.corte.Vs, 1)})${op('=')}${r(m.corte.phiVn, 1, 't')}`,
-    `d = 0,8 lw = ${fmt(m.corte.d, 2)} m · Vc el menor de (11-29) y (11-30) · Vs con ρ horizontal ${pc(m.rhoH)} · límite 5/6 √f'c h d = ${fmt(m.corte.VnMax, 1)} t`, m.corte.verifica ? 'verifica' : 'no verifica'));
+  if (m.papel === 'alma') cu.append(formula('Corte en el plano (11.5.4)', `${v('V', 'u')}${op('=')}${n(m.corte.Vu, 1)} t${op(m.corte.verifica ? '≤' : '>')}${v('φ')}${v('V', 'n')}${op('=')}0,75 · (${n(m.corte.Vc, 1)} + ${n(m.corte.Vs, 1)})${op('=')}${r(m.corte.phiVn, 1, 't')}`,
+    `Acv = t · lw = ${fmt(m.corte.Acv, 3)} m² · Vc = αc √f'c Acv con αc = ${fmt(m.corte.alfaC, 3)} · Vs = ρt fy Acv con ρ horizontal ${pc(m.rhoH)} · límite 0,66 √f'c Acv = ${fmt(m.corte.VnMax, 1)} t`, m.corte.verifica ? 'verifica' : 'no verifica'));
   cu.append(
-    formula('Simple: compresión con el método empírico (14.5)', `${v('φ')}${v('P', 'n')}${op('=')}0,55 · 0,65 · ${n(fc, 0)} · ${v('A', 'g')} · [1 − (0,8·${v('l', 'c')} / 32${v('h')})²]${op('=')}${r(m.axialEmp, 0, 't')}${op(m.NuMax <= m.axialEmp ? '≥' : '<')}${n(m.NuMax, 0)} t`, 'k = 0,8 (arriostrado arriba y abajo, con rotación restringida); lc = altura del piso de PB'),
+    formula('Simple: compresión con el método simplificado (11.5.3.1)', `${v('φ')}${v('P', 'n')}${op('=')}0,55 · 0,65 · ${n(fc, 0)} · ${v('A', 'g')} · [1 − (0,8·${v('l', 'c')} / 32${v('h')})²]${op('=')}${r(m.axialEmp, 0, 't')}${op(m.NuMax <= m.axialEmp ? '≥' : '<')}${n(m.NuMax, 0)} t`, 'k = 0,8 (Tabla 11.5.3.2: arriostrado arriba y abajo, con rotación restringida); lc = altura del piso de PB'),
     formula('Simple: cordones de borde', `${v('T')}${op('=')}${v('M', 'u')}/${v('z')} − ${v('N', 'u')}/2${op('=')}${r(Math.max(0, m.cordon.T), 1, 't')}${op('→')}${v('A', 's')}${op('=')}${v('T')}/(0,9·${v('f', 'y')})${op('=')}${r(m.cordon.AsBorde, 1, 'cm²')}`, `z = 0,85 lw; cordones de 0,15 lw; C = ${fmt(m.cordon.C, 0)} t ≤ ${fmt(m.cordon.Cadm, 0)} t. Modelo de cordones, no es un artículo: se compara con la completa`),
   );
 }

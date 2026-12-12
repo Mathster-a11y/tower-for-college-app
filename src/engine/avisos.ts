@@ -12,12 +12,13 @@
  * Los niveles se agrupan: «del 3º al 12º» en vez de un aviso por piso.
  */
 import { seccionReal } from './seccionPieza';
+import { seTocan } from './dibujo';
 import { huecoEn, presenteEn, rectangulos, tipoDe, type Muro, type Proyecto } from './modelo';
 import { comunLosas, tramoEn } from './carpinteria';
 import { contornoEnvolventeEnZ } from './envolvente';
 import { cajaSilueta, carpinteriaDeNivel, contornoAlViento, medidasAlViento, plantaDeNivel, puntosSilueta, type Punto } from './silueta';
 
-export type TipoAviso = 'fuera-losa' | 'sobre-hueco' | 'carpinteria-fuera' | 'losa-fuera-envolvente' | 'carpinteria-vacio' | 'carpinteria-partida' | 'bl-caja' | 'sin-pieza' | 'muros-superpuestos' | 'junta-abierta' | 'sin-pieza-un-viento';
+export type TipoAviso = 'fuera-losa' | 'sobre-hueco' | 'carpinteria-fuera' | 'losa-fuera-envolvente' | 'carpinteria-vacio' | 'carpinteria-partida' | 'bl-caja' | 'sin-pieza' | 'muros-superpuestos' | 'junta-abierta' | 'sin-pieza-un-viento' | 'se-tocan';
 export interface AvisoDiseno {
   tipo: TipoAviso;
   /** texto para el usuario */
@@ -215,10 +216,44 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
       }
     });
   }
+  // muros que se tocan y están en piezas distintas: cada uno trabaja solo. Las piezas se unen solo a mano (pedido del
+  // usuario, 04/12): esto avisa y ofrece «Unir pieza» o «Dejar separadas» (que queda anotado en el proyecto)
+  out.push(...avisosSeTocan(p));
   if (papeles) p.muros.forEach(m => {
     const pa = papeles[m.id];
     if (!pa || !m.llega || m.soloGravedad) return;
     if ((pa.A ?? 'sin pieza') === 'sin pieza' && (pa.B ?? 'sin pieza') === 'sin pieza') out.push({ tipo: 'sin-pieza', muro: m.id, muros: [m.id], cotas: [], texto: `${m.id} no forma pieza en ningún viento: no toma viento.`, arreglo: 'Elegilo con los muros con que trabaja y tocá «Unir pieza», o asignale una pieza en Diseño → Muros. Si lleva solo peso, marcalo «solo de gravedad».' });
+  });
+  return out;
+}
+
+/** la clave de un par de muros para «separadasAdrede» (ids en orden) */
+export const claveSeparadas = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/**
+ * Los grupos de muros que se tocan (en planta, llegan a la fundación y toman viento) y que están en dos o más piezas
+ * del viento A, sin contar los pares marcados «separadas a propósito». Un aviso por grupo.
+ */
+export function avisosSeTocan(p: Proyecto): AvisoDiseno[] {
+  const ms = p.muros.filter(m => m.llega && !m.soloGravedad && m.piezaA);
+  const adrede = new Set(p.separadasAdrede ?? []);
+  const padre = ms.map((_, i) => i);
+  const raiz = (i: number): number => (padre[i] === i ? i : (padre[i] = raiz(padre[i])));
+  for (let i = 0; i < ms.length; i++) for (let j = i + 1; j < ms.length; j++) {
+    const a = ms[i], b = ms[j];
+    if (a.piezaA === b.piezaA || adrede.has(claveSeparadas(a.id, b.id))) continue;
+    if (seTocan(a, b)) padre[raiz(i)] = raiz(j);
+  }
+  const grupos = new Map<number, Muro[]>();
+  ms.forEach((m, i) => grupos.set(raiz(i), [...(grupos.get(raiz(i)) ?? []), m]));
+  const out: AvisoDiseno[] = [];
+  grupos.forEach(g => {
+    const piezas = [...new Set(g.map(m => m.piezaA))];
+    if (g.length < 2 || piezas.length < 2) return;
+    const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : xs[0]);
+    out.push({ tipo: 'se-tocan', muro: g[0].id, muros: g.map(m => m.id), cotas: [],
+      texto: `${lista(g.map(m => m.id))} se tocan y están en ${piezas.length} piezas distintas (${piezas.join(', ')}): cada una trabaja sola.`,
+      arreglo: 'Si son un mismo muro hormigonado junto (una T, una L, un núcleo), «Unir pieza». Si van separados a propósito, «Dejar separadas» y este aviso no vuelve.' });
   });
   return out;
 }

@@ -126,14 +126,14 @@ function seccionDatos(p: Proyecto, w: Viento102): SeccionA {
     paso('Factor topográfico', 'K<sub>zt</sub> (art. 1.8; 1 en terreno llano)', nA(w.Kzt, 2), w.Kzt, '', 2, w.Kzt, 'CIRSOC 102-25, art. 1.8'),
     paso('Presión interna', `GC<sub>pi</sub> = ±${nA(GCPI[d2.cerramiento], 2)} (edificio ${d2.cerramiento})`, nA(GCPI[d2.cerramiento], 2), GCPI[d2.cerramiento], '', 2, w.GCpi, 'CIRSOC 102-25, Tabla 1.11-1'),
     paso('Altura media de la cubierta', 'h = cota de la azotea − cota de PB', `${nA(w.h, 2)}`, w.h, 'm', 2, w.h),
-    paso('Hormigón', "f′<sub>c</sub>", p.hormigon || 'H30', fc, 'MPa', 0, null, 'CIRSOC 201, Tabla 2.7'),
-    paso('Módulo de elasticidad del hormigón', "E<sub>c</sub> = 4700·√f′<sub>c</sub> (MPa) · 101,97 = t/m²", `4700 · √${nA(fc, 0)} · 10⁶ / 9806,65`, 4700 * Math.sqrt(fc) * 1e6 / 9806.65, 't/m²', 0, moduloEc201(fc), 'CIRSOC 201-2005, art. 8.5.1'),
+    paso('Hormigón', "f′<sub>c</sub>", p.hormigon || 'H30', fc, 'MPa', 0, null, 'CIRSOC 201-25'),
+    paso('Módulo de elasticidad del hormigón', "E<sub>c</sub> = 4700·√f′<sub>c</sub> (MPa) · 101,97 = t/m²", `4700 · √${nA(fc, 0)} · 10⁶ / 9806,65`, 4700 * Math.sqrt(fc) * 1e6 / 9806.65, 't/m²', 0, moduloEc201(fc), 'CIRSOC 201-25, art. 19.2.2.1'),
     paso('Carga permanente de las losas', 'D', `${nA(d1.D, 2)} t/m²`, d1.D, 't/m²', 2, null, 'CIRSOC 101-25'),
     paso('Sobrecarga de uso', 'L (Tabla 4.1) / 9,80665', `${nA(sobrecarga(d1) * KN_POR_T, 2)} kN/m² / 9,80665`, sobrecarga(d1), 't/m²', 3, sobrecarga(d1), 'CIRSOC 101-25, Tabla 4.1'),
   ];
   if (w.factorViento !== 1) pasos.push(paso('Factor de viento', 'λ (margen de capacidad)', nA(w.factorViento, 2), w.factorViento, '', 2, null));
   return {
-    id: 'datos', titulo: '1. Datos', intro: 'Los datos del proyecto que entran en las cuentas. El viento es el del CIRSOC 102-25 (procedimiento direccional, capítulo 2, parte 1), las cargas gravitatorias las del 101-25 y el hormigón el del 201-2005.',
+    id: 'datos', titulo: '1. Datos', intro: 'Los datos del proyecto que entran en las cuentas. El viento es el del CIRSOC 102-25 (procedimiento direccional, capítulo 2, parte 1), las cargas gravitatorias las del 101-25 y el hormigón el del 201-25.',
     bloques: [bloque(undefined, pasos, [{ titulo: `Constantes de la exposición ${w.exposicion} (Tabla 1.9-1)`, cab: ['α', 'z<sub>g</sub> (m)', 'ĉ', 'ℓ (m)', 'ε̄', 'b̄', 'ā', 'z<sub>mín</sub> (m)'],
       filas: [[ex.alfa, ex.zg, ex.c, ex.l, ex.eBar, ex.bBar, ex.aBar, ex.zmin]], dec: [1, 0, 2, 0, 3, 2, 3, 1] }])],
   };
@@ -382,7 +382,7 @@ function seccionDeriva(p: Proyecto, c: Calculo, w: Viento102): SeccionA {
       // por otro camino: fuerzas puntuales en una ménsula, δ = Σ F z² (3H − z) / 6EJ
       const exacta = d.niveles.reduce((s, n) => s + (n.W * n.z ** 2 * (3 * H - n.z)) / (6 * E * SJ), 0);
       pasos.push(
-        paso('Rigidez de la ménsula', 'E<sub>c</sub> · ΣJ', `${nA(E, 0)} · ${nA(SJ, 3)}`, E * SJ, 't·m²', 0, null, 'CIRSOC 201, 8.5.1; ΣJ de la rototraslación'),
+        paso('Rigidez de la ménsula', 'E<sub>c</sub> · ΣJ', `${nA(E, 0)} · ${nA(SJ, 3)}`, E * SJ, 't·m²', 0, null, 'CIRSOC 201-25, 19.2.2.1; ΣJ de la rototraslación'),
         paso('Corrimiento de la azotea (viento de cálculo)', 'δ = ∬ M/(E·J) dz (trapecios entre niveles)', 'la tabla de abajo', dd, 'm', 4, null),
         paso('Por otro camino: fuerzas puntuales', 'δ = Σ W<sub>i</sub> z<sub>i</sub>² (3H − z<sub>i</sub>) / (6 E J)', `${d.niveles.length} fuerzas, H = ${nA(H, 2)} m`, exacta, 'm', 4, null, undefined, `diferencia con los trapecios: ${nA(((dd - exacta) / (exacta || 1)) * 100, 2)} %`),
         paso('Con el viento de servicio', 'δ<sub>s</sub> = δ · (V<sub>a</sub>/V)²', `${nA(dd, 4)} · ${nA(rel, 4)}`, dd * rel, 'm', 4, k?.guia ?? null),
@@ -485,10 +485,10 @@ function seccion201(p: Proyecto, c: Calculo, w: Viento102): SeccionA {
   const alt = datosAlturaDe(p);
   const porId = new Map(p.muros.map(m => [m.id, m]));
   const bloques: BloqueA[] = [bloque('Materiales y bloque de tensiones', [
-    paso('Factor del bloque', 'β<sub>1</sub> = 0,85 (f′<sub>c</sub> ≤ 30 MPa); − 0,05 cada 7 MPa (≥ 0,65)', `f′<sub>c</sub> = ${nA(fc, 0)} MPa`, fc <= 30 ? 0.85 : Math.max(0.65, 0.85 - (0.05 * (fc - 30)) / 7), '', 3, b1, 'CIRSOC 201, 10.2.7.3'),
+    paso('Factor del bloque', 'β<sub>1</sub> = 0,85 (f′<sub>c</sub> ≤ 28 MPa); − 0,05 cada 7 MPa (≥ 0,65)', `f′<sub>c</sub> = ${nA(fc, 0)} MPa`, fc <= 28 ? 0.85 : Math.max(0.65, 0.85 - (0.05 * (fc - 28)) / 7), '', 3, b1, 'CIRSOC 201-25, Tabla 22.2.2.4.3'),
     paso('Recubrimiento al eje de las barras', 'r = R<sub>nom</sub> + Ø6 + Ø12/2', `${recubrimientoMm(datos201De(p))} + 6 + 6 mm`, rec, 'm', 3, null, 'CIRSOC 200-24, 8.3'),
-    paso('Acero', 'f<sub>y</sub> (ADN 420)', '420', FY, 'MPa', 0, FY, 'CIRSOC 201, 3.6'),
-  ], [], 'Unidades adentro de las cuentas del 201: N y mm (1 t = 9806,65 N). φ = 0,65 con ε<sub>t</sub> ≤ 0,002, 0,90 con ε<sub>t</sub> ≥ 0,005, lineal en el medio (9.3.2); corte φ = 0,75.')];
+    paso('Acero', 'f<sub>y</sub> (ADN 420)', '420', FY, 'MPa', 0, FY, 'CIRSOC 201-25, 20.2'),
+  ], [], 'Unidades adentro de las cuentas del 201: N y mm (1 t = 9806,65 N). φ = 0,65 con ε<sub>t</sub> ≤ ε<sub>ty</sub> = 0,002, 0,90 con ε<sub>t</sub> ≥ ε<sub>ty</sub> + 0,003, lineal en el medio (Tabla 21.2.2); corte φ = 0,75 (Tabla 21.2.1).')];
   for (const v of verif) {
     const dir = v.dir, d = w[dir];
     const QPB = d.QPB * (c.cirsoc!.exo?.[dir].fV ?? 1), MPB = d.MPB * (c.cirsoc!.exo?.[dir].fM ?? 1);
@@ -533,26 +533,26 @@ function seccion201(p: Proyecto, c: Calculo, w: Viento102): SeccionA {
       const dg = diagrama({ lw: mv.lw, h: mv.h, rho: mv.rhoMin, rec, fc });
       const mR = momentoResistente(dg, s.Nu * N_POR_T) / N_POR_T / 1000;
       pasos.push(
-        paso(`${mv.id}: compresión pura`, 'P<sub>0</sub> = 0,85 f′<sub>c</sub> (A<sub>g</sub> − A<sub>st</sub>) + f<sub>y</sub> A<sub>st</sub>', `(0,85 · ${nA(fc, 0)} · (${nA(Ag, 0)} − ${nA(As, 0)}) + 420 · ${nA(As, 0)}) / 9806,65`, P0 / N_POR_T, 't', 1, dg.P0 / N_POR_T, 'CIRSOC 201, 10.3.6'),
-        paso(`${mv.id}: carga axial máxima`, 'φP<sub>n,máx</sub> = 0,80 · 0,65 · P<sub>0</sub>', `0,80 · 0,65 · ${nA(P0 / N_POR_T, 1)}`, (0.8 * 0.65 * P0) / N_POR_T, 't', 1, dg.phiPnMax / N_POR_T, 'CIRSOC 201, ec. 10-2'),
-        paso(`${mv.id}: momento resistente con N<sub>u</sub>`, `φM<sub>n</sub>(N<sub>u</sub>) en el diagrama con ρ<sub>mín</sub> = ${nA(mv.rhoMin * 100, 3)} %`, `N<sub>u</sub> = ${nA(s.Nu, 1)} t; bloque 0,85 f′<sub>c</sub> en a = β<sub>1</sub>c, ε<sub>cu</sub> = 0,003, 40 barras repartidas`, mR, 'tm', 2, mv.phiMn, 'CIRSOC 201, 10.2 y 10.3'),
+        paso(`${mv.id}: compresión pura`, 'P<sub>0</sub> = 0,85 f′<sub>c</sub> (A<sub>g</sub> − A<sub>st</sub>) + f<sub>y</sub> A<sub>st</sub>', `(0,85 · ${nA(fc, 0)} · (${nA(Ag, 0)} − ${nA(As, 0)}) + 420 · ${nA(As, 0)}) / 9806,65`, P0 / N_POR_T, 't', 1, dg.P0 / N_POR_T, 'CIRSOC 201-25, 22.4.2.2'),
+        paso(`${mv.id}: carga axial máxima`, 'φP<sub>n,máx</sub> = 0,80 · 0,65 · P<sub>0</sub>', `0,80 · 0,65 · ${nA(P0 / N_POR_T, 1)}`, (0.8 * 0.65 * P0) / N_POR_T, 't', 1, dg.phiPnMax / N_POR_T, 'CIRSOC 201-25, Tabla 22.4.2.1'),
+        paso(`${mv.id}: momento resistente con N<sub>u</sub>`, `φM<sub>n</sub>(N<sub>u</sub>) en el diagrama con ρ<sub>mín</sub> = ${nA(mv.rhoMin * 100, 3)} %`, `N<sub>u</sub> = ${nA(s.Nu, 1)} t; bloque 0,85 f′<sub>c</sub> en a = β<sub>1</sub>c, ε<sub>cu</sub> = 0,003, 40 barras repartidas`, mR, 'tm', 2, mv.phiMn, 'CIRSOC 201-25, 22.2 y 22.4'),
         paso(`${mv.id}: uso con la cuantía mínima`, 'M<sub>u</sub> / φM<sub>n</sub> ≤ 1', Math.abs(s.Mu) < 1e-9 ? `sin momento: N<sub>u</sub> / φP<sub>n</sub>` : `${nA(Math.abs(s.Mu), 2)} / ${nA(mR, 2)}`, Math.abs(s.Mu) < 1e-9 ? (s.Nu >= 0 ? (s.Nu * N_POR_T) / dg.phiPnMax : (s.Nu * N_POR_T) / dg.phiPnMin) : mR > 0 ? Math.abs(s.Mu) / mR : Infinity, '', 3, mv.relacion, undefined,
           mv.rhoNecesaria > mv.rhoMin ? `no alcanza la mínima: hace falta ρ = ${nA(mv.rhoNecesaria * 100, 2)} % (${mv.relacionNecesaria <= 1 ? 'con ella verifica' : 'ni con el 4 % verifica'})` : 'alcanza la mínima'),
       );
       // corte en el plano
       if (mv.papel === 'alma') {
-        const cr = mv.corte, sq = Math.sqrt(fc), dmm = 0.8 * L;
-        const NuC = Math.min(...mv.solicitaciones.map(x => x.Nu)), MuC = Math.max(...mv.solicitaciones.map(x => Math.abs(x.Mu)));
-        const Vn = cr.Vu * N_POR_T, Nn = NuC * N_POR_T, Mn = MuC * N_POR_T * 1000;
-        const v1 = (sq / 4) * hh * dmm + (Nn * dmm) / (4 * L);
-        const brazo = Vn > 0 ? Mn / Vn - L / 2 : -1;
-        const v2 = brazo > 0 ? (sq / 2 + (L * (sq + (2 * Nn) / (L * hh))) / brazo) * ((hh * dmm) / 10) : Infinity;
-        const Vc = Math.max(0, Math.min(v1, v2)), VnMax = (5 / 6) * sq * hh * dmm, Vs = mv.rhoH * hh * dmm * FY;
+        const cr = mv.corte, sq = Math.sqrt(fc), Acv = L * hh;
+        const NuC = Math.min(...mv.solicitaciones.map(x => x.Nu)), Nn = NuC * N_POR_T;
+        const hw = Math.max(0.1, Math.min(porId.get(mv.id)?.zHasta ?? alt.zTop, alt.zTop) - alt.zPB), rel = hw / mv.lw;
+        // αc: 11.5.4.3 según hw/lw; con tracción axial neta, 11.5.4.4
+        const ac = Nn < 0 ? Math.max(0, 0.17 * (1 + Nn / (3.5 * Acv))) : rel <= 1.5 ? 0.25 : rel >= 2 ? 0.17 : 0.25 - ((rel - 1.5) / 0.5) * 0.08;
+        const Vc = ac * sq * Acv, VnMax = 0.66 * sq * Acv, Vs = mv.rhoH * FY * Acv;
         const phiVn = PHI_CORTE * Math.min(Vc + Vs, VnMax);
         pasos.push(
-          paso(`${mv.id}: V<sub>c</sub> (11-29)`, 'V<sub>c</sub> = ¼ √f′<sub>c</sub> h d + N<sub>u</sub> d / (4 ℓ<sub>w</sub>), d = 0,8 ℓ<sub>w</sub>', `(¼ · √${nA(fc, 0)} · ${nA(hh, 0)} · ${nA(dmm, 0)} + ${nA(Nn, 0)} · ${nA(dmm, 0)} / (4 · ${nA(L, 0)})) / 9806,65`, v1 / N_POR_T, 't', 1, null, 'CIRSOC 201, 11.10.6'),
-          paso(`${mv.id}: V<sub>c</sub> (11-30)`, 'V<sub>c</sub> = [½√f′<sub>c</sub> + ℓ<sub>w</sub>(√f′<sub>c</sub> + 2N<sub>u</sub>/(ℓ<sub>w</sub>h)) / (M<sub>u</sub>/V<sub>u</sub> − ℓ<sub>w</sub>/2)] h d / 10', brazo > 0 ? `M<sub>u</sub>/V<sub>u</sub> − ℓ<sub>w</sub>/2 = ${nA(brazo, 0)} mm` : 'M<sub>u</sub>/V<sub>u</sub> − ℓ<sub>w</sub>/2 < 0: no se aplica', v2 / N_POR_T, 't', 1, null, 'CIRSOC 201, 11.10.6'),
-          paso(`${mv.id}: resistencia al corte`, 'φV<sub>n</sub> = 0,75 · mín(V<sub>c</sub> + V<sub>s</sub>; ⅚ √f′<sub>c</sub> h d), V<sub>s</sub> = ρ<sub>t</sub> h d f<sub>y</sub>', `0,75 · mín(${nA(Vc / N_POR_T, 1)} + ${nA(Vs / N_POR_T, 1)}; ${nA(VnMax / N_POR_T, 1)}) (ρ<sub>t</sub> = ${nA(mv.rhoH * 100, 3)} %)`, phiVn / N_POR_T, 't', 1, cr.phiVn, 'CIRSOC 201, 11.10', `V<sub>u</sub> = ${nA(cr.Vu, 1)} t → ${cr.verifica ? 'verifica' : 'no verifica'}`),
+          paso(`${mv.id}: α<sub>c</sub>`, Nn < 0 ? 'α<sub>c</sub> = 0,17 (1 + N<sub>u</sub> / 3,5 A<sub>g</sub>) ≥ 0 (tracción axial neta)' : 'α<sub>c</sub> = 0,25 con h<sub>w</sub>/ℓ<sub>w</sub> ≤ 1,5; 0,17 con h<sub>w</sub>/ℓ<sub>w</sub> ≥ 2; lineal en el medio',
+            Nn < 0 ? `N<sub>u</sub> = ${nA(NuC, 1)} t` : `h<sub>w</sub>/ℓ<sub>w</sub> = ${nA(hw, 2)} / ${nA(mv.lw, 2)} = ${nA(rel, 2)}`, ac, '', 3, cr.alfaC, Nn < 0 ? 'CIRSOC 201-25, 11.5.4.4' : 'CIRSOC 201-25, 11.5.4.3'),
+          paso(`${mv.id}: V<sub>c</sub>`, 'V<sub>c</sub> = α<sub>c</sub> √f′<sub>c</sub> A<sub>cv</sub>, A<sub>cv</sub> = h · ℓ<sub>w</sub>', `${nA(ac, 3)} · √${nA(fc, 0)} · ${nA(hh, 0)} · ${nA(L, 0)} / 9806,65`, Vc / N_POR_T, 't', 1, cr.Vc, 'CIRSOC 201-25, 11.5.4.3'),
+          paso(`${mv.id}: resistencia al corte`, 'φV<sub>n</sub> = 0,75 · mín(V<sub>c</sub> + ρ<sub>t</sub> f<sub>y</sub> A<sub>cv</sub>; 0,66 √f′<sub>c</sub> A<sub>cv</sub>)', `0,75 · mín(${nA(Vc / N_POR_T, 1)} + ${nA(Vs / N_POR_T, 1)}; ${nA(VnMax / N_POR_T, 1)}) (ρ<sub>t</sub> = ${nA(mv.rhoH * 100, 3)} %)`, phiVn / N_POR_T, 't', 1, cr.phiVn, 'CIRSOC 201-25, 11.5.4', `V<sub>u</sub> = ${nA(cr.Vu, 1)} t → ${cr.verifica ? 'verifica' : 'no verifica'}`),
         );
       }
     });
@@ -561,5 +561,5 @@ function seccion201(p: Proyecto, c: Calculo, w: Viento102): SeccionA {
     void areaAlmas;
     bloques.push(bloque(`${v.nombre}, viento ${dir} · ${v.verifica ? 'verifica' : 'no verifica'}`, pasos, tablas));
   }
-  return { id: 'cirsoc201', titulo: `${c.cirsoc!.exo ? 12 : 11}. Tabiques: CIRSOC 201-2005, muro por muro`, intro: 'Cada pieza se verifica en PB como la guía: las almas a flexocompresión con su parte del momento y el corte, las alas con la fuerza del par. Todas las combinaciones del 101-25 por los cuatro casos de viento y los dos sentidos; se busca la cuantía vertical mínima con la que todas quedan dentro del diagrama de interacción.', bloques };
+  return { id: 'cirsoc201', titulo: `${c.cirsoc!.exo ? 12 : 11}. Tabiques: CIRSOC 201-25, muro por muro`, intro: 'Cada pieza se verifica en PB como la guía: las almas a flexocompresión con su parte del momento y el corte, las alas con la fuerza del par. Todas las combinaciones del 101-25 por los cuatro casos de viento y los dos sentidos; se busca la cuantía vertical mínima con la que todas quedan dentro del diagrama de interacción.', bloques };
 }

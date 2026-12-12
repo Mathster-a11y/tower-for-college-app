@@ -151,6 +151,7 @@ export function leerProyecto(x: unknown): Lectura {
       if (!nulo(m.caladoJ) && m.caladoJ !== 'entero' && m.caladoJ !== 'corte') error(`${nom}: «caladoJ» tiene que ser «entero» o «corte».`);
       if (!nulo(m.vano) && !(esObj(m.vano) && typeof m.vano.con === 'string' && num(m.vano.ancho) && (m.vano.tipo === 'dintel' || m.vano.tipo === 'hueco'))) error(`${nom}: el vano está dañado.`);
       if (!nulo(m.perfil) && !(esObj(m.perfil) && contornoValido(m.perfil.v, 0) && (nulo(m.perfil.huecos) || (Array.isArray(m.perfil.huecos) && m.perfil.huecos.every(h => contornoValido(h, 0)))))) error(`${nom}: el contorno del perfil está dañado.`);
+      if (!nulo(m.receta) && !(esObj(m.receta) && contornoValido(m.receta.v, 0) && (m.receta.v as unknown[]).length >= 2 && num(m.receta.e) && (m.receta.e as number) > 0 && ['izq', 'eje', 'der'].includes(m.receta.just as string) && typeof m.receta.cerrado === 'boolean')) error(`${nom}: la receta del muro curvo (camino, espesor y justificación) está dañada.`);
       if (!nulo(m.circular) && !(esObj(m.circular) && num(m.circular.D) && num(m.circular.d) && m.circular.D > 0)) error(`${nom}: la columna circular está dañada.`);
       if (!nulo(m.pieza) && !(esObj(m.pieza) && typeof m.pieza.tipo === 'string' && esObj(m.pieza.med))) error(`${nom}: la pieza tipo está dañada.`);
       for (const k of ['grupo', 'gd', 'cref'] as const) if (!nulo(m[k]) && typeof m[k] !== 'string') error(`${nom}: «${k}» tiene que ser texto.`);
@@ -169,6 +170,7 @@ export function leerProyecto(x: unknown): Lectura {
   if (esObj(q.perfilTorre) && !nulo(q.perfilTorre.formas) && !(Array.isArray(q.perfilTorre.formas) && (q.perfilTorre.formas as unknown[]).every(x => esObj(x) && typeof x.desde === 'number' && Array.isArray(x.silueta)))) error('El perfil de la torre está dañado (cada forma por tramo necesita «desde» y su silueta).');
   if (!nulo(q.carpinteriaRetiro) && typeof q.carpinteriaRetiro !== 'number') error('«carpinteriaRetiro» tiene que ser un número o quedar vacío.');
   if (!nulo(q.envolvente) && !(typeof q.envolvente === 'object' && contornoValido((q.envolvente as { planta?: unknown }).planta, 0) && Array.isArray((q.envolvente as { perfil?: { puntos?: unknown } }).perfil?.puntos))) error('La envolvente está dañada (falta la planta o el perfil).');
+  if (!nulo(q.separadasAdrede) && !(Array.isArray(q.separadasAdrede) && (q.separadasAdrede as unknown[]).every(x => typeof x === 'string'))) error('«separadasAdrede» está dañado (una lista de pares «M1|M2»).');
   for (const k of ['juntas', 'parPerp', 'clasesPieza'] as const) if (!nulo(q[k]) && !esObj(q[k])) error(`«${k}» está dañado.`);
   if (!nulo(q.areasAuto) && !num(q.areasAuto)) error('«areasAuto» tiene que ser una cota o quedar vacío.');
   if (!nulo(q.exo) && !esObj(q.exo)) error('El exoesqueleto está dañado.');

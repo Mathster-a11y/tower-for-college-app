@@ -313,6 +313,11 @@ svg.planta { display: block; width: 100%; height: 100%; background: var(--lienzo
 .planta .muro.sel rect, .planta .muro.sel circle, .planta .muro.sel path { stroke: var(--elegido); stroke-width: 3; }
 .planta .muro.fuera rect { fill-opacity: .35; stroke-dasharray: 3 2; }
 .planta .muro.ausente { opacity: .18; pointer-events: none; }
+/* piezas de varios muros: un halo de color por pieza (no rojo ni azul: eso es tracción y compresión) */
+.planta .halo-pieza { pointer-events: none; opacity: .45; }
+.planta .halo-pieza.hp0 { fill: #13a39b; } .planta .halo-pieza.hp1 { fill: #d9a000; } .planta .halo-pieza.hp2 { fill: #8a5cd6; }
+.planta .halo-pieza.hp3 { fill: #5a9e2f; } .planta .halo-pieza.hp4 { fill: #a06a3a; } .planta .halo-pieza.hp5 { fill: #c058b8; }
+@media print { .planta .halo-pieza { opacity: .2; } }
 .planta .hueco { fill: var(--lienzo); stroke: #222; stroke-width: 1; }
 .planta .etiqueta { fill: var(--ink); font-size: 11px; pointer-events: none; font-family: var(--mono); paint-order: stroke; stroke: var(--lienzo); stroke-width: 3px; }
 .sel-nivel { position: absolute; top: 46px; right: 10px; z-index: 2; font-size: 12.5px; }

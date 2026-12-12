@@ -190,7 +190,7 @@ export function grafoCirsoc(p0: Proyecto, metodo: 'cirsoc' | 'fem', s: SelCirsoc
           { texto: 'Que la pieza tome menos momento: más rigidez en las otras piezas (capítulo 3), o la n1 del FEM.', mueve: ['Mu'] },
           { texto: 'Mejor hormigón (más f\'c).', mueve: ['fc'] },
         ] },
-        nota: 'La app prueba cuantías de 0,05 % en 0,05 % desde la mínima (14.3) hasta que todas las combinaciones quedan adentro del diagrama de interacción N-M del muro. Arriba de 4 % no se puede armar.', ref: '201-2005, cap. 10 y 14' },
+        nota: 'La app prueba cuantías de 0,05 % en 0,05 % desde la mínima (11.6) hasta que todas las combinaciones quedan adentro del diagrama de interacción N-M del muro. Arriba de 4 % no se puede armar.', ref: '201-25, cap. 11, 21 y 22' },
     ],
   };
 

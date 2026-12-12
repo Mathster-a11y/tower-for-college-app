@@ -57,7 +57,8 @@ function calcularConConfig(proyecto: Proyecto, c: ConfigCalculo): Calculo {
     return { ...base, config: c, combinado: compararMetodos(proyecto, calcularProyecto) };
   }
   // CIRSOC y FEM no se escriben en la planilla: la tabla de los niveles crece con la torre (más de 49 niveles sobre PB)
-  if ((c.metodo === 'cirsoc' || c.metodo === 'fem') && !config.filasLibres) return usarConfig({ filasLibres: true }, () => calcularConConfig(proyecto, c));
+  if ((c.metodo === 'cirsoc' || c.metodo === 'fem') && (!config.filasLibres || !!config.acoplar !== (c.metodo === 'cirsoc'))) return usarConfig({ filasLibres: true, acoplar: c.metodo === 'cirsoc' }, () => calcularConConfig(proyecto, c));
+  if (c.metodo !== 'cirsoc' && config.acoplar) return usarConfig({ acoplar: false }, () => calcularConConfig(proyecto, c));
   const asig = aPlanilla(proyecto);
   const res = calcularPlanilla(asig.datos);
   const iPB = proyecto.niveles.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);

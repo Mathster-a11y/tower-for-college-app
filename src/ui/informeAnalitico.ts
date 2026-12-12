@@ -82,7 +82,7 @@ export function armarInformeAnalitico(inf: InformeAnalitico): HTMLElement {
   doc.append(el('header', 'ian-portada',
     el('p', 'ian-marca', 'TORRE 3D · INFORME ANALÍTICO · MÉTODO CIRSOC'),
     el('h1', '', inf.proyecto),
-    el('p', '', `CIRSOC 102-25 (viento), 101-25 (cargas y combinaciones), 201-2005 (hormigón)${inf.secciones.some(s => s.id === 'exo') ? ', 301/302 (acero del exoesqueleto)' : ''} · ${inf.fecha}`),
+    el('p', '', `CIRSOC 102-25 (viento), 101-25 (cargas y combinaciones), 201-25 (hormigón)${inf.secciones.some(s => s.id === 'exo') ? ', 301/302 (acero del exoesqueleto)' : ''} · ${inf.fecha}`),
     el('p', 'ian-intro', 'Todas las cuentas del cálculo de la torre, paso por paso: la fórmula con su artículo, la fórmula con los números puestos y el resultado. Cada resultado se vuelve a calcular en el informe con esos mismos números, aparte del motor de la app, y se compara con el valor que usa la app: ✓ si coinciden. Así se puede seguir la matemática y verificarla.'),
     el('div', `ian-verif ${inf.coinciden === inf.comparados ? 'si' : 'no'}`, `${inf.coinciden} de ${inf.comparados} cuentas coinciden con la app`,
       inf.difieren.length ? el('small', '', ` · difieren: ${inf.difieren.slice(0, 6).map(d => d.paso.replace(/<[^>]+>/g, '')).join('; ')}${inf.difieren.length > 6 ? '…' : ''}`) : '')));

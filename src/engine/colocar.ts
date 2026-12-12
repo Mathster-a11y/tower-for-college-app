@@ -7,6 +7,7 @@
  * giros son de 90°, 180° o 270°, y en las matrices polares o sobre un camino con otros ángulos las copias no giran
  * (o giran al múltiplo de 90° más cercano a la tangente).
  */
+import { muroDesdeReceta, transformarConReceta } from './muroCamino';
 import type { Camino, Muro, Proyecto, Ubicacion } from './modelo';
 import { cajaMuro, tipoDe } from './modelo';
 import { agruparNodos, copiarNodo, desagruparNodo, espejarMuro, girarMuro, grupoPorId, muroBloqueado, murosDe, rehacerPiezas, subgrupos } from './grupos';
@@ -114,7 +115,12 @@ function aplicarSinCotas(p: Proyecto, sel: Seleccion, op: Operacion): string | n
   // escalar: posiciones y largos; el espesor solo si se pide
   if (!(op.f > 0)) return 'El factor tiene que ser mayor que cero.';
   cada(m => {
-    if (tipoDe(m) === 'perfil') return ponerPerfil(m, trasladar(escalarPerfil(m.perfil!, op.f), r4(op.c.x + (m.x - op.c.x) * op.f), r4(op.c.y + (m.y - op.c.y) * op.f)));
+    if (tipoDe(m) === 'perfil') {
+      // muro sobre un camino: se escala el camino y el espesor queda igual (salvo que se pida escalarlo)
+      const rc = transformarConReceta(m, q => ({ x: op.c.x + (q.x - op.c.x) * op.f, y: op.c.y + (q.y - op.c.y) * op.f }), { factorEspesor: op.espesor ? op.f : 1 });
+      if (rc) return rc;
+      return ponerPerfil(m, trasladar(escalarPerfil(m.perfil!, op.f), r4(op.c.x + (m.x - op.c.x) * op.f), r4(op.c.y + (m.y - op.c.y) * op.f)));
+    }
     const n: Muro = { ...m, x: r4(op.c.x + (m.x - op.c.x) * op.f), y: r4(op.c.y + (m.y - op.c.y) * op.f), largo: r4(m.largo * op.f) };
     if (tipoDe(m) === 'tubo-rect' && m.ladoY) n.ladoY = r4(m.ladoY * op.f);
     if (op.espesor) n.espesor = r4(m.espesor * op.f);
@@ -508,7 +514,9 @@ export function muroSobreCamino(p: Proyecto, c: Camino, e: number, gd?: string, 
   const pf = perfilSobreCamino(c, e, just);
   if ('error' in pf) return pf;
   if (Math.abs(propiedades(pf).A) < 1e-6) return { error: 'No se pudo armar el muro (espesor o camino inválidos).' };
-  const m = muroPerfil(p, pf, gd);
+  // el muro guarda su receta (camino, espesor y justificación): se edita por sus datos y gira o escala sin perder los arcos
+  const m0 = muroPerfil(p, pf, gd), conReceta = muroDesdeReceta(m0, { v: c.v.map(q => ({ ...q })), cerrado: c.cerrado, e, just });
+  const m = 'error' in conReceta ? m0 : conReceta;
   p.muros.push(m);
   return { id: m.id };
 }
@@ -526,6 +534,9 @@ export function girarLibre(p: Proyecto, sel: Seleccion, c: Punto, grados: number
   p.muros = p.muros.map(m => {
     if (!ids.has(m.id)) return m;
     if (tipoDe(m) !== 'perfil') convertidos++;
+    // muro sobre un camino: gira el camino y se rehace (arcos exactos, mismo espesor)
+    const rc = transformarConReceta(m, q => ({ x: c.x + (q.x - c.x) * cs - (q.y - c.y) * sn, y: c.y + (q.x - c.x) * sn + (q.y - c.y) * cs }));
+    if (rc) { const { pegadoA: _a, pegadoB: _b, rolA: _ra, rolB: _rb, ...r0 } = rc; void _a; void _b; void _ra; void _rb; return { ...r0, pegadoA: '', pegadoB: '' } as Muro; }
     const pl = perfilDeMuro(m);                                  // en la planta
     const local = trasladar(pl, -c.x, -c.y), g = girarPerfil(local, grados);
     void cs; void sn;

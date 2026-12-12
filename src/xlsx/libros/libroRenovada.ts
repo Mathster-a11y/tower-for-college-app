@@ -6,7 +6,7 @@
  *   5 Solicitaciones · 6 Hormigón 201 · 7 Diagramas N-M (completa) · 8 Deriva · Resumen
  *
  * Viento CIRSOC 102-25 (frecuencia, G o Gf, carga mínima, cuatro casos con torsión), cargas y combinaciones del 101-25,
- * reparto de la guía por caso de carga y verificación del CIRSOC 201-2005, simple (método empírico, cordones) o completa
+ * reparto de la guía por caso de carga y verificación del CIRSOC 201-25, simple (método empírico, cordones) o completa
  * (diagrama de interacción de cada muro con la cuantía adoptada, que la app precarga con la necesaria, y con la mínima).
  * Cada cuenta es la de la app (cargas/cirsoc102.ts, metodos/cirsoc.ts, verificacion/cirsoc201.ts): las pruebas lo comparan.
  */
@@ -55,7 +55,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
   le.put(1, 1, 'Planilla renovada: el procedimiento del CIRSOC', 'titulo');
   const lineas: [string, string][] = [
     ['', `Proyecto: ${d.nombre}. Hecha con Torre 3D, método «CIRSOC», verificación ${R.nivel}.`],
-    ['', 'Funciona como la planilla de la cátedra, pero con los reglamentos vigentes: viento CIRSOC 102-25, cargas y combinaciones CIRSOC 101-25 y hormigón CIRSOC 201-2005 (por resistencia). Es una calculadora: funciona sola, sin la app.'],
+    ['', 'Funciona como la planilla de la cátedra, pero con los reglamentos vigentes: viento CIRSOC 102-25, cargas y combinaciones CIRSOC 101-25 y hormigón CIRSOC 201-25 (por resistencia). Es una calculadora: funciona sola, sin la app.'],
     ['', 'Los datos se escriben UNA sola vez, en la hoja «Datos». Todas las demás celdas son fórmulas. Si cambiás un dato, todo se recalcula (también los gráficos).'],
     ['s', 'Colores'],
     ['dato', 'Celda blanca con borde azul: dato del proyecto (incluida la cuantía adoptada de cada muro, en la hoja 6).'],
@@ -68,7 +68,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     ['', '3 Secciones: el J de cada pieza con sus rectángulos (como la guía) y el eje de inercia.'],
     ['', '4 Reparto por caso: lo que toma cada pieza en los cuatro casos de la Fig. 2.4-8 (traslación y rotación de la guía, con la torsión de cada caso).'],
     ['', '5 Solicitaciones: Nu, Mu y Vu de cada muro en cada combinación, caso de viento y sentido.'],
-    ['', `6 Hormigón 201: corte en el plano (11.10), cuantías mínimas (14.3) y ${completa ? 'flexocompresión con el diagrama de interacción (hoja 7), con la cuantía mínima y con la adoptada' : 'compresión con el método empírico (14.5) y flexión con dos cordones de borde'}.`],
+    ['', `6 Hormigón 201: corte en el plano (11.5.4), cuantías mínimas (11.6) y ${completa ? 'flexocompresión con el diagrama de interacción (hoja 7), con la cuantía mínima y con la adoptada' : 'compresión con el método simplificado (11.5.3) y flexión con dos cordones de borde'}.`],
     ...(completa ? [['', '7 Diagramas N-M: el diagrama de interacción φPn–φMn de cada muro (eje neutro en 120 posiciones, 40 barras repartidas, bloque de tensiones, φ de 0,65 a 0,90), con la cuantía mínima y con la adoptada.'] as [string, string]] : []),
     ['', '8 Deriva: la torre como ménsula con el viento de servicio; azotea y cada piso contra h / límite.'],
     ['', 'Resumen: todos los controles.'],
@@ -165,7 +165,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
   filaD(24, 'Destino (Tabla 4.1)', c1.destino, 'destino', '', 'vivienda, oficinas u otro', dato(), ['vivienda', 'oficinas', 'otro']);
   filaD(25, 'L a mano (si «otro»)', c1.Lmanual ?? null, 'Lmano', 'kN/m²', '', dato('0.00'));
   filaD(26, 'γ del hormigón armado', d.coef.gH, 'gamaH', 't/m³', '', coef('0.0'));
-  da.seccion(28, 'Hormigón (CIRSOC 201-2005)', 14);
+  da.seccion(28, 'Hormigón (CIRSOC 201-25)', 14);
   filaD(29, 'Tabique (200-24, Tabla 8.3)', c3.recubrimiento, 'recTipo', '', 'interior: no expuesto · exterior: al aire libre o contra el suelo', dato(), ['interior', 'exterior']);
   filaD(30, 'Clase de exposición (200-24, Tabla 2.1 y 2.2)', c3.exposicion, 'expHorm', '', "A1, A2, A3, CL1, CL2, M1, M2, M3, C1, C2, Q1, Q2 o Q3: fija el f'c mínimo", dato(), Object.keys(CLASES_EXPOSICION));
   filaD(31, 'Vida útil prevista', c3.vidaUtil, 'vidaUtil', 'años', '50 o 100', dato('0'), ['50', '100']);
@@ -502,13 +502,13 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
   }
   const h2 = L.hoja(HR.h201, [8, 8, 7, 9, 8, 8, 8, ...Array(70).fill(10)]);
   const so = L.hoja(HR.solic, [8, 8, 6, 24, 6, 6, 11, 11, 11, 11, 11, 11, 11]);
-  h2.encabezado('Paso 6 · Hormigón: CIRSOC 201-2005, muro por muro en PB', `D = peso propio + D de las losas (área de influencia × losas); L = sobrecarga de las losas. Nw = M·A·d/J (la fuerza del par en cada muro), Mw = M·Jpropio/J (el momento de las almas), Vw = V·A/A almas. Corte en el plano (11.10): d = 0,8 lw, Vc el menor de (11-29) y (11-30), Vn ≤ 5/6 √f'c h d. Cuantías mínimas (14.3): vertical 0,0012 y horizontal 0,0020; con Vu > φVc/2, 0,0025 las dos. ${completa ? 'Flexocompresión: relación de uso con el diagrama N-M de la hoja 7 (≤ 1 verifica), con la cuantía mínima y con la adoptada.' : 'Simple: compresión con el método empírico (14.5) y flexión con dos cordones de borde de 0,15 lw separados 0,85 lw.'}`, 30);
+  h2.encabezado('Paso 6 · Hormigón: CIRSOC 201-25, muro por muro en PB', `D = peso propio + D de las losas (área de influencia × losas); L = sobrecarga de las losas. Nw = M·A·d/J (la fuerza del par en cada muro), Mw = M·Jpropio/J (el momento de las almas), Vw = V·A/A almas. Corte en el plano (11.5.4): Vn = (αc √f'c + ρt fy) Acv, Acv = t·lw; αc = 0,25 (hw/lw ≤ 1,5), 0,17 (hw/lw ≥ 2), lineal entre medio, y con tracción neta 0,17 (1 + Nu/3,5 Ag) ≥ 0; Vn ≤ 0,66 √f'c Acv. Cuantías mínimas (11.6): con Vu ≤ 0,04 φ αc √f'c Acv, vertical 0,0012 y horizontal 0,0020 (Tabla 11.6.1); si no, horizontal 0,0025 y vertical 0,0025 + 0,5 (2,5 − hw/lw)(ρt − 0,0025) ≥ 0,0025, sin pasar de la horizontal que pide el corte (11.6.2). ${completa ? 'Flexocompresión: relación de uso con el diagrama N-M de la hoja 7 (≤ 1 verifica), con la cuantía mínima y con la adoptada.' : 'Simple: compresión con el método simplificado (11.5.3.1) y flexión con dos cordones de borde de 0,15 lw separados 0,85 lw.'}`, 30);
   so.encabezado('Paso 5 · Solicitaciones de cada muro', 'Para cada combinación con viento: los cuatro casos de carga y los dos sentidos. Nu = cD·D + cL·L ± cW·Nw; Mu = cW·Mw; Vu = cW·Vw (t y tm; Nu + compresión).', 13);
   so.cabecera(4, 1, ['Pieza', 'Muro', 'Viento', 'Combinación', 'Caso', 'Sentido', 'Nu (t)', 'Mu (tm)', 'Vu (t)', ...(completa ? ['φMn con ρ mín (tm)', 'Relación con ρ mín', 'φMn con ρ adoptada (tm)', 'Relación con ρ adoptada'] : [])]);
   so.fijar = { fila: 5, col: 3 };
   const cab201 = ['Pieza', 'Muro', 'Viento', 'A (m²)', 'b (m)', 'h (m)', 'd (m)', '¿Alma?', 'lw (m)', 't (m)', 'Altura (m)', 'Losas', 'D (t)', 'L (t)', 'J pieza (m⁴)', 'A almas (m²)',
     'M1 (tm)', 'M2', 'M3', 'M4', 'V1 (t)', 'V2', 'V3', 'V4', 'Nw1 (t)', 'Nw2', 'Nw3', 'Nw4', 'Mw1 (tm)', 'Mw2', 'Mw3', 'Mw4', 'Vw1 (t)', 'Vw2', 'Vw3', 'Vw4',
-    'hw (m)', 'lc (m)', 'Recubrimiento al eje (m)', 'Vu máx (t)', 'Nu mín (t)', 'Mu máx (tm)', 'Vc (t)', 'φVc (t)', 'Vu > φVc/2', 'ρ vertical mín', 'ρ horizontal mín', 'ρ horizontal', 'Vs (t)', 'Vn máx (t)', 'φVn (t)', 'Vu / φVn', 'Corte',
+    'hw (m)', 'lc (m)', 'Recubrimiento al eje (m)', 'Vu máx (t)', 'Nu mín (t)', 'Mu máx (tm)', 'Acv (mm²)', 'αc', 'Vc (t)', 'φVc (t)', 'Corte alto (11.6.2)', 'ρ horizontal que pide el corte', 'ρ vertical mín', 'ρ horizontal mín', 'ρ horizontal', 'Vs (t)', 'Vn máx (t)', 'φVn (t)', 'Vu / φVn', 'Corte',
     'Nu máx (t)', 'φPn empírico (t)', 'T cordón (t)', 'C cordón (t)', 'C adm (t)', 'As por borde (cm²)', 'Simple',
     ...(completa ? ['ρ adoptada', 'Relación con ρ mín', 'Relación con ρ adoptada', 'Flexocompresión'] : [])];
   h2.cabecera(4, 1, cab201);
@@ -522,7 +522,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
   let rsol = 5;
   // diagramas: un bloque por parte con alma (dos diagramas: ρ mín y ρ adoptada)
   const dg = completa ? L.hoja(HR.diag, [8, 10, 10, 12, 12, 12, 10, 8, 12, 12, 3, 8, 10, 10, 12, 12, 12, 10, 8, 12, 12]) : null;
-  if (dg) dg.encabezado('Paso 7 · Diagramas de interacción φPn–φMn de cada muro (CIRSOC 201, 10.2 y 10.3)', "Eje neutro c en 120 posiciones (de 1,6·lw/120 a 1,6·lw) más la tracción pura; armadura vertical repartida en 40 barras; bloque de tensiones 0,85 f'c en a = β1·c; acero elastoplástico (fy = 420 MPa, εcu = 0,003); φ de 0,65 (εt ≤ 0,002) a 0,90 (εt ≥ 0,005); φPn ≤ φPn,máx = 0,80·0,65·P0 (10-2). Unidades: N y mm. A la izquierda con la cuantía mínima, a la derecha con la adoptada (hoja 6).", 21);
+  if (dg) dg.encabezado('Paso 7 · Diagramas de interacción φPn–φMn de cada muro (CIRSOC 201-25, 22.2 y 22.4)', "Eje neutro c en 120 posiciones (de 1,6·lw/120 a 1,6·lw) más la tracción pura; armadura vertical repartida en 40 barras; bloque de tensiones 0,85 f'c en a = β1·c (β1, Tabla 22.2.2.4.3); acero elastoplástico (fy = 420 MPa, εcu = 0,003); φ de 0,65 (εt ≤ εty = 0,002) a 0,90 (εt ≥ εty + 0,003), Tabla 21.2.2; φPn ≤ φ·Pn,máx = 0,65·0,80·P0 (Tabla 22.4.2.1). Unidades: N y mm. A la izquierda con la cuantía mínima, a la derecha con la adoptada (hoja 6).", 21);
   let rdg = 5;
   partes.forEach((pt, ip) => {
     const r = 5 + ip, s = pt.secRow, dir = pt.dir;
@@ -574,20 +574,21 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     h2.f(C['Vu máx (t)'], r, `MAX(0,SUMPRODUCT(MAX(ABS(${Vu}))))`, num('0.00'));
     h2.f(C['Nu mín (t)'], r, `MIN(${Nu})`, num('0.00'));
     h2.f(C['Mu máx (tm)'], r, `SUMPRODUCT(MAX(ABS(${Mu})))`, num('0.00'));
-    const Lmm = `(${X('lw (m)', r)}*1000)`, hmm = `(${X('t (m)', r)}*1000)`, dmm = `(0.8*${Lmm})`, sq = 'SQRT(fc)';
-    const V = `(${X('Vu máx (t)', r)}*Nt)`, Nn = `(${X('Nu mín (t)', r)}*Nt)`, Mm = `(${X('Mu máx (tm)', r)}*Nt*1000)`;
-    const brazo = `IF(${V}>0,${Mm}/${V}-${Lmm}/2,-1)`;
-    const v1 = `(${sq}/4*${hmm}*${dmm}+${Nn}*${dmm}/(4*${Lmm}))`;
-    const v2 = `IF(${brazo}>0,(${sq}/2+${Lmm}*(${sq}+2*${Nn}/(${Lmm}*${hmm}))/(${brazo}))*(${hmm}*${dmm}/10),1E+300)`;
-    h2.f(C['Vc (t)'], r, `MAX(0,MIN(${v1},${v2}))/Nt`, num('0.00'));
+    // corte en el plano (11.5.4) y cuantías (11.6), en N y mm
+    const Lmm = `(${X('lw (m)', r)}*1000)`, hmm = `(${X('t (m)', r)}*1000)`, sq = 'SQRT(fc)', Acv = X('Acv (mm²)', r);
+    const V = `(${X('Vu máx (t)', r)}*Nt)`, Nn = `(${X('Nu mín (t)', r)}*Nt)`, hwlw = `(${X('hw (m)', r)}/${X('lw (m)', r)})`;
+    h2.f(C['Acv (mm²)'], r, `${Lmm}*${hmm}`, num('0'));
+    h2.f(C['αc'], r, `IF(${Nn}<0,MAX(0,0.17*(1+${Nn}/(3.5*${Acv}))),IF(${hwlw}<=1.5,0.25,IF(${hwlw}>=2,0.17,0.25-(${hwlw}-1.5)/0.5*0.08)))`, num('0.000'));
+    h2.f(C['Vc (t)'], r, `${X('αc', r)}*${sq}*${Acv}/Nt`, num('0.00'));
     h2.f(C['φVc (t)'], r, `phiV*${X('Vc (t)', r)}`, num('0.00'));
-    h2.f(C['Vu > φVc/2'], r, `IF(${X('Vu máx (t)', r)}*Nt>phiV*${X('Vc (t)', r)}*Nt/2,1,0)`, num('0'));
-    h2.f(C['ρ vertical mín'], r, `IF(${X('Vu > φVc/2', r)}=1,0.0025,0.0012)`, num('0.0000'));
-    h2.f(C['ρ horizontal mín'], r, `IF(${X('Vu > φVc/2', r)}=1,0.0025,0.002)`, num('0.0000'));
-    const nec = `((${X('Vu máx (t)', r)}/phiV-${X('Vc (t)', r)})*Nt/(${hmm}*${dmm}*fy))`, rmin = X('ρ horizontal mín', r);
-    h2.f(C['ρ horizontal'], r, `IF(${V}/phiV>5/6*${sq}*${hmm}*${dmm},MAX(${rmin},0.02),IF(${nec}>${rmin},MIN(0.02,ROUND((${rmin}-INT(-((${nec}-${rmin})/0.0005-1E-9))*0.0005)*1000000,0)/1000000),${rmin}))`, res('0.0000'));
-    h2.f(C['Vs (t)'], r, `${X('ρ horizontal', r)}*${hmm}*${dmm}*fy/Nt`, num('0.00'));
-    h2.f(C['Vn máx (t)'], r, `5/6*${sq}*${hmm}*${dmm}/Nt`, num('0.00'));
+    h2.f(C['Corte alto (11.6.2)'], r, `IF(${V}>0.04*phiV*${X('αc', r)}*${sq}*${Acv},1,0)`, num('0'));
+    const nec = X('ρ horizontal que pide el corte', r), rmin = X('ρ horizontal mín', r), alto = X('Corte alto (11.6.2)', r);
+    h2.f(C['ρ horizontal que pide el corte'], r, `(${X('Vu máx (t)', r)}/phiV-${X('Vc (t)', r)})*Nt/(${Acv}*fy)`, num('0.00000'));
+    h2.f(C['ρ vertical mín'], r, `IF(${alto}=1,MAX(0.0025,MIN(0.0025+0.5*(2.5-${hwlw})*(${X('ρ horizontal', r)}-0.0025),MAX(0.0025,${nec}))),0.0012)`, num('0.0000'));
+    h2.f(C['ρ horizontal mín'], r, `IF(${alto}=1,0.0025,0.002)`, num('0.0000'));
+    h2.f(C['ρ horizontal'], r, `IF(${V}/phiV>0.66*${sq}*${Acv},MAX(${rmin},0.02),IF(${nec}>${rmin},MIN(0.02,ROUND((${rmin}-INT(-((${nec}-${rmin})/0.0005-1E-9))*0.0005)*1000000,0)/1000000),${rmin}))`, res('0.0000'));
+    h2.f(C['Vs (t)'], r, `${X('ρ horizontal', r)}*fy*${Acv}/Nt`, num('0.00'));
+    h2.f(C['Vn máx (t)'], r, `0.66*${sq}*${Acv}/Nt`, num('0.00'));
     h2.f(C['φVn (t)'], r, `phiV*MIN(${X('Vc (t)', r)}+${X('Vs (t)', r)},${X('Vn máx (t)', r)})`, res('0.00'));
     h2.f(C['Vu / φVn'], r, `IF(${X('φVn (t)', r)}>0,${X('Vu máx (t)', r)}/${X('φVn (t)', r)},1E+99)`, res('0.000'));
     h2.f(C['Corte'], r, VER(`${X('Vu máx (t)', r)}*Nt<=${X('φVn (t)', r)}*Nt`), { papel: 'calc', centrar: true });
@@ -614,7 +615,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
         const k0 = b0 + 1;
         const consts: [string, string, Estilo['fmt']][] = [
           [etiqueta, rho, '0.0000'], ['L (mm)', `${H2}${X('lw (m)', r)}*1000`, '0'], ['h (mm)', `${H2}${X('t (m)', r)}*1000`, '0'], ['d1 (mm)', `${H2}${X('Recubrimiento al eje (m)', r)}*1000`, '0'],
-          ['β1', 'IF(fc<=30,0.85,MAX(0.65,0.85-0.05*(fc-30)/7))', '0.000'], ['As (mm²)', `${K(1, k0)}*${K(1, k0 + 1)}*${K(1, k0 + 2)}`, '0'], ['As de cada barra', `${K(1, k0 + 5)}/${NB}`, '0.00'],
+          ['β1', 'IF(fc<=28,0.85,MAX(0.65,0.85-0.05*(fc-28)/7))', '0.000'], ['As (mm²)', `${K(1, k0)}*${K(1, k0 + 1)}*${K(1, k0 + 2)}`, '0'], ['As de cada barra', `${K(1, k0 + 5)}/${NB}`, '0.00'],
           ['P0 (N)', `0.85*fc*(${K(1, k0 + 1)}*${K(1, k0 + 2)}-${K(1, k0 + 5)})+fy*${K(1, k0 + 5)}`, '0'], ['φPn,máx (N)', `0.8*0.65*${K(1, k0 + 7)}`, '0'], ['φPn,mín (N)', `-0.9*fy*${K(1, k0 + 5)}`, '0'],
         ];
         consts.forEach(([t, f, fmt], i) => { dg.put(cc(0), k0 + i, t, 'textoB'); dg.f(cc(1), k0 + i, f, num(fmt)); });
@@ -712,7 +713,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
 
   // ============================================================================================ 9 Dinteles
   const dn = L.hoja(HR.dinteles, [8, 7, 8, 8, 7, 7, 8, 8, 7, 10, 11, 10, 8, 9, 10, 10, 10, 10, 9, 10, 10, 10, 10, 10, 9, 14]);
-  dn.encabezado('Paso 9 · Dinteles por resistencia (CIRSOC 201-2005, capítulo 11)', "El resbalamiento de la guía, t = Qj·S/J, por la altura del piso, con el corte de la pieza en el peor de los cuatro casos de carga y 1,0 W: Vu = t·h piso. d = 0,9·h dintel; φVc = 0,75·⅙·√f'c·b·d (11-3); la sección resiste hasta φ·⅚·√f'c·b·d; estribos para lo que no toma el hormigón, y el mínimo (11-13) si Vu > φVc/2. Luz / alto < 4: viga de gran altura (11.8).", 26);
+  dn.encabezado('Paso 9 · Dinteles por resistencia (CIRSOC 201-25, 22.5 y 9.6.3)', "El resbalamiento de la guía, t = Qj·S/J, por la altura del piso, con el corte de la pieza en el peor de los cuatro casos de carga y 1,0 W: Vu = t·h piso. d = 0,9·h dintel; con los estribos mínimos siempre colocados (Tabla 9.6.3.4: el mayor de 0,062·√f'c·b/fy y 0,35·b/fy), φVc = 0,75·0,17·√f'c·b·d (Tabla 22.5.5.1 a); la sección resiste hasta φ·(Vc + 0,66·√f'c·b·d) (22.5.1.2); estribos para lo que no toma el hormigón. Luz / alto ≤ 4: proporciones de viga de gran altura (9.9, como referencia).", 26);
   const filasD = columnasDintel(dn, geo, abD, d.aberturas.length, 4);
   dn.cabecera(4, 15, ['V de la pieza, peor caso (t)', 'Qj del muro (t)', 't (t/m)', 'Vu (t)', 'd (m)', 'φVc (t)', 'φVn,máx (t)', 'Vu / φVn,máx', 'Estribos necesarios (cm²/m)', 'Estribos mínimos (cm²/m)', 'Gran altura', 'Control']);
   const vistosD = new Map<string, number>();
@@ -724,12 +725,12 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     dn.f(18, r, `Q${r}*M${r}`, num('0.00'));
     dn.f(19, r, `0.9*N${r}`, num('0.000'));
     const bd = `(E${r}*1000)*(S${r}*1000)`;
-    dn.f(20, r, `phiV*SQRT(fc)/6*${bd}/Nt`, num('0.00'));
-    dn.f(21, r, `phiV*5/6*SQRT(fc)*${bd}/Nt`, num('0.00'));
+    dn.f(20, r, `phiV*0.17*SQRT(fc)*${bd}/Nt`, num('0.00'));
+    dn.f(21, r, `phiV*(0.17+0.66)*SQRT(fc)*${bd}/Nt`, num('0.00'));
     dn.f(22, r, `IF(U${r}>0,R${r}/U${r},1E+99)`, res('0.000'));
-    dn.f(23, r, `MAX(0,R${r}*Nt/phiV-SQRT(fc)/6*${bd})/(fy*S${r}*1000)*10`, num('0.00'));
-    dn.f(24, r, `IF(R${r}*Nt>phiV*SQRT(fc)/6*${bd}/2,MAX(SQRT(fc)/16*E${r}*1000/fy,0.33*E${r}*1000/fy)*10,0)`, num('0.00'));
-    dn.f(25, r, `IF(AND(N${r}>0,G${r}/N${r}<4),"SÍ","no")`, { papel: 'calc', centrar: true });
+    dn.f(23, r, `MAX(0,R${r}*Nt/phiV-0.17*SQRT(fc)*${bd})/(fy*S${r}*1000)*10`, num('0.00'));
+    dn.f(24, r, `MAX(0.062*SQRT(fc)*E${r}*1000/fy,0.35*E${r}*1000/fy)*10`, num('0.00'));
+    dn.f(25, r, `IF(AND(N${r}>0,G${r}/N${r}<=4),"SÍ","no")`, { papel: 'calc', centrar: true });
     dn.f(26, r, VER(`AND(N${r}>0,R${r}<=U${r})`), { papel: 'calc', centrar: true });
     const a = d.aberturas[i], k = vistosD.get(a.muro) ?? 0; vistosD.set(a.muro, k + 1);
     clave(`dint_${a.muro}_${k}`, dn, `V${r}`); clave(`dintAvs_${a.muro}_${k}`, dn, `W${r}`); clave(`dintAvsMin_${a.muro}_${k}`, dn, `X${r}`);
@@ -748,7 +749,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
   for (const dir of ['A', 'B'] as const) filas.push(['2 Cargas', `Presión en el suelo, viento ${dir}`, `sueloMax_${dir}`, 'kg/cm²', `sueloEst_${dir}`, 'σmáx ≤ σt adm; contacto parcial = atención', '0.000']);
   filas.push(['Datos', "f'c del hormigón (MPa)", 'fc', 'MPa', VER('fc>=INDEX(tFcMin,MATCH(expHorm,tClase,0))'), "≥ el f'c mínimo de la clase de exposición (200-24, Tabla 2.5)", '0']);
   for (const dir of ['A', 'B'] as const) filas.push(['8 Deriva', `Deriva de servicio en la azotea, viento ${dir}`, `deriva_${dir}`, 'm', `${hojaRef(HR.deriva)}${rc(dir === 'A' ? 2 : 9, 8 + sobre.length + 5)}`, 'h / límite y cada piso', '0.0000']);
-  filasD.forEach((r, i) => filas.push(['9 Dinteles', `${d.aberturas[i].muro}: dintel en PB`, `'${HR.dinteles}'!V${r}`, 'Vu/φVn,máx', `'${HR.dinteles}'!Z${r}`, "Vu ≤ φ·⅚·√f'c·b·d (estribos en la hoja 9)", '0.000']));
+  filasD.forEach((r, i) => filas.push(['9 Dinteles', `${d.aberturas[i].muro}: dintel en PB`, `'${HR.dinteles}'!V${r}`, 'Vu/φVn,máx', `'${HR.dinteles}'!Z${r}`, "Vu ≤ φ·(Vc + 0,66·√f'c·b·d) (estribos en la hoja 9)", '0.000']));
   let r2 = 5;
   for (const f of filas) { rs.put(1, r2, f[0], 'texto'); rs.put(2, r2, f[1], 'textoB'); rs.f(3, r2, f[2], res(f[6])); rs.put(4, r2, f[3], 'unidad'); rs.f(5, r2, f[4], { papel: 'calc', centrar: true }); rs.put(6, r2, f[5], 'nota'); r2++; }
   // por pieza: hormigón y corte

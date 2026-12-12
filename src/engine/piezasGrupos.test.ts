@@ -119,3 +119,22 @@ describe('piezas armadas solo a mano: unir y separar con la misma facilidad (ped
     expect(n.piezaA).toBeTruthy(); expect(n.piezaA).not.toBe('T1');
   });
 });
+
+describe('aviso: muros que se tocan en piezas distintas (nunca une nada)', () => {
+  it('avisa, «Dejar separadas» lo calla y el lector y el Excel lo guardan', async () => {
+    const { avisosSeTocan, claveSeparadas } = await import('./avisos');
+    const { leerProyecto } = await import('./lector');
+    const p = proyectoVacio();
+    p.muros = [t('A1', 'Y', 0, 0, 6, 0.25, 'T1'), t('A2', 'X', 2.125, 3.125, 4, 0.25, 'T2'), t('A3', 'X', 20, 0, 4, 0.25, 'T3')];
+    const a = avisosSeTocan(p);
+    expect(a).toHaveLength(1);
+    expect(a[0].muros).toEqual(['A1', 'A2']);
+    expect(p.muros.map(m => m.piezaA)).toEqual(['T1', 'T2', 'T3']);          // no cambia ninguna pieza
+    p.separadasAdrede = [claveSeparadas('A2', 'A1')];
+    expect(avisosSeTocan(p)).toEqual([]);
+    const r = leerProyecto(JSON.stringify(p));
+    expect(r.ok && r.proyecto.separadasAdrede).toEqual(['A1|A2']);
+    (p as unknown as { separadasAdrede: unknown }).separadasAdrede = [3];
+    expect(leerProyecto(JSON.stringify(p)).ok).toBe(false);
+  });
+});

@@ -38,6 +38,11 @@ export interface RectG {
   areaInf: number | null; zHasta: number | null;
   /** factor del peso propio por espesores que cambian en altura (1 = espesor constante) */
   factor: number | null;
+  /**
+   * método CIRSOC, muros acoplados por dinteles: lo que se le suma al J de la pieza (J acoplado − J neto, negativo) en
+   * cada viento; va en el primer rectángulo de la pieza y no cambia su J propio (ni la rigidez a la torsión)
+   */
+  dJA?: number | null; dJB?: number | null;
 }
 export interface DatosGuia {
   nombre: string;
@@ -95,6 +100,23 @@ export function datosGuia(p: Proyecto, piezas: PiezaEquivalente[]): DatosGuia {
       continue;
     }
     rr.forEach((r, i) => rects.push({ ...base, ...(i === 0 ? primero : {}), x: r.x, y: r.y, ax: r.ax, ay: r.ay }));
+  }
+  // método CIRSOC: una pieza de muros acoplados por dinteles lleva el J acoplado. Sus rectángulos suman (con Steiner) el
+  // de la sección neta; el primero lleva la corrección J acoplado − J neto (negativa), que se suma solo al J de la pieza:
+  // así la planilla y la app dan lo mismo (el área, el baricentro, las medidas y el J propio no cambian)
+  for (const pz of conPieza) {
+    if (!pz.acople) continue;
+    const A_ = pz.dir === 'A', delPz = rects.filter(r => (A_ ? r.piezaA : r.piezaB) === pz.nombre);
+    if (!delPz.length) continue;
+    const props = delPz.map(r => {
+      const h = A_ ? r.ay : r.ax, Ar = r.A ?? r.ax * r.ay, b = r.A === null ? (A_ ? r.ax : r.ay) : Ar / (h || 1);
+      return { A: Ar, s: A_ ? r.y : r.x, J: (A_ ? r.JA : r.JB) ?? (b * h ** 3) / 12 };
+    });
+    const At = props.reduce((a, q) => a + q.A, 0), sg = props.reduce((a, q) => a + q.A * q.s, 0) / (At || 1);
+    const Jneto = props.reduce((a, q) => a + q.J + q.A * (q.s - sg) ** 2, 0);
+    const Jobj = pz.Jhoja ?? pz.acople.Jef, r0 = delPz[0], dJ = Jobj - Jneto;      // el de la hoja J (rectángulo equivalente)
+    if (A_) r0.dJA = dJ; else r0.dJB = dJ;
+    avisos.push(`${pz.nombre} (viento ${pz.dir}): muros acoplados por dinteles; ${r0.muro} lleva la corrección del acople (${(Jobj - Jneto).toFixed(3).replace('.', ',')} m⁴) para que la pieza sume J = ${Jobj.toFixed(3).replace('.', ',')} m⁴.`);
   }
   const piezasL = conPieza.map(pz => ({ nombre: pz.nombre, dir: pz.dir }));
   const s = p.sitio;
