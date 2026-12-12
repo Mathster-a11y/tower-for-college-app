@@ -351,6 +351,14 @@ export function aplicarPresentacion(c: ContextoPresentacion, pr: Presentacion3D)
         m.color = v === undefined ? new THREE.Color(SIN_DATO) : colorRampa(v);
         m.map = null; m.vertexColors = false;
       }
+      // corte en planta: las losas opacas y claras (casi el color del fondo). Traslúcidas, las de todos los pisos de abajo
+      // se sumaban en un gris oscuro y no dejaban leer los muros cortados ni los rótulos
+      // (un color plano, sin luz: con luz la cara de arriba salía en sombra)
+      if (pr.corte.tipo === 'planta' && ms.userData.capa === 'Losas' && !fantasma && pr.estilo !== 'transparente' && pr.estilo !== 'alambre') {
+        const plana = new THREE.MeshBasicMaterial({ color: new THREE.Color(c.colores.fondo ?? '#ffffff').lerp(new THREE.Color(c.colores.poche), 0.07), side: THREE.DoubleSide });
+        plana.clippingPlanes = planos;
+        return plana as unknown as THREE.MeshStandardMaterial;
+      }
       m.clippingPlanes = planos;
       m.clipShadows = true;
       m.needsUpdate = true;

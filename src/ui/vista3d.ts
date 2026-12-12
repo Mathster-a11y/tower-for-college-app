@@ -33,6 +33,7 @@ const css = (v: string, def: string) => getComputedStyle(document.documentElemen
 export { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './deformadaAuto';
 import { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './deformadaAuto';
 import { aplicarPresentacion, direccionVista, type Presentacion3D } from './presentacion3d';
+import { Caminante } from './recorrido3d';
 
 const f2z = (z: number) => z.toFixed(2).replace('.', ',');
 /** el corrimiento (dx, dy) a la altura z, lineal entre las cotas de los niveles (la piel entre dos niveles corridos) */
@@ -220,6 +221,9 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
   grupoVisible = grupo;
   escena.add(grupo);
   let encuadre = '';
+  /** recorrido por dentro de un piso: quien camina, las teclas apretadas y el último cuadro (para la velocidad) */
+  let caminante: Caminante | null = null, ultimoPaso = 0;
+  const teclas = new Set<string>();
   let prismas: Prisma[] = [];
   let extras: { mover: (f: number) => void }[] = [];
   let roto: Rototraslacion3D | null = null;
@@ -307,6 +311,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         prismas.push(losa);
       }
     });
+    // ascensores y plenos (artefactos.ts): las aristas del pasadizo de punta a punta y, en el ascensor, la cabina abajo
+    if (estado.capas.losas && !roto && !def) agregarArtefactos(top, fondoCota);
     // barandas en los lados elegidos del borde de cada losa (solo dibujo; sin la deformada, que mueve las losas)
     if (estado.capas.losas && !roto) agregarBarandas();
     // fachada: una superficie que une la carpintería (o, si no hay, la losa) de cada nivel de PB a la azotea; muestra
@@ -434,7 +440,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const claveCam = `${pr.proyeccion}|${pr.vista}|${pr.corte.tipo}|${pr.corte.tipo === 'planta' ? pr.corte.z.toFixed(1) : ''}|${pr.separar}|${refs ? `r${refs.min.y.toFixed(0)}` : ''}`;
       if (claveCam !== camaraPres) { camaraPres = claveCam; encuadre = ''; }
     }
-    if (clave !== encuadre) { encuadrar(); encuadre = clave; }
+    if (caminante) { opacarLosas(); caminante.aplicar(camara); }
+    else if (clave !== encuadre) { encuadrar(); encuadre = clave; }
     rotular();
   }
   let camaraPres = '';
@@ -627,6 +634,27 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         malla(pm, matM, nombre + (metal ? '' : ' (pasamanos)'), ruta);
         malla(pv, matV, nombre + ' (vidrio)', ruta);
       });
+    });
+  }
+
+  /** ascensores (pasadizo y cabina) y plenos: de su nivel de arranque a su nivel de llegada */
+  function agregarArtefactos(top: number, fondo: number) {
+    const p = estado.proyecto;
+    (p.huecosLosa ?? []).filter(hh => hh.tipo && hh.v.length >= 3).forEach(hh => {
+      const xs = hh.v.map(q => q.x), ys = hh.v.map(q => q.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const z0 = Math.max(fondo, hh.zDesde ?? fondo), z1 = Math.min(top, hh.zHasta ?? top);
+      if (!(z1 > z0)) return;
+      const esq = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], pts: THREE.Vector3[] = [];
+      esq.forEach(([x, y]) => pts.push(new THREE.Vector3(x, z0, -y), new THREE.Vector3(x, z1, -y)));
+      const ln = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), transparent: true, opacity: 0.6 }));
+      capa(ln, 'Losas', hh.nombre); grupo.add(ln);
+      if (hh.tipo !== 'ascensor') return;
+      // la cabina: 15 cm adentro del pasadizo, de 2,30 m de alto, en el nivel de abajo
+      const m = 0.15, ax = x1 - x0 - 2 * m, ay = y1 - y0 - 2 * m;
+      if (!(ax > 0.2 && ay > 0.2)) return;
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(ax, 2.3, ay), new THREE.MeshStandardMaterial({ color: 0x9aa3ab, metalness: 0.5, roughness: 0.4 }));
+      cab.position.set((x0 + x1) / 2, z0 + 1.15, -(y0 + y1) / 2);
+      capa(cab, 'Artefactos', `${hh.nombre} (cabina)`); cab.userData.ruta = ['Artefactos']; grupo.add(cab);
     });
   }
 
@@ -894,6 +922,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
   /** la torre entera entra en el visor, sea ancha o angosta */
   function encuadrar() {
     pedirCuadro();
+    if (caminante) return;                                   // adentro de un piso la cámara es la de quien camina
     const pr0 = op.presentacion?.();
     // con un corte en planta queda la parte de abajo; la vista «Planta» encuadra la planta (no la altura)
     const { B, L, fondoCota } = medidas;
@@ -978,7 +1007,18 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     if (roto && estado.roto3d.animar) { animando = true; mover(fMax * (0.5 - 0.5 * Math.cos(((performance.now() - t0) / 2600) * 2 * Math.PI))); }
     else if (animando) { animando = false; mover(fMax); }
     if (anim) pasoAnim();
-    const movio = controles.update() || !!anim;
+    // recorrido por dentro: las teclas apretadas mueven a quien camina (a 1,4 m/s; con Mayús, corriendo)
+    if (caminante) {
+      const ahora0 = performance.now(), dt = Math.min(0.1, (ahora0 - ultimoPaso) / 1000); ultimoPaso = ahora0;
+      const v = (teclas.has('shift') ? 4 : 1.4) * dt, g = 1.6 * dt;
+      const ad = (teclas.has('w') || teclas.has('arrowup') ? 1 : 0) - (teclas.has('s') || teclas.has('arrowdown') ? 1 : 0);
+      const co = (teclas.has('d') ? 1 : 0) - (teclas.has('a') ? 1 : 0), gi = (teclas.has('arrowright') || teclas.has('e') ? 1 : 0) - (teclas.has('arrowleft') || teclas.has('q') ? 1 : 0);
+      if (ad || co) caminante.mover(ad * v, co * v);
+      if (gi) caminante.girar(gi * g);
+      if (ad || co || gi) hayQueDibujar = true;
+      caminante.aplicar(camara);
+    }
+    const movio = caminante ? false : controles.update() || !!anim;
     const ahora = performance.now();
     if (!(movio || hayQueDibujar || animando || ahora - ultimoCuadro > 1000)) return;
     hayQueDibujar = false; ultimoCuadro = ahora;
@@ -1042,5 +1082,62 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
   controles.addEventListener('start', () => { anim = null; });
   /** hacia dónde mira la cámara (la esfera de vistas lo sigue) */
   const orientacion = () => cam.quaternion;
-  return { construir, encuadrar, tamaño, elegirEn, camaraAhora, ponerCamara, animarDesde, orientacion, alCambiarCamara: (f: () => void) => controles.addEventListener('change', f) };
+
+  // ---------------------------------------------------------------- recorrido por dentro de un piso (recorrido3d.ts)
+  /** entra al piso del nivel i (o sale, con null): la cámara a la altura de los ojos, con perspectiva amplia */
+  function recorrer(i: number | null) {
+    if (i === null) {
+      if (!caminante) return;
+      caminante = null; teclas.clear(); controles.enabled = true;
+      camara.fov = 40; camara.near = 0.5; camara.updateProjectionMatrix();
+      encuadre = ''; construir(); return;
+    }
+    const nuevo = !caminante;
+    caminante ??= new Caminante();
+    const r = caminante.rumbo;
+    caminante.entrar(estado.proyecto, i);
+    if (!nuevo) caminante.rumbo = r;
+    cam = camara; controles.object = camara; controles.enabled = false; anim = null;
+    camara.fov = 70; camara.near = 0.05; camara.far = 2000; camara.updateProjectionMatrix();
+    ultimoPaso = performance.now();
+    opacarLosas(); caminante.aplicar(camara); pedirCuadro();
+  }
+  /** adentro, las losas opacas (traslúcidas se veían los pisos de arriba y de abajo a través del techo y del piso) */
+  function opacarLosas() {
+    grupo.traverse(o => {
+      const ms = o as THREE.Mesh;
+      if (!ms.isMesh || o.userData.capa !== 'Losas') return;
+      if (ms.userData.opaca) return;
+      // piso y techo claros y parejos (con luz, la cara de arriba de la losa salía en sombra)
+      ms.material = new THREE.MeshBasicMaterial({ color: ms.userData.nivel !== undefined && ms.userData.nivel < 0 ? 0xc9c6bf : 0xdedbd4, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+      ms.userData.opaca = true;
+    });
+  }
+  /** para los botones sobre el 3D (tablet): un paso adelante o al costado, o un giro */
+  function caminar(adelante: number, costado: number, giro = 0, cabeceo = 0) {
+    if (!caminante) return;
+    caminante.mover(adelante, costado); caminante.girar(giro, cabeceo); caminante.aplicar(camara); pedirCuadro();
+  }
+  // mirar arrastrando (mouse, lápiz o dedo) y caminar con la rueda; las teclas, solo con la vista a la vista
+  let mirando: { id: number; x: number; y: number } | null = null;
+  renderer.domElement.addEventListener('pointerdown', ev => { if (!caminante) return; mirando = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }; });
+  renderer.domElement.addEventListener('pointermove', ev => {
+    if (!caminante || !mirando || mirando.id !== ev.pointerId) return;
+    const k = ev.pointerType === 'touch' ? 0.006 : 0.004;
+    caminante.girar(-(ev.clientX - mirando.x) * k * -1, -(ev.clientY - mirando.y) * k);
+    mirando = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }; caminante.aplicar(camara); pedirCuadro();
+  });
+  const soltar = (ev: PointerEvent) => { if (mirando?.id === ev.pointerId) mirando = null; };
+  renderer.domElement.addEventListener('pointerup', soltar); renderer.domElement.addEventListener('pointercancel', soltar);
+  renderer.domElement.addEventListener('wheel', ev => { if (!caminante) return; ev.preventDefault(); caminar(ev.deltaY < 0 ? 0.6 : -0.6, 0); }, { passive: false });
+  const teclaDe = (ev: KeyboardEvent) => ev.key.toLowerCase();
+  const enCampo = (ev: KeyboardEvent) => !!(ev.target as HTMLElement | null)?.closest?.('input, select, textarea, [contenteditable]');
+  window.addEventListener('keydown', ev => {
+    if (!caminante || !cont.isConnected || enCampo(ev)) return;
+    const k = teclaDe(ev);
+    if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { teclas.add(k); ev.preventDefault(); pedirCuadro(); }
+  });
+  window.addEventListener('keyup', ev => { teclas.delete(teclaDe(ev)); });
+  window.addEventListener('blur', () => teclas.clear());
+  return { construir, encuadrar, tamaño, elegirEn, camaraAhora, ponerCamara, animarDesde, orientacion, recorrer, caminar, caminando: () => !!caminante, alCambiarCamara: (f: () => void) => controles.addEventListener('change', f) };
 }

@@ -410,7 +410,11 @@ export interface EdificioVecino {
   retiros?: { v: { x: number; y: number }[]; altura: number }[];
 }
 /** hueco de la losa: rectángulo (o contorno) en la planta, de un nivel a otro (vacío = en todos los pisos) */
-export interface HuecoLosa { id: string; nombre: string; v: { x: number; y: number }[]; zDesde?: number | null; zHasta?: number | null }
+/**
+ * hueco de la losa, de un nivel a otro (vacío = de la fundación a la azotea). «tipo»: un artefacto que lo ocupa: ascensor
+ * (pasadizo con su cabina; lado mínimo 1,80 m) o pleno (montantes de instalaciones); vacío = hueco común (escalera, vacío)
+ */
+export interface HuecoLosa { id: string; nombre: string; v: { x: number; y: number }[]; zDesde?: number | null; zHasta?: number | null; tipo?: 'ascensor' | 'pleno' | null }
 /** el hueco está en la losa del nivel de cota z */
 export const huecoEn = (h: HuecoLosa, z: number) => (h.zDesde ?? -Infinity) <= z + 1e-6 && z <= (h.zHasta ?? Infinity) + 1e-6;
 /** camino abierto o cerrado: vértices con bulge (el tramo que sale de cada vértice es un arco si b ≠ 0) */

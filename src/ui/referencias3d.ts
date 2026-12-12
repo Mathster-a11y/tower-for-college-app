@@ -27,8 +27,8 @@ export const GRUPOS_REF: { grupo: string; items: [ClaveRef, string, string, Dond
     ['niveles', 'Niveles', 'El nombre de cada nivel, al costado del corte', 'alzado'],
   ] },
   { grupo: 'Cotas', items: [
-    ['alturas', 'Alturas de piso', 'Una cota por altura de piso: los pisos seguidos de la misma altura van en una sola («31 × 3,60»)', 'alzado'],
-    ['cotasNivel', 'Cotas de nivel', 'El nivel (±0,00 en PB) donde empieza cada tramo de alturas, la azotea y la fundación', 'alzado'],
+    ['alturas', 'Alturas de piso', 'Una cota por piso, con su altura', 'alzado'],
+    ['cotasNivel', 'Cotas de nivel', 'El nivel de cada piso (±0,00 en PB), de la fundación a la azotea', 'alzado'],
     ['alturaTotal', 'Altura total', 'De PB a la azotea y de la fundación a PB', 'alzado'],
     ['medidas', 'Medidas de la planta', 'Largo y ancho de la losa del nivel cortado', 'planta'],
     ['largos', 'Largo de los muros', 'El largo de cada muro cortado', 'planta'],
@@ -145,14 +145,10 @@ function enFilas<T extends { u: number; ancho: number }>(xs: T[], sep: number): 
   });
 }
 
-/** las alturas de piso de abajo arriba, con los pisos seguidos de la misma altura juntos en un tramo (una sola cota) */
-export function tramosDeAltura(cotas: number[]): { z0: number; z1: number; n: number; hp: number }[] {
-  const zs = [...new Set(cotas.map(z => +z.toFixed(4)))].sort((a, b) => a - b), out: { z0: number; z1: number; n: number; hp: number }[] = [];
-  for (let i = 0; i + 1 < zs.length; i++) {
-    const hp = +(zs[i + 1] - zs[i]).toFixed(3), u = out[out.length - 1];
-    if (u && Math.abs(u.hp - hp) < 1e-3) { u.z1 = zs[i + 1]; u.n++; } else out.push({ z0: zs[i], z1: zs[i + 1], n: 1, hp });
-  }
-  return out;
+/** los pisos de abajo arriba, cada uno con su altura (una cota por piso, pedido del usuario del 12/12) */
+export function alturasDePiso(cotas: number[]): { z0: number; z1: number; hp: number }[] {
+  const zs = [...new Set(cotas.map(z => +z.toFixed(4)))].sort((a, b) => a - b);
+  return zs.slice(1).map((z1, i) => ({ z0: zs[i], z1, hp: +(z1 - zs[i]).toFixed(3) }));
 }
 
 // ------------------------------------------------------------------------------------------------ las referencias
@@ -179,11 +175,18 @@ function referenciasPlanta(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
   const ms = p.muros.filter(mm => presenteEn(mm, z, zFund, zTop)).map(mm => { const q = anillo(mm, z); const lr = ladoLargo(q); return { m: mm, q, c: centroide(q), ...lr, e: anchoPerp(q, lr.ang) }; }).filter(x => x.q.length >= 3);
 
   // muros: el nombre a lo largo del muro, en su centro (las columnas, al lado)
-  if (on('muros')) ms.forEach(x => {
-    const t = texto(x.m.id, h * 0.8, col.tinta, col.fondo);
-    const chico = x.L < (t.userData.ancho as number) * 0.9;
-    const dx = chico ? x.e / 2 + (t.userData.ancho as number) / 2 + h * 0.2 : 0;
-    g.add(poner(pl, t, x.c.x + dx, x.c.y, chico ? 0 : x.ang));
+  // muros: el nombre al costado del muro (encima del relleno negro no se leía), con el espesor si está prendido;
+  // las columnas y los muros cortos, a la derecha (el espesor, abajo)
+  if (on('muros') || on('espesores')) ms.forEach(x => {
+    const larga = x.L > h * 3, nx = -Math.sin(x.ang), ny = Math.cos(x.ang);
+    if (larga) {
+      const txt = [on('muros') ? x.m.id : '', on('espesores') ? `e ${fmt(x.e)}` : ''].filter(Boolean).join(' · ');
+      const d = x.e / 2 + h * 0.7;
+      g.add(poner(pl, texto(txt, h * 0.75, col.tinta, col.fondo), x.c.x + nx * d, x.c.y + ny * d, x.ang));
+      return;
+    }
+    if (on('muros')) { const t = texto(x.m.id, h * 0.8, col.tinta, col.fondo); g.add(poner(pl, t, x.c.x + x.e / 2 + (t.userData.ancho as number) / 2 + h * 0.25, x.c.y)); }
+    if (on('espesores')) g.add(poner(pl, texto(`e ${fmt(x.e)}`, h * 0.62, col.suave, col.fondo), x.c.x, x.c.y - x.e / 2 - h * 0.75));
   });
   if (on('piezas')) {
     const porPieza = new Map<string, { x: number; y: number }[]>();
@@ -196,10 +199,6 @@ function referenciasPlanta(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
   if (on('largos')) ms.filter(x => x.L > h * 3).forEach(x => {
     const nx = -Math.sin(x.ang), ny = Math.cos(x.ang), d = x.e / 2 + h * 0.75;
     g.add(poner(pl, texto(fmt(x.L), h * 0.7, col.suave, col.fondo), x.c.x - nx * d, x.c.y - ny * d, x.ang));
-  });
-  if (on('espesores')) ms.forEach(x => {
-    const nx = -Math.sin(x.ang), ny = Math.cos(x.ang), d = x.e / 2 + h * 0.75, larga = x.L > h * 3;
-    g.add(poner(pl, texto(`e=${fmt(x.e)}`, h * 0.65, col.suave, col.fondo), x.c.x + nx * d * (larga ? 1 : 0), x.c.y + ny * d * (larga ? 1 : 0) - (larga ? 0 : h * 1.1), larga ? x.ang : 0));
   });
   // medidas de la losa: abajo el largo en x y a la izquierda el ancho en y, con sus líneas de cota
   if (on('medidas')) {
@@ -259,18 +258,18 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
   const sIzq = sgn > 0 ? Math.min(...ss) : Math.max(...ss), sDer = sgn > 0 ? Math.max(...ss) : Math.min(...ss);
   const izq = (d: number) => sIzq - sgn * d, der = (d: number) => sDer + sgn * d;
   const cotas = [...new Set(p.niveles.map(n => +n.cota.toFixed(4)))].sort((a, b) => a - b);
-  // tramos de alturas: los pisos seguidos de la misma altura juntos (una sola cota)
-  const tramos = tramosDeAltura(cotas);
+  // una cota por piso; el texto, del tamaño que entra en el piso más bajo (no se pisan)
+  const pisos = alturasDePiso(cotas), hMin = Math.min(...pisos.map(t => t.hp), Infinity), hc = Math.min(h * 0.8, hMin * 0.5);
   const rot = sgn > 0 ? Math.PI / 2 : -Math.PI / 2, tq = h * 0.4;
   const tope = (s: number, z: number) => [pl.a3(s - tq, z - tq), pl.a3(s + tq, z + tq)];
   // alturas de piso: una cadena a la izquierda
   if (on('alturas')) {
     const s = izq(h * 3), pts: THREE.Vector3[] = [pl.a3(s, cotas[0]), pl.a3(s, cotas[cotas.length - 1])];
-    tramos.forEach(t => { pts.push(...tope(s, t.z0), ...tope(s, t.z1), pl.a3(sIzq - sgn * h * 0.4, t.z0), pl.a3(s - sgn * tq, t.z0)); });
+    pisos.forEach(t => { pts.push(...tope(s, t.z0), ...tope(s, t.z1), pl.a3(sIzq - sgn * h * 0.4, t.z0), pl.a3(s - sgn * tq, t.z0)); });
     pts.push(pl.a3(sIzq - sgn * h * 0.4, cotas[cotas.length - 1]), pl.a3(s - sgn * tq, cotas[cotas.length - 1]));
     g.add(lineas(pts, col.tinta, 0.85));
-    tramos.forEach(t => {
-      const txt = t.n > 1 ? `${t.n} × ${fmt(t.hp)}` : fmt(t.hp), tm = texto(txt, h * 0.8, col.tinta, col.fondo);
+    pisos.forEach(t => {
+      const tm = texto(fmt(t.hp), hc, col.tinta, col.fondo);
       // si no entra a lo largo del tramo, va derecho al lado
       const entra = (tm.userData.ancho as number) < (t.z1 - t.z0) * 0.95;
       g.add(poner(pl, tm, entra ? s - sgn * h * 0.6 : s - sgn * ((tm.userData.ancho as number) / 2 + h * 0.4), (t.z0 + t.z1) / 2, entra ? rot : 0));
@@ -282,18 +281,18 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
     const tramo = (a: number, b: number) => { if (b - a > 1e-3) g.add(poner(pl, texto(fmt(b - a), h * 0.9, col.tinta, col.fondo, true), s - sgn * h * 0.65, (a + b) / 2, rot)); };
     tramo(zPB, cotas[cotas.length - 1]); tramo(cotas[0], zPB);
   }
-  // cotas de nivel: donde empieza cada tramo de alturas, la azotea y la fundación (sin repetir), a la derecha
+  // cotas de nivel: una en cada nivel, a la derecha
   if (on('cotasNivel')) {
-    const zs = [...new Set([cotas[0], ...tramos.map(t => t.z0), cotas[cotas.length - 1], ...(cotas.some(z => Math.abs(z) < 1e-6) ? [0] : [])].map(z => +z.toFixed(4)))];
+    const zs = cotas;
     const s = der(h * (on('niveles') ? 7 : 1.2));
     zs.forEach(z => {
-      const t = h * 0.55;
+      const t = hc * 0.7;
       g.add(lineas([pl.a3(s - sgn * t, z + t), pl.a3(s, z), pl.a3(s, z), pl.a3(s + sgn * t, z + t), pl.a3(s - sgn * t, z + t), pl.a3(s + sgn * t, z + t), pl.a3(sDer + sgn * h * 0.3, z), pl.a3(s + sgn * h * 3.5, z)], col.tinta, 0.85));
-      const tm = texto(nivelTxt(z), h * 0.8, col.tinta, col.fondo);
-      g.add(poner(pl, tm, s + sgn * (t + (tm.userData.ancho as number) / 2 + h * 0.2), z + h * 0.55));
+      const tm = texto(nivelTxt(z), hc, col.tinta, col.fondo);
+      g.add(poner(pl, tm, s + sgn * (t + (tm.userData.ancho as number) / 2 + hc * 0.3), z + hc * 0.6));
     });
   }
-  if (on('niveles')) p.niveles.forEach(n => { const tm = texto(n.nombre, h * 0.75, col.suave, col.fondo); g.add(poner(pl, tm, der(h * 0.6 + (tm.userData.ancho as number) / 2), n.cota + h * 0.5)); });
+  if (on('niveles')) p.niveles.forEach(n => { const tm = texto(n.nombre, hc * 0.95, col.suave, col.fondo); g.add(poner(pl, tm, der(h * 0.6 + (tm.userData.ancho as number) / 2), n.cota + hc * 0.6)); });
   // nombres de los muros cortados: arriba de cada uno, en filas que no se pisan, con una línea hasta el muro
   const rotulos = (lista: { u: number; zBase: number; t: string; color: string; negrita: boolean }[], base: number, hacia: 1 | -1, alto: number): number => {
     const xs = lista.map(x => { const tm = texto(x.t, alto, x.color, col.fondo, x.negrita); return { ...x, tm, ancho: tm.userData.ancho as number }; });

@@ -27,7 +27,20 @@ type Api = {
   animarDesde: (c0: { pos: [number, number, number]; obj: [number, number, number]; zoom: number }) => void;
   orientacion: () => THREE.Quaternion;
   alCambiarCamara: (f: () => void) => void;
+  recorrer: (i: number | null) => void;
+  caminar: (adelante: number, costado: number, giro?: number, cabeceo?: number) => void;
+  caminando: () => boolean;
 };
+/** el piso por el que se camina (índice del nivel), o null afuera */
+let pisoRecorrido: number | null = null;
+let mandos: H | null = null;
+/** entra a un piso, cambia de piso o sale (null) */
+function recorrer(i: number | null) {
+  pisoRecorrido = i;
+  api?.recorrer(i);
+  if (mandos) mandos.hidden = i === null;
+  estado.avisarPanel();
+}
 let caja: H | null = null;
 let api: Api | null = null;
 /** el nivel que se tocó en el 3D (para «Ver en la planta») */
@@ -227,7 +240,25 @@ export function panelVisor(c: H) {
   });
   imagen.cuerpo.append(h('div', { class: 'fila-acciones' }, bImg));
 
-  c.append(estilo.el, camara.el, corte.el, pisos.el, muro.el, vistas.el, imagen.el);
+  // recorrido por dentro: un piso a la altura de los ojos
+  const rec = seccion('Recorrido por dentro');
+  {
+    const ns = p.niveles.map((n, i) => ({ n, i })).filter(x => !x.n.sinLosa).sort((a, b) => a.n.cota - b.n.cota);
+    const sel = h('select', { 'aria-label': 'Piso por recorrer' }) as HTMLSelectElement;
+    ns.forEach(x => sel.append(new Option(`${x.n.nombre} (${fmt(x.n.cota, 2)} m)`, String(x.i))));
+    const iPB = ns.find(x => x.n.cota >= -1e-6)?.i ?? ns[0]?.i ?? 0;
+    sel.value = String(pisoRecorrido ?? iPB);
+    sel.addEventListener('change', () => { if (pisoRecorrido !== null) recorrer(Number(sel.value)); });
+    const bEntrar = h('button', { type: 'button', class: pisoRecorrido === null ? 'primario' : '' }, pisoRecorrido === null ? 'Entrar al piso' : 'Salir') as HTMLButtonElement;
+    bEntrar.addEventListener('click', () => recorrer(pisoRecorrido === null ? Number(sel.value) : null));
+    const cambiarPiso = (d: number) => { const k = ns.findIndex(x => x.i === (pisoRecorrido ?? Number(sel.value))), x = ns[Math.max(0, Math.min(ns.length - 1, k + d))]; if (x) { sel.value = String(x.i); recorrer(x.i); } };
+    const bSub = h('button', { type: 'button', title: 'El piso de arriba' }, '↑ Subir'), bBaj = h('button', { type: 'button', title: 'El piso de abajo' }, '↓ Bajar');
+    bSub.addEventListener('click', () => cambiarPiso(1)); bBaj.addEventListener('click', () => cambiarPiso(-1));
+    rec.cuerpo.append(h('label', { class: 'fila-acciones' }, h('span', { class: 'nota' }, 'piso'), sel), h('div', { class: 'fila-acciones' }, bEntrar, ...(pisoRecorrido === null ? [] : [bSub, bBaj])),
+      h('p', { class: 'nota' }, 'A 1,60 m del piso, como lo ve quien usa la torre. Arrastrá para mirar; W/S o ↑/↓ caminan, A/D de costado, ←/→ (o Q/E) giran, Mayús corre y la rueda avanza o retrocede. En tablet, los botones sobre el 3D. No se atraviesan muros ni columnas ni se cae por los huecos.'));
+  }
+
+  c.append(estilo.el, camara.el, corte.el, rec.el, pisos.el, muro.el, vistas.el, imagen.el);
 }
 
 const COLORES: [ColorPor, string, string][] = [
@@ -491,6 +522,21 @@ export function centroVisor(c: H) {
         cubo.actualizar();
       });
     });
+    // mandos del recorrido (tablet): caminar y girar con botones; mantener apretado repite
+    mandos = h('div', { class: 'mandos-recorrido', role: 'group', 'aria-label': 'Caminar' });
+    mandos.hidden = pisoRecorrido === null;
+    const boton = (t: string, ayuda: string, f: () => void) => {
+      const b = h('button', { type: 'button', title: ayuda, 'aria-label': ayuda }, t);
+      let rep = 0;
+      const parar = () => { clearInterval(rep); rep = 0; };
+      b.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); f(); parar(); rep = window.setInterval(f, 60); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(e => b.addEventListener(e, parar));
+      return b;
+    };
+    mandos.append(
+      boton('⟲', 'Girar a la izquierda', () => api?.caminar(0, 0, -0.06)), boton('▲', 'Adelante', () => api?.caminar(0.25, 0)), boton('⟳', 'Girar a la derecha', () => api?.caminar(0, 0, 0.06)),
+      boton('◀', 'Paso a la izquierda', () => api?.caminar(0, -0.2)), boton('▼', 'Atrás', () => api?.caminar(-0.25, 0)), boton('▶', 'Paso a la derecha', () => api?.caminar(0, 0.2)));
+    v.append(mandos);
     // tocar (sin arrastrar) elige el muro; tocar el fondo suelta la elección
     let ini: { x: number; y: number; id: number } | null = null;
     v.addEventListener('pointerdown', e => { ini = (e.target as Element).closest('.esfera-nav') || e.button !== 0 ? null : { x: e.clientX, y: e.clientY, id: e.pointerId }; });

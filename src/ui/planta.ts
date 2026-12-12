@@ -14,6 +14,7 @@ import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
 import { estado, COLORES } from './estado';
 import { areaMuro, cajaMuro, dInterior, huecoEn, huella, presenteEn, rectangulos, tipoDe, type HuecoLosa, type Muro, type Nivel, type Proyecto } from '../engine/modelo';
 import { calarMuro, cerrarVano, fijarPasoGrilla, imanarNodo, inferir, muroDesdeTramo, nodosMuro, seTocan, tuboEnTabiques, type GuiaInferencia, type Punto } from '../engine/dibujo';
+import { LADO_MIN_ASCENSOR, NOMBRE_ARTEFACTO, cajaHueco, ladoMinimo, nuevoArtefacto, rectanguloMinimo, tipoArtefacto, type TipoArtefacto } from '../engine/artefactos';
 import { esCirc, esPolig, LADOS_POR_DEFECTO, partes, PARTES, piezaTipo, problemaMedidas, rehacerPieza, TIPOS, type MedidasPieza, type TipoPieza } from '../engine/piezasTipo';
 import { aMetros, contornoDesdeCAD, factorUnidad, imanCAD, leerDXFCompleto, murosDesdeCAD, nodosCAD, type Entidad } from '../engine/cad';
 import { carpinteriaDeNivel } from '../engine/silueta';
@@ -562,7 +563,7 @@ export function montarPlanta(cont: HTMLElement) {
       panelAv.append(d);
     });
   }
-  const ponerModo = (m: typeof modo) => { if (m !== 'silueta') { modoTangente = false; modoBaranda = false; } if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); };
+  const ponerModo = (m: typeof modo) => { if (m !== 'silueta') { modoTangente = false; modoBaranda = false; } if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); if (m !== 'calar') bArt?.setAttribute('aria-pressed', 'false'); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; if (m === 'calar') armarPanelCal(); dibujar(); refrescarBarraTr(); indicar(INDIC[m]); requestAnimationFrame(() => acomodar()); };
   bMover.addEventListener('click', () => ponerModo('mover'));
   bDibujar.addEventListener('click', () => ponerModo(modo === 'dibujar' ? 'mover' : 'dibujar'));
   bArmar.addEventListener('click', () => unirElegidosEnPieza());
@@ -1781,6 +1782,11 @@ export function montarPlanta(cont: HTMLElement) {
   bCalar.type = 'button'; bCalar.textContent = 'Calar';
   bCalar.title = 'Abrir un vano en un tabique o en una cara de un núcleo: tocá el muro donde va el vano. Puerta con dintel (los dos tramos siguen trabajando juntos) o hueco de toda la altura.';
   bCalar.addEventListener('click', () => ponerModo(modo === 'calar' ? 'mover' : 'calar'));
+  // artefactos (ascensores y plenos): la misma herramienta de calar la losa, con el tipo elegido
+  const bArt = document.createElement('button');
+  bArt.type = 'button'; bArt.textContent = 'Artefactos';
+  bArt.title = `Ascensores (lado mínimo ${LADO_MIN_ASCENSOR.toFixed(2).replace('.', ',')} m) y plenos: dos esquinas en la planta; atraviesan las losas de toda la torre o de un nivel a otro`;
+  bArt.addEventListener('click', () => { if (modo === 'calar' && calQue === 'losa' && huecoTipo !== 'hueco') { ponerModo('mover'); return; } calQue = 'losa'; huecoTipo = 'ascensor'; losaIni = null; huecoSel = null; ponerModo('calar'); bArt.setAttribute('aria-pressed', 'true'); });
   const bLazo = document.createElement('button');
   bLazo.type = 'button'; bLazo.textContent = 'Lazo';
   bLazo.title = 'Elegir varios dibujando un lazo alrededor (entra todo muro con el centro adentro; un grupo, si entra entero). Mayúsculas: suma a lo elegido · Alt: saca. También: Mayúsculas + arrastrar el fondo en «Mover». Supr borra lo elegido.';
@@ -1947,10 +1953,13 @@ export function montarPlanta(cont: HTMLElement) {
   };
   /** calar un muro o la losa (huecos de ascensor, escalera); hueco de losa en dibujo y elegido */
   let calQue: 'muro' | 'losa' = 'muro', losaIni: Punto | null = null, cursorLosa: Punto | null = null, huecoSel: string | null = null;
+  /** qué se cala en la losa: un hueco común, un ascensor (lado mínimo 1,80 m) o un pleno */
+  let huecoTipo: TipoArtefacto = 'hueco';
   const rectHueco = (a: Punto, b: Punto) => [{ x: a.x, y: a.y }, { x: b.x, y: a.y }, { x: b.x, y: b.y }, { x: a.x, y: b.y }].map(q => ({ x: +q.x.toFixed(3), y: +q.y.toFixed(3) }));
   let previaCalar: { id: string; q: Punto } | null = null;
   function armarPanelCal() {
     panelCal.replaceChildren();
+    bArt.setAttribute('aria-pressed', String(modo === 'calar' && calQue === 'losa' && huecoTipo !== 'hueco'));
     const que = document.createElement('div'); que.className = 'seg seg-chico'; que.setAttribute('role', 'group');
     ([['muro', 'Muro (vano)'], ['losa', 'Losa (hueco)']] as const).forEach(([k, t]) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', String(calQue === k));
@@ -2047,7 +2056,15 @@ export function montarPlanta(cont: HTMLElement) {
     const p = estado.proyecto;
     const mk = <K extends keyof HTMLElementTagNameMap>(t: K, txt = '', cls = '') => { const e = document.createElement(t); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
     const tit = mk('b', 'Calar la losa');
-    panelCal.append(tit, que, mk('span', losaIni ? 'Tocá la esquina opuesta del hueco.' : 'Tocá dos esquinas del hueco (ascensor, escalera, pleno). Ahí no hay losa: no carga a los muros vecinos. Tocá un hueco para cambiar sus medidas.'));
+    // qué se cala: hueco común (escalera, vacío), ascensor o pleno
+    const tipos = mk('div', '', 'seg seg-chico'); tipos.setAttribute('role', 'group'); tipos.setAttribute('aria-label', 'Qué se cala');
+    (['hueco', 'ascensor', 'pleno'] as const).forEach(k => {
+      const b = mk('button', NOMBRE_ARTEFACTO[k]); b.type = 'button'; b.setAttribute('aria-pressed', String(huecoTipo === k));
+      b.title = k === 'ascensor' ? `Pasadizo del ascensor, con su cabina: lado mínimo ${LADO_MIN_ASCENSOR.toFixed(2).replace('.', ',')} m` : k === 'pleno' ? 'Pleno de instalaciones: atraviesa las losas de un nivel a otro' : 'Hueco común: escalera, doble altura, vacío';
+      b.addEventListener('click', () => { huecoTipo = k; losaIni = null; armarPanelCal(); dibujar(); }); tipos.append(b);
+    });
+    const ayudaTipo = huecoTipo === 'ascensor' ? `Tocá dos esquinas del pasadizo (rectángulo; cada lado de al menos ${LADO_MIN_ASCENSOR.toFixed(2).replace('.', ',')} m: si es más chico, crece hasta el mínimo).` : huecoTipo === 'pleno' ? 'Tocá dos esquinas del pleno. Va de la fundación a la azotea; en el panel se elige de qué nivel a qué nivel.' : 'Tocá dos esquinas del hueco.';
+    panelCal.append(tit, que, tipos, mk('span', losaIni ? 'Tocá la esquina opuesta.' : `${ayudaTipo} Ahí no hay losa: no carga a los muros vecinos. Tocá uno ya hecho para cambiar sus medidas.`));
     const h = (p.huecosLosa ?? []).find(x => x.id === huecoSel);
     if (h) {
       const xs = h.v.map(q => q.x), ys = h.v.map(q => q.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -2055,19 +2072,31 @@ export function montarPlanta(cont: HTMLElement) {
       const campo = (etq: string, v: number, f: (x: number) => void) => { const l = mk('label', '', 'fila-vertices'); const i = mk('input'); i.type = 'text'; i.inputMode = 'decimal'; i.className = 'campo-vertice'; i.value = v.toFixed(2).replace('.', ','); i.addEventListener('change', () => { const x = Number(i.value.replace(',', '.')); if (isFinite(x)) f(x); }); l.append(etq, ' ', i, ' m'); return l; };
       const nom = mk('input'); nom.type = 'text'; nom.value = h.nombre; nom.addEventListener('change', () => cambiar(x => { x.nombre = nom.value.trim() || x.nombre; }));
       const ln = mk('label', '', 'fila-vertices'); ln.append('nombre ', nom);
+      const tH = tipoArtefacto(h), minH = ladoMinimo(tH);
       const ponerCaja = (a: number, b: number, c: number, d: number) => cambiar(x => { x.v = rectHueco({ x: a, y: c }, { x: b, y: d }); });
+      const tipoH = mk('div', '', 'seg seg-chico'); tipoH.setAttribute('role', 'group'); tipoH.setAttribute('aria-label', 'Tipo');
+      (['hueco', 'ascensor', 'pleno'] as const).forEach(k => {
+        const b = mk('button', NOMBRE_ARTEFACTO[k]); b.type = 'button'; b.setAttribute('aria-pressed', String(tH === k));
+        b.addEventListener('click', () => cambiar(x => {
+          if (k === 'hueco') delete x.tipo; else x.tipo = k;
+          // un ascensor más chico que el mínimo crece desde su esquina
+          if (k === 'ascensor') { const c = cajaHueco(x); if (c.x1 - c.x0 < LADO_MIN_ASCENSOR || c.y1 - c.y0 < LADO_MIN_ASCENSOR) x.v = rectanguloMinimo({ x: c.x0, y: c.y0 }, { x: c.x1, y: c.y1 }, LADO_MIN_ASCENSOR); }
+        }));
+        tipoH.append(b);
+      });
       const niv = (etq: string, val: number | null | undefined, vacio: string, f: (z: number | null) => void) => {
         const l = mk('label', '', 'fila-vertices'), sl = mk('select'); sl.append(new Option(vacio, ''), ...p.niveles.map(n => new Option(n.nombre, String(n.cota))));
         sl.value = val === null || val === undefined ? '' : String(val); sl.addEventListener('change', () => f(sl.value === '' ? null : Number(sl.value))); l.append(etq, ' ', sl); return l;
       };
       const borrar = mk('button', 'Borrar el hueco'); borrar.type = 'button'; borrar.title = 'También: Supr';
       borrar.addEventListener('click', () => { estado.cambiar(pp => { pp.huecosLosa = (pp.huecosLosa ?? []).filter(x => x.id !== h.id); }); huecoSel = null; armarPanelCal(); mensaje('Hueco de losa borrado.'); });
-      panelCal.append(mk('b', `Hueco «${h.nombre}»`), ln,
-        campo('ancho (x)', x1 - x0, v => { if (v > 0.05) ponerCaja((x0 + x1) / 2 - v / 2, (x0 + x1) / 2 + v / 2, y0, y1); }),
-        campo('alto (y)', y1 - y0, v => { if (v > 0.05) ponerCaja(x0, x1, (y0 + y1) / 2 - v / 2, (y0 + y1) / 2 + v / 2); }),
+      const chico = (v: number) => { if (v >= minH - 1e-9) return false; mensaje(`${NOMBRE_ARTEFACTO[tH]}: el lado mínimo es ${minH.toFixed(2).replace('.', ',')} m.`); armarPanelCal(); return true; };
+      panelCal.append(mk('b', `${NOMBRE_ARTEFACTO[tH]} «${h.nombre}»`), tipoH, ln,
+        campo('ancho (x)', x1 - x0, v => { if (!chico(v)) ponerCaja((x0 + x1) / 2 - v / 2, (x0 + x1) / 2 + v / 2, y0, y1); }),
+        campo('alto (y)', y1 - y0, v => { if (!chico(v)) ponerCaja(x0, x1, (y0 + y1) / 2 - v / 2, (y0 + y1) / 2 + v / 2); }),
         campo('centro x', (x0 + x1) / 2, v => ponerCaja(v - (x1 - x0) / 2, v + (x1 - x0) / 2, y0, y1)),
         campo('centro y', (y0 + y1) / 2, v => ponerCaja(x0, x1, v - (y1 - y0) / 2, v + (y1 - y0) / 2)),
-        niv('desde', h.zDesde, 'el primer piso', z => cambiar(x => { x.zDesde = z; })), niv('hasta', h.zHasta, 'la azotea', z => cambiar(x => { x.zHasta = z; })), borrar);
+        niv('desde', h.zDesde, 'la fundación', z => cambiar(x => { x.zDesde = z; })), niv('hasta', h.zHasta, 'la azotea', z => cambiar(x => { x.zHasta = z; })), borrar);
     }
     const n = p.huecosLosa?.length ?? 0;
     if (n) panelCal.append(mk('span', `${n} hueco${n > 1 ? 's' : ''} en la losa. Para que las áreas de los muros sigan los huecos: «Áreas» → «al día».`, 'nota-chica'));
@@ -2491,8 +2520,9 @@ export function montarPlanta(cont: HTMLElement) {
   };
   [[bMover, ICONOS_HERR.mover], [bLazo, ICONOS_HERR.lazo], [bSil, ICONOS_HERR.losa], [bCarp, ICONOS_HERR.carpinteria], [bCorte, ICONOS_HERR.corte],
     [bDibujar, ICONOS_HERR.dibujar], [bArmar, ICONOS_HERR.armar], [bIns, ICONOS_HERR.insertar], [bCalar, ICONOS_HERR.calar], [bMas, ICONOS_HERR.ayudas],
+    [bArt, '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 7l8 10M16 7l-8 10"/>'],
     ...(col.botones[0] ? [[col.botones[0], ICONOS_HERR.colocar] as [HTMLElement, string]] : [])].forEach(([b, ic]) => conIcono(b as HTMLElement, ic as string));
-  barra.append(grupoBarra('Elegir', bMover, bLazo), grupoBarra('Forma', bSil, bCarp, bCorte), grupoBarra('Estructura', bDibujar, bArmar, bIns, ...col.botones.slice(0, 1), bCalar), grupoBarra('Dibujo', mas));
+  barra.append(grupoBarra('Elegir', bMover, bLazo), grupoBarra('Forma', bSil, bCarp, bCorte), grupoBarra('Estructura', bDibujar, bArmar, bIns, ...col.botones.slice(0, 1), bCalar, bArt), grupoBarra('Dibujo', mas));
   // ---------------------------------------------------------------- tira de pasos: el recorrido de diseño de la torre
   // seis pasos en orden; cada uno abre su herramienta y dice qué sigue. Está hecho lo que ya tiene el proyecto (o lo que
   // se saltó a propósito); se puede plegar
@@ -3212,15 +3242,27 @@ export function montarPlanta(cont: HTMLElement) {
     (p.huecosLosa ?? []).forEach(hh => {
       if (!huecoEn(hh, zN) || hh.v.length < 3) return;
       const pts = hh.v.map(q => `${X(q.x)},${Y(q.y)}`).join(' ');
-      const g = el('g', { class: 'hueco-losa' + (hh.id === huecoSel ? ' sel' : '') });
+      const tA = tipoArtefacto(hh);
+      const g = el('g', { class: `hueco-losa art-${tA}` + (hh.id === huecoSel ? ' sel' : '') });
       g.appendChild(el('polygon', { points: pts }));
-      if (hh.v.length === 4) { g.appendChild(el('line', { x1: X(hh.v[0].x), y1: Y(hh.v[0].y), x2: X(hh.v[2].x), y2: Y(hh.v[2].y) })); g.appendChild(el('line', { x1: X(hh.v[1].x), y1: Y(hh.v[1].y), x2: X(hh.v[3].x), y2: Y(hh.v[3].y) })); }
-      const cx = hh.v.reduce((a, q) => a + q.x, 0) / hh.v.length, cy = hh.v.reduce((a, q) => a + q.y, 0) / hh.v.length;
+      const cj = cajaHueco(hh), cx = hh.v.reduce((a, q) => a + q.x, 0) / hh.v.length, cy = hh.v.reduce((a, q) => a + q.y, 0) / hh.v.length;
+      if (tA === 'ascensor') {
+        // la cabina (metida 15 cm del pasadizo) con su cruz y la puerta, como en un plano
+        const m = 0.15, c = { x0: cj.x0 + m, x1: cj.x1 - m, y0: cj.y0 + m, y1: cj.y1 - m };
+        g.appendChild(el('rect', { x: X(c.x0), y: Y(c.y1), width: X(c.x1) - X(c.x0), height: Y(c.y0) - Y(c.y1), class: 'cabina' }));
+        g.appendChild(el('line', { x1: X(c.x0), y1: Y(c.y0), x2: X(c.x1), y2: Y(c.y1) })); g.appendChild(el('line', { x1: X(c.x0), y1: Y(c.y1), x2: X(c.x1), y2: Y(c.y0) }));
+      } else if (tA === 'pleno') {
+        // rayado a 45°
+        const L = Math.max(cj.x1 - cj.x0, cj.y1 - cj.y0), paso = Math.max(0.15, L / 8), cp = el('clipPath', { id: `cp-${hh.id}` }); cp.appendChild(el('polygon', { points: pts })); g.appendChild(cp);
+        const rr = el('g', { 'clip-path': `url(#cp-${hh.id})` });
+        for (let t = cj.x0 - (cj.y1 - cj.y0); t < cj.x1; t += paso) rr.appendChild(el('line', { x1: X(t), y1: Y(cj.y0), x2: X(t + (cj.y1 - cj.y0)), y2: Y(cj.y1) }));
+        g.appendChild(rr);
+      } else if (hh.v.length === 4) { g.appendChild(el('line', { x1: X(hh.v[0].x), y1: Y(hh.v[0].y), x2: X(hh.v[2].x), y2: Y(hh.v[2].y) })); g.appendChild(el('line', { x1: X(hh.v[1].x), y1: Y(hh.v[1].y), x2: X(hh.v[3].x), y2: Y(hh.v[3].y) })); }
       g.appendChild(el('text', { x: X(cx), y: Y(cy) - 6, class: 'etiqueta hueco-txt', 'text-anchor': 'middle' }, hh.nombre));
-      g.appendChild(el('title', {}, `${hh.nombre}: hueco de la losa (no carga a los muros)`));
+      g.appendChild(el('title', {}, `${hh.nombre}: ${tA === 'ascensor' ? 'pasadizo del ascensor' : tA === 'pleno' ? 'pleno de instalaciones' : 'hueco de la losa'} (no hay losa: no carga a los muros)`));
       svg.appendChild(g);
     });
-    if (modo === 'calar' && calQue === 'losa' && losaIni && cursorLosa) svg.appendChild(el('polygon', { points: rectHueco(losaIni, cursorLosa).map(q => `${X(q.x)},${Y(q.y)}`).join(' '), class: 'hueco-previa' }));
+    if (modo === 'calar' && calQue === 'losa' && losaIni && cursorLosa) svg.appendChild(el('polygon', { points: rectanguloMinimo(losaIni, cursorLosa, ladoMinimo(huecoTipo)).map(q => `${X(q.x)},${Y(q.y)}`).join(' '), class: 'hueco-previa' }));
     // juntas entre los muros de este nivel: se dibujan unidos (debajo, el contorno de todos; arriba, el relleno sin borde)
     const msNivel = p.muros.filter(m => !muroOculto(p, m) && presenteEn(m, zN, zFund, zTop));
     // (las columnas no forman encuentros: pasan enteras y los muros terminan contra su cara)
@@ -4151,13 +4193,18 @@ export function montarPlanta(cont: HTMLElement) {
     // la barra de herramientas puede ocupar dos líneas (pantalla angosta o táctil): el selector de planta, el chip de
     // avisos y las cartas del costado bajan para no taparla
     // si la barra no entra en una línea, las herramientas quedan solo con su ícono
-    barra.classList.remove('compacta');
-    if (barra.getBoundingClientRect().height > 80) barra.classList.add('compacta');   // dos renglones de grupos: solo íconos
+    barra.classList.remove('compacta', 'envuelta');
+    // dos renglones de grupos, o una línea más ancha que el lugar (se metía debajo de las cartas): solo íconos; y si así
+    // tampoco entra, en dos renglones
+    const desborda = () => barra.scrollWidth > barra.clientWidth + 2;
+    if (barra.getBoundingClientRect().height > 80 || desborda()) barra.classList.add('compacta');
+    if (desborda()) barra.classList.add('envuelta');
     // la barra de herramientas va debajo de la tira de pasos
     { const pr = pasos.getBoundingClientRect(); barra.style.top = pr.height ? `${Math.round(pr.bottom - R.top + 4)}px` : ''; }
     {
       const bb = barra.getBoundingClientRect(), abajo = bb.bottom - R.top + 6;
-      const bajar = (e: HTMLElement, base: number) => { e.style.top = ''; if (!e.classList.contains('movido') && e.getBoundingClientRect().top - R.top < abajo && e.getBoundingClientRect().left < bb.right) e.style.top = `${Math.max(base, abajo)}px`; };
+      // (con prioridad: las cartas de la derecha tienen un «top» fijo con !important en la hoja de estilos)
+      const bajar = (e: HTMLElement, base: number) => { e.style.removeProperty('top'); if (!e.classList.contains('movido') && e.getBoundingClientRect().top - R.top < abajo && e.getBoundingClientRect().left < bb.right) e.style.setProperty('top', `${Math.max(base, abajo)}px`, 'important'); };
       bajar(dock, 44); bajar(selNivel, 46);
       // las cartas que aparecen solas arriba a la derecha (precisión, medidas, insertar, calar, avisos): si la barra va en
       // dos líneas, quedaban encima de sus botones (tapaban «Colocar» y «Calar»)
@@ -4300,13 +4347,14 @@ export function montarPlanta(cont: HTMLElement) {
       const tocado = !losaIni && (p.huecosLosa ?? []).find(h => huecoEn(h, zN) && dentroPol(w, h.v));
       if (tocado) { huecoSel = tocado.id; armarPanelCal(); dibujar(); return; }
       if (!losaIni) { losaIni = q; huecoSel = null; armarPanelCal(); dibujar(); return; }
-      if (Math.abs(q.x - losaIni.x) < 0.1 || Math.abs(q.y - losaIni.y) < 0.1) { mensaje('El hueco es muy chico: tocá la esquina opuesta más lejos.'); return; }
+      if (huecoTipo !== 'ascensor' && (Math.abs(q.x - losaIni.x) < 0.1 || Math.abs(q.y - losaIni.y) < 0.1)) { mensaje('El hueco es muy chico: tocá la esquina opuesta más lejos.'); return; }
       const a = losaIni; losaIni = null;
-      let id = '';
-      estado.cambiar(pp => { const hs = (pp.huecosLosa ??= []); let k = 1; while (hs.some(h => h.id === `H${k}`)) k++; id = `H${k}`; hs.push({ id, nombre: `Hueco ${k}`, v: rectHueco(a, q) }); });
+      const v = rectanguloMinimo(a, q, ladoMinimo(huecoTipo)), cj = cajaHueco({ id: '', nombre: '', v });
+      let id = '', nombre = '';
+      estado.cambiar(pp => { const hs = (pp.huecosLosa ??= []); const n = nuevoArtefacto(hs, huecoTipo, v); id = n.id; nombre = n.nombre; hs.push(n); });
       huecoSel = id; armarPanelCal();
-      const ax = Math.abs(q.x - a.x), ay = Math.abs(q.y - a.y);
-      mensaje(`Hueco de losa de ${ax.toFixed(2).replace('.', ',')} × ${ay.toFixed(2).replace('.', ',')} m (${(ax * ay).toFixed(2).replace('.', ',')} m²) en todos los pisos: se puede cambiar en el panel.`);
+      const ax = cj.x1 - cj.x0, ay = cj.y1 - cj.y0, f2 = (x: number) => x.toFixed(2).replace('.', ',');
+      mensaje(`${nombre}: ${f2(ax)} × ${f2(ay)} m (${f2(ax * ay)} m²) en todos los pisos${huecoTipo === 'ascensor' && (Math.abs(q.x - a.x) < LADO_MIN_ASCENSOR || Math.abs(q.y - a.y) < LADO_MIN_ASCENSOR) ? `, agrandado al lado mínimo de ${f2(LADO_MIN_ASCENSOR)} m` : ''}. Los niveles y las medidas, en el panel.`);
       return;
     }
     if (modo === 'calar' && ev.button === 0) {

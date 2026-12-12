@@ -525,13 +525,21 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .vista3d.grande canvas { display: block; width: 100%; height: 100%; }
 /* la etapa «Vista 3D»: el 3D ocupa todo el alto del centro */
 .vista3d.grande.visor3d { height: calc(100vh - 190px); min-height: 360px; }
+/* el visor ocupa el lugar del centro (en tablet vertical el centro es más bajo que la pantalla: no se corta abajo) */
+.lienzo:has(> .centro-dibujos > .visor3d) > .centro-dibujos { height: 100%; }
+.lienzo:has(> .centro-dibujos > .visor3d) .vista3d.grande.visor3d { height: calc(100% - 16px); min-height: 300px; }
 .seg.vistas-visor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 12px; }
 .seg.vistas-visor > button { border-radius: 9px; }
 .sub-visor { margin: 10px 0 2px; font-size: 13px; }
 .refs-corte .seg.vistas-visor > button:disabled { opacity: .4; cursor: default; }
 .refs-corte > .nota { margin: 6px 0 2px; }
 .refs-corte .seg.vistas-visor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.refs-corte .seg.vistas-visor > button { white-space: normal; line-height: 1.2; min-height: 30px; overflow-wrap: anywhere; }
 .visor3d { position: relative; }
+/* recorrido por dentro: los mandos para caminar (sobre todo en tablet) */
+.mandos-recorrido { position: absolute; right: 12px; bottom: 12px; z-index: 3; display: grid; grid-template-columns: repeat(3, 44px); gap: 6px; }
+.mandos-recorrido[hidden] { display: none; }
+.mandos-recorrido button { width: 44px; height: 44px; padding: 0; border-radius: 10px; font-size: 18px; background: color-mix(in srgb, var(--panel) 88%, transparent); touch-action: none; }
 /* etapa «Vista 3D»: esfera de vistas (arriba a la derecha; visor3d.ts). Sin rojo ni azul: son tracción y compresión */
 .esfera-nav {
   /* cubo de orientación con los colores de la app (siguen al tema): caras como los campos, esquinas como los encabezados,
@@ -689,6 +697,7 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 }
 /* herramientas de la planta */
 .herr-planta { position: absolute; top: 8px; left: 10px; z-index: 2; display: flex; flex-wrap: nowrap; max-width: calc(100% - 20px); }
+.herr-planta.envuelta { flex-wrap: wrap; }
 svg.planta.dibujando { cursor: crosshair; }
 svg.planta.dibujando .muro { cursor: crosshair; }
 .planta .previa rect { fill: color-mix(in srgb, var(--accent) 35%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 2; }
@@ -768,11 +777,12 @@ text[data-par].ultimo { font-size: 15px; }
 .estado-linea .autoria { margin-left: 14px; color: var(--ink2); font-size: 11.5px; text-decoration: none; white-space: nowrap; } .estado-linea .autoria:hover { color: var(--accent); text-decoration: underline; }
 /* biblioteca de piezas tipo */
 .piezas-panel { width: 252px; }
-.piezas-panel .formas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.piezas-panel .formas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.piezas-panel .formas button { min-width: 0; overflow-wrap: anywhere; text-align: center; }
 .piezas-panel .formas button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; font-size: 10.5px; border: 1px solid var(--edge); border-radius: 7px; background: var(--field); color: var(--ink2); line-height: 1.1; }
 .piezas-panel .formas button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent); }
-.piezas-panel .formas svg rect, .piezas-panel .formas svg circle, .piezas-panel .vista-pieza svg rect, .piezas-panel .vista-pieza svg circle { fill: var(--ink2); }
-.piezas-panel .formas button[aria-pressed="true"] svg rect, .piezas-panel .formas button[aria-pressed="true"] svg circle { fill: var(--accent); }
+.piezas-panel .formas svg rect, .piezas-panel .formas svg circle, .piezas-panel .formas svg polygon, .piezas-panel .vista-pieza svg rect, .piezas-panel .vista-pieza svg circle, .piezas-panel .vista-pieza svg polygon { fill: var(--ink2); }
+.piezas-panel .formas button[aria-pressed="true"] svg rect, .piezas-panel .formas button[aria-pressed="true"] svg circle, .piezas-panel .formas button[aria-pressed="true"] svg polygon { fill: var(--accent); }
 .piezas-panel .medidas { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .piezas-panel .medidas label { display: flex; align-items: center; gap: 4px; font: 600 12px var(--mono); }
 .piezas-panel .medidas input { width: 58px; }
@@ -1059,7 +1069,7 @@ svg.zoomable.acercado:active { cursor: grabbing; }
 svg.planta.calando g.muro { cursor: crosshair; }
 .calar-panel span { color: var(--ink2); font-size: 11.5px; }
 .calar-panel .seg { display: flex; flex-wrap: nowrap; } .calar-panel .seg button { flex: 1; font-size: 11.5px; padding: 4px 6px; white-space: nowrap; }
-.calar-panel label.fila-vertices { display: grid; grid-template-columns: 1fr 74px auto; gap: 6px; align-items: center; }
+.calar-panel label.fila-vertices { display: grid; grid-template-columns: 1fr minmax(74px, auto) auto; gap: 6px; align-items: center; }
 .calar-panel .calar-ayuda summary { cursor: pointer; font-size: 11.5px; color: var(--accent); margin-top: 4px; min-height: 24px; }
 .calar-panel .calar-ayuda span { display: block; margin-top: 4px; }
 
@@ -1221,6 +1231,9 @@ button.peligro { color: var(--mal); }
 .planta .hueco-losa.sel polygon { stroke: var(--accent); stroke-width: 2.2; }
 .planta .hueco-txt { font-size: 10px; fill: var(--ink2); }
 .planta .hueco-previa { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-dasharray: 4 3; stroke-width: 1.2; }
+.planta .hueco-losa.art-ascensor polygon, .planta .hueco-losa.art-pleno polygon { fill: var(--lienzo); }
+.planta .hueco-losa .cabina { fill: none; stroke: var(--ink2); stroke-width: 1; }
+.planta .hueco-losa.art-pleno line { stroke-width: .6; }
 .areas-leyenda { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; max-height: 160px; overflow: auto; flex-shrink: 0; }
 .areas-ley-fila { display: grid; grid-template-columns: 16px 1fr; column-gap: 6px; align-items: center; font-size: 11.5px; }
 /* el área y el peso, debajo del nombre: con nombres largos (el exo) no se aprietan */
