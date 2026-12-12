@@ -37,12 +37,13 @@ const figura = (titulo: string) => {
   return fig;
 };
 const nota = (t: string) => Object.assign(document.createElement('p'), { className: 'nota', textContent: t });
-const MOVIMIENTO = { x: 'en x (viento B)', y: 'en y (viento A)', giro: 'giro' } as const;
+const MOVIMIENTO = { x: 'en x', y: 'en y', giro: 'giro' } as const;
 
 /** los primeros modos del modelo FEM: forma en altura (x, y y giro) y la planta de arriba movida */
 export function graficoModos(r: ResultadoMetodoFem, p: Proyecto, tam: Tam = {}): HTMLElement {
   const fig = figura('Modos de vibrar del modelo FEM: forma en altura y planta de arriba');
-  const modos = r.modos.filter(m => m.f > 1e-6).slice(0, 6);
+  // columnas de al menos 110 px: en pantallas angostas, menos modos
+  const modos = r.modos.filter(m => m.f > 1e-6).slice(0, Math.max(3, Math.min(6, Math.floor(Math.max(560, tam.ancho ?? 760) / 110))));
   if (!modos.length || !r.modelo.z.length) { fig.append(nota('El modelo no tiene modos.')); return fig; }
   const ley = document.createElement('div');
   ley.className = 'leyenda';
@@ -66,8 +67,8 @@ export function graficoModos(r: ResultadoMetodoFem, p: Proyecto, tam: Tam = {}):
     svg.append(el('text', { x: x0, y: 14, class: 'd-valor', 'text-anchor': 'middle' }, `Modo ${i + 1}`));
     svg.append(el('text', { x: x0, y: 28, class: 'd-eje', 'text-anchor': 'middle' }, `f = ${fmt(m.f, 3)} Hz`));
     svg.append(el('text', { x: x0, y: 41, class: 'd-eje', 'text-anchor': 'middle' }, `T = ${fmt(m.T, 2)} s`));
-    const entra = Math.abs(m.f - usaA) < 1e-9 ? 'entra al viento A' : Math.abs(m.f - usaB) < 1e-9 ? 'entra al viento B' : MOVIMIENTO[m.dominante];
-    svg.append(el('text', { x: x0, y: 55, class: entra.startsWith('entra') ? 'd-valor' : 'd-eje', 'text-anchor': 'middle' }, entra));
+    const entra = Math.abs(m.f - usaA) < 1e-9 ? '→ viento A' : Math.abs(m.f - usaB) < 1e-9 ? '→ viento B' : MOVIMIENTO[m.dominante];
+    svg.append(el('text', { x: x0, y: 55, class: entra.startsWith('→') ? 'd-valor' : 'd-eje', 'text-anchor': 'middle' }, entra));
     // eje sin deformar y niveles de referencia
     if (i > 0) svg.append(el('line', { x1: col * i, x2: col * i, y1: 4, y2: alto - 4, class: 'd-grilla' }));
     svg.append(el('line', { x1: x0, x2: x0, y1: Z(0), y2: Z(zTop), class: 'd-cero' }));
@@ -92,7 +93,7 @@ export function graficoModos(r: ResultadoMetodoFem, p: Proyecto, tam: Tam = {}):
   });
   svg.append(el('text', { x: 4, y: Z(0) - 4, class: 'd-eje' }, 'PB'));
   fig.append(svg);
-  fig.append(nota(`Cada columna es un modo, del más lento al más rápido. Arriba, la forma en altura (el mayor corrimiento vale 1; el giro se pasa a corrimiento con el radio de giro de cada losa). Abajo, la planta de arriba quieta (gris) y movida por el modo. La primera frecuencia con movimiento en y entra al viento A y la primera en x, al viento B (CIRSOC 102-25, art. 1.9).`));
+  fig.append(nota(`Cada columna es un modo, del más lento al más rápido. Arriba, la forma en altura (el mayor corrimiento vale 1; el giro se pasa a corrimiento con el radio de giro de cada losa). Abajo, la planta de arriba quieta (gris) y movida por el modo. «→ viento A»: la primera frecuencia con movimiento en y, que entra al viento A; «→ viento B», la primera en x (CIRSOC 102-25, art. 1.9). En x es el sentido del viento B y en y, el del A.`));
   return fig;
 }
 
@@ -189,7 +190,7 @@ export function graficoDinteles(dir: 'A' | 'B', tam: Tam = {}): HTMLElement | nu
   fig.append(ley);
   const caja = document.createElement('div');
   caja.style.cssText = 'display:flex;flex-wrap:wrap;gap:12px';
-  const W = Math.max(260, Math.min(340, ((tam.ancho ?? 680) - 12) / 2)), H = 262;
+  const W = Math.max(260, Math.min(340, ((tam.ancho ?? 680) - 12) / 2)), H = 284;
   for (const x of d.lista) {
     const m = x.m, ab = x.ab;
     const hPiso = d.tipo === 'guia' ? (x as DintelGuia).cd.hPiso : (x as DintelCirsoc).hPiso;
@@ -220,26 +221,29 @@ export function graficoDinteles(dir: 'A' | 'B', tam: Tam = {}): HTMLElement | nu
     }
     svg.append(el('text', { x: (X(a0) + X(a1)) / 2, y: Y(0) + 18, class: 'd-eje', 'text-anchor': 'middle' }, `luz ${fmt(ab.ancho, 2)}`));
     // números y barra de uso
-    let uso: number, lim: string, l1: string, l2: string, ok: boolean;
+    let uso: number, lim: string, l1: string, l2: string, l3: string, ok: boolean;
     if (d.tipo === 'guia') {
       const cd = (x as DintelGuia).cd;
       uso = cd.tau / cd.tauAdm; ok = cd.verifica; lim = `τ adm ${fmt(cd.tauAdm, 1)}`;
-      l1 = `t = ${fmt(cd.t, 2)} t/m · T = t · ${fmt(cd.hPiso, 2)} m = ${fmt(cd.T, 2)} t`;
-      l2 = `τ = T / (hd · b) = ${fmt(cd.tau, 1)} kg/cm²`;
+      l1 = `t = ${fmt(cd.t, 2)} t/m (resbalamiento)`;
+      l2 = `T = t · h = ${fmt(cd.t, 2)} · ${fmt(cd.hPiso, 2)} = ${fmt(cd.T, 2)} t`;
+      l3 = `τ = T / (hd · b) = ${fmt(cd.tau, 1)} kg/cm²`;
     } else {
       const xc = x as DintelCirsoc, cd = xc.cd;
       uso = cd.phiVnMax > 0 ? cd.Vu / cd.phiVnMax : Infinity; ok = cd.verifica; lim = `φVn máx ${fmt(cd.phiVnMax, 1)} t`;
-      l1 = `Vu = t · h = ${fmt(xc.t, 2)} · ${fmt(xc.hPiso, 2)} = ${fmt(cd.Vu, 2)} t · φVc = ${fmt(cd.phiVc, 1)} t`;
-      l2 = `estribos ${fmt(cd.Avs, 2)} cm²/m${cd.AvsNec > cd.AvsMin ? ' (por corte)' : ' (mínimos)'}`;
+      l1 = `Vu = t · h = ${fmt(xc.t, 2)} · ${fmt(xc.hPiso, 2)} = ${fmt(cd.Vu, 2)} t`;
+      l2 = `φVc = ${fmt(cd.phiVc, 1)} t (hormigón)`;
+      l3 = `estribos ${fmt(cd.Avs, 2)} cm²/m${cd.AvsNec > cd.AvsMin ? ' (por corte)' : ' (mínimos)'}`;
     }
-    svg.append(el('text', { x: 8, y: 196, class: 'd-eje' }, l1));
-    svg.append(el('text', { x: 8, y: 211, class: 'd-eje' }, l2));
-    const bx = 8, bw = W - 16, by = 224, f = Math.min(isFinite(uso) ? uso : 1.5, 1.5) / 1.5;
+    svg.append(el('text', { x: 8, y: 194, class: 'd-eje' }, l1));
+    svg.append(el('text', { x: 8, y: 208, class: 'd-eje' }, l2));
+    svg.append(el('text', { x: 8, y: 222, class: 'd-eje' }, l3));
+    const bx = 8, bw = W - 16, by = 246, f = Math.min(isFinite(uso) ? uso : 1.5, 1.5) / 1.5;
     svg.append(el('rect', { x: bx, y: by, width: bw, height: 10, rx: 3, fill: 'var(--grilla)' }));
     svg.append(el('rect', { x: bx, y: by, width: Math.max(2, bw * f), height: 10, rx: 3, fill: ok ? 'var(--ok)' : 'var(--mal)' }));
     const xl = bx + bw / 1.5;
     svg.append(el('line', { x1: xl, x2: xl, y1: by - 4, y2: by + 14, class: 'd-ref fuerte' }));
-    svg.append(el('text', { x: xl, y: by + 26, class: 'd-eje', 'text-anchor': 'middle' }, lim));
+    svg.append(el('text', { x: Math.min(xl, W - 8), y: by - 7, class: 'd-eje', 'text-anchor': xl > W - 60 ? 'end' : 'middle' }, lim));
     svg.append(el('text', { x: bx, y: by + 26, class: 'd-valor', fill: ok ? 'var(--ok)' : 'var(--mal)' }, `uso ${isFinite(uso) ? fmt(uso, 2) : '—'} · ${ok ? 'verifica' : 'no verifica'}`));
     const ficha = document.createElement('div');
     ficha.style.cssText = `width:${W}px;max-width:100%`;
@@ -289,7 +293,7 @@ export function graficoBredt(dir: 'A' | 'B', tam: Tam = {}): HTMLElement | null 
     const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'grafico', role: 'img', 'aria-label': `Flujo de corte en ${n.nombre}`, width: W, height: H });
     svg.style.cssText = `width:${W}px;max-width:100%;height:auto`;
     svg.append(el('text', { x: 8, y: 16, class: 'd-valor' }, n.nombre));
-    svg.append(el('text', { x: W - 8, y: 16, class: 'd-eje', 'text-anchor': 'end' }, `Jt = ${fmt(n.Jt, 1)} m⁴ · Am = ${fmt(n.Am, 2)} m²`));
+    svg.append(el('text', { x: W - 8, y: 16, class: 'd-eje', 'text-anchor': 'end' }, `Jt ${fmt(n.Jt, 1)} m⁴ · Am ${fmt(n.Am, 2)} m²`));
     const lado = Math.min(W - 150, 170), k = lado / tamN, ox = W / 2, oy = 34 + lado / 2;
     const P = (x: number, y: number): [number, number] => [ox + (x - cx) * k, oy - (y - cy) * k];
     // paredes: oscuras las que trabajan con este viento
@@ -330,11 +334,11 @@ export function graficoBredt(dir: 'A' | 'B', tam: Tam = {}): HTMLElement | null 
         svg.append(el('text', { x: vx + (vx < ox ? -8 : 8), y: vy + 4, class: 'd-valor', 'text-anchor': vx < ox ? 'end' : 'start' }, `+${fmt(V, 1)} t`));
       }
     }
-    svg.append(el('text', { x: ox, y: 34 + lado + 22, class: 'd-valor', 'text-anchor': 'middle' }, `q = T / (2·Am) = ${fmt(Tm, 1)} / (2 · ${fmt(n.Am, 2)}) = ${fmt(q, 2)} t/m`));
-    svg.append(el('text', { x: ox, y: 34 + lado + 37, class: 'd-eje', 'text-anchor': 'middle' }, `T del caso que manda: caso ${iMax + 1}`));
+    svg.append(el('text', { x: ox, y: 34 + lado + 22, class: 'd-valor', 'text-anchor': 'middle' }, `q = T / (2·Am) = ${fmt(q, 2)} t/m`));
+    svg.append(el('text', { x: ox, y: 34 + lado + 37, class: 'd-eje', 'text-anchor': 'middle' }, `= ${fmt(Tm, 1)} / (2 · ${fmt(n.Am, 2)}) · caso ${iMax + 1}`));
     // el torsor en los cuatro casos
     const by = 34 + lado + 66, bx = 16, bw = W - 32, tmax = Math.max(...T.map(Math.abs), 1e-9);
-    svg.append(el('text', { x: bx, y: by - 8, class: 'd-eje' }, 'torsor que toma el núcleo en cada caso de carga (tm)'));
+    svg.append(el('text', { x: bx, y: by - 8, class: 'd-eje' }, 'torsor T en cada caso de carga (tm)'));
     T.forEach((v, i) => {
       const y = by + i * 16, w = (Math.abs(v) / tmax) * (bw - 120);
       svg.append(el('text', { x: bx, y: y + 9, class: 'd-eje' }, `caso ${i + 1}`));
