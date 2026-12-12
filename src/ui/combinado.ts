@@ -3,6 +3,7 @@
  * de la que sale cada diferencia. Sale de estado.calculo.combinado: esta vista no calcula.
  */
 import { estado, fmt } from './estado';
+import { graficoCapa } from './graficosMas';
 import { h, kpi, seccion, type H } from './comp';
 import { CAPAS, diferencia, METODOS_COMPARADOS, type Capa, type FilaComparacion, type MetodoComparado } from '../engine/metodos/combinado';
 import { METODOS, describirConfig } from '../engine/metodos/tipos';
@@ -45,7 +46,7 @@ export function centroCombinado(c: H) {
         })));
     }
     t.append(tb);
-    c.append(seccion(TITULO_CAPA[capa], h('p', { class: 'nota' }, `De dónde salen las diferencias: ${CAPAS[capa]}.`), h('div', { class: 'scroll' }, t)).el);
+    c.append(seccion(TITULO_CAPA[capa], h('p', { class: 'nota' }, `De dónde salen las diferencias: ${CAPAS[capa]}.`), graficoCapa(filas, METODOS_COMPARADOS, { ancho: Math.min(c.clientWidth || 640, 760) }) ?? '', h('div', { class: 'scroll' }, t)).el);
   }
   c.append(h('p', { class: 'nota' }, 'Δ: diferencia contra la Planilla virgen (contra la Guía donde la planilla no lo calcula). Color: el estado del control de cada método (verde verifica, naranja a revisar, rojo no verifica). Pasá el mouse por una fila para ver su nota.'));
 }

@@ -9,6 +9,7 @@ import { h, kpi, seccion, type H } from './comp';
 import { datos201De } from '../engine/metodos/cirsoc';
 import { graficoAltura, type Tam } from './diagramas';
 import { graficoModos } from './graficosCalculo';
+import { graficoContraste, graficoRepartoFem } from './graficosMas';
 import contrasteResumen from '../engine/contraste_resumen.json';
 
 const fem = () => estado.calculo.fem;
@@ -68,6 +69,7 @@ function seccionContraste(): HTMLElement {
     h('p', { class: 'nota' }, 'El motor de la app se comparó con dos programas de elementos finitos independientes, OpenSees (Berkeley) y Pynite (código abierto, licencia MIT), con las mismas torres y el viento de la planilla. Con ménsulas de flexión pura (Euler) la app da lo mismo que OpenSees: las pruebas lo controlan en cada cambio.'),
     h('p', { class: 'nota chica' }, 'Cada celda, viento A / viento B. «Planilla» y «Pynite»: la diferencia más grande con OpenSees entre todas las piezas, en puntos de % del corte del viento («no»: la planilla no vale, hay muros que terminan antes de la azotea). «Corte»: cuánto más se corre la azotea al sumar la deformación por corte de las almas (Timoshenko), que la planilla no ve.'),
     h('div', { class: 'tabla-scroll' }, t),
+    graficoContraste(torres.map(c => ({ torre: NOMBRE_CASO[c] ?? c, planilla: (() => { const v = (['A', 'B'] as const).map(d => contrasteResumen.find(y => y.caso === `${c}_${d}`)?.planillaOpenSees); return v.some(x => x === null) ? null : Math.max(...v.map(x => x ?? 0)); })(), pynite: Math.max(...(['A', 'B'] as const).map(d => contrasteResumen.find(y => y.caso === `${c}_${d}`)?.pyniteOpenSees ?? 0)) }))),
     h('p', { class: 'nota chica' }, 'Pynite arma la losa con brazos muy rígidos pero no infinitamente rígidos: por eso difiere un poco, más en un núcleo que toma casi todo (P8) y con muros que terminan antes de la azotea (P5). Con «Bajar el contraste de esta torre» hacés lo mismo con tu proyecto, en Google Colab.'),
     h('div', { class: 'fila-acciones' }, b)).el;
 }
@@ -92,6 +94,7 @@ export function seccionRepartoFem(): H | null {
   if (!r) return null;
   const filas = r.reparto.filter(x => x.dir === estado.dir);
   return seccion(`Reparto del modelo FEM, viento ${estado.dir} (caso 1)`,
+    graficoRepartoFem(filas) ?? '',
     tabla(['Pieza', 'Planilla %', 'FEM %', 'Diferencia'], filas.map(x => [x.nombre, x.planilla, x.fem, x.fem - x.planilla]), [0, 1, 1, 1]),
     h('p', { class: 'nota' }, 'El modelo reparte el viento piso por piso con la rigidez y la posición de cada pieza; la planilla lo hace con el J en PB. Con piezas de toda la altura y Euler los dos dan lo mismo; las diferencias vienen del corte de las almas (Timoshenko), de las piezas que no llegan arriba y de los cambios de planta. La verificación del CIRSOC 201 usa los esfuerzos del modelo en los cuatro casos de carga.')).el;
 }

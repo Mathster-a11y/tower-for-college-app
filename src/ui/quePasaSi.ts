@@ -7,6 +7,7 @@
 import { estado, fmt } from './estado';
 import { h, seccion, type H } from './comp';
 import { calcularProyecto } from './estado';
+import { barrasQuePasaSi } from './graficosMas';
 import { aplicarCambio, medirEscenario, muroAjustable, sentido, type CambioMuro, type Medida } from '../engine/quePasaSi';
 import { tipoDe } from '../engine/modelo';
 
@@ -79,7 +80,8 @@ export function seccionQuePasaSi(): H {
       try {
         const q = aplicarCambio(p, m.id, k), c1 = calcularProyecto(q);
         if (c1.error) { res.replaceChildren(h('p', { class: 'aviso-viejo' }, `Con este cambio el cálculo no anda: ${c1.error}`)); return; }
-        res.replaceChildren(tablaMedidas(medirEscenario(p, estado.calculo, c1, m.id)),
+        const ms = medirEscenario(p, estado.calculo, c1, m.id);
+        res.replaceChildren(barrasQuePasaSi(ms) ?? '', tablaMedidas(ms),
           h('p', { class: 'nota chica' }, 'Verde mejora, rojo empeora (pasá el mouse por cada fila). Se calcula con el método elegido arriba. ✗ no verifica · ⚠ atención.'));
       } catch (e) { res.replaceChildren(h('p', { class: 'aviso-viejo' }, `No se pudo calcular: ${e instanceof Error ? e.message : String(e)}`)); }
     }, 140);

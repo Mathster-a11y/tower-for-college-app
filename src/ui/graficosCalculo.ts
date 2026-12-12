@@ -22,13 +22,13 @@ import type { NucleoCerrado } from '../engine/torsionNucleos';
 
 const NS = 'http://www.w3.org/2000/svg';
 type Attrs = Record<string, string | number>;
-const el = <K extends keyof SVGElementTagNameMap>(tag: K, a: Attrs = {}, txt?: string) => {
+export const el = <K extends keyof SVGElementTagNameMap>(tag: K, a: Attrs = {}, txt?: string) => {
   const e = document.createElementNS(NS, tag);
   Object.entries(a).forEach(([k, v]) => e.setAttribute(k, String(v)));
   if (txt !== undefined) e.textContent = txt;
   return e;
 };
-const figura = (titulo: string) => {
+export const figura = (titulo: string) => {
   const fig = document.createElement('figure');
   fig.className = 'diagrama';
   const cap = document.createElement('figcaption');
@@ -36,7 +36,7 @@ const figura = (titulo: string) => {
   fig.append(cap);
   return fig;
 };
-const nota = (t: string) => Object.assign(document.createElement('p'), { className: 'nota', textContent: t });
+export const nota = (t: string) => Object.assign(document.createElement('p'), { className: 'nota', textContent: t });
 const MOVIMIENTO = { x: 'en x', y: 'en y', giro: 'giro' } as const;
 
 /** los primeros modos del modelo FEM: forma en altura (x, y y giro) y la planta de arriba movida */
@@ -173,7 +173,7 @@ export function dintelesDelMetodo(dir: 'A' | 'B'): ListaDinteles | null {
 }
 
 /** una flecha horizontal con punta, de x1 a x2 a la altura y */
-function flechaH(svg: SVGSVGElement, x1: number, x2: number, y: number, cls: string) {
+export function flechaH(svg: SVGSVGElement, x1: number, x2: number, y: number, cls: string) {
   svg.append(el('line', { x1, x2, y1: y, y2: y, class: cls, 'stroke-width': 2 }));
   const s = Math.sign(x2 - x1) || 1;
   svg.append(el('polygon', { points: `${x2},${y} ${x2 - 7 * s},${y - 4} ${x2 - 7 * s},${y + 4}`, class: cls.replace('-l', '') }));

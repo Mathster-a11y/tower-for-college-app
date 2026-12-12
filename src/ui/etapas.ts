@@ -37,6 +37,7 @@ import { panelExo, centroExo, estadoExo, momentoTabiques, exoEnElCalculo, datosE
 import { centroCirsoc102, panelCirsoc102 } from './cirsoc102';
 import { centroFlexCirsoc, panelFlexCirsoc } from './cirsoc201';
 import { centroRigidezFem, panelRigidezFem, seccionRepartoFem } from './fem';
+import { graficoAlaEfectiva, graficoRigidezPlanta, seccionMargen } from './graficosMas';
 import { graficoBredt, graficoDinteles, graficoSuelo, sueloDelMetodo } from './graficosCalculo';
 import { cuadroRigidez } from '../engine/rigidezRelativa';
 import type { Proyecto } from '../engine/modelo';
@@ -466,7 +467,11 @@ const rigidezE: Etapa = {
     c.append(seccion('J de cada pieza', t).el);
   },
   centro(c, tam) {
-    if (estado.config.metodo === 'fem' && estado.calculo.fem) { centroRigidezFem(c, tam); return; }
+    if (estado.config.metodo === 'fem' && estado.calculo.fem) {
+      centroRigidezFem(c, tam);
+      const d = datos(), fr = graficoRigidezPlanta(d.p, d.asig, d.dir, undefined, { ancho: Math.min(tam.ancho ?? 640, 760) }); if (fr) c.append(fr);
+      return;
+    }
     const d = datos();
     const rs = rigidez(d.R, d.p.hormigon || 'H30');
     const rg = rs.find(x => x.dir === d.dir)!;
@@ -489,6 +494,8 @@ const rigidezE: Etapa = {
         : graficoAltura({ titulo: 'Cómo se reparte ΣJ entre las piezas', eje: 'J', unidad: 'm⁴', decimales: 3, categorias: true,
           series: [{ nombre: 'J', color: 'acento', tipo: 'barras', puntos: [...piezasDir].sort((x, y) => Jp(x.filaHoja!) - Jp(y.filaHoja!)).map((x, i) => ({ z: i, x: Jp(x.filaHoja!), nivel: x.nombre })) }] }, a),
     ));
+    { const fr = graficoRigidezPlanta(d.p, d.asig, d.dir, x => (x.filaHoja !== null ? Jp(x.filaHoja) : 0), { ancho: Math.min(tam.ancho ?? 640, 760) }); if (fr) c.append(fr); }
+    { const fa = graficoAlaEfectiva(d.p, d.asig, d.dir, { ancho: Math.min(tam.ancho ?? 680, 760) }); if (fa) c.append(fa); }
   },
   nombreCentro: () => `Rigidez · viento ${estado.dir}`,
   estado: () => peor(grupoControles(['Rigidez'])),
@@ -1020,6 +1027,7 @@ const resumen: Etapa = {
     const ancha = tablaControlesImpresa(cs), angosta = tablaControles(cs);
     ancha.classList.add('solo-ancho'); angosta.classList.add('solo-angosto');
     c.append(seccion('Todos los controles', h('div', { class: 'controles-adapt' }, ancha, angosta)).el);
+    if (cs.length && estado.vigente) c.append(seccionMargen({ ancho: Math.min(c.clientWidth || 640, 760) }));
     // método Guía: dónde el texto de la guía no cierra con su propio procedimiento (la app sigue el procedimiento)
     if (estado.fuente === 'guia') {
       const t = h('table', { class: 'tabla compacta' }, h('thead', {}, h('tr', {}, h('th', {}, 'Dónde'), h('th', {}, 'Qué dice la guía'), h('th', {}, 'Qué calcula la app'))),

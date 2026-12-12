@@ -7,6 +7,7 @@
 import { CIUDADES, EXPOSICIONES, FACTOR_SERVICIO, GCPI, datos102De, viento102, type DatosCirsoc102, type Direccion102, type Viento102 } from '../engine/cargas/cirsoc102';
 import { combinaciones, datos101De, sobrecarga, SERVICIO, type DatosCirsoc101 } from '../engine/cargas/cirsoc101';
 import { estado, fmt } from './estado';
+import { graficoCasosCarga, graficoCombinaciones } from './graficosMas';
 import { formula, h, kpi, n, op, r, seccion, v, type H } from './comp';
 import { graficoAltura, tablaValores, type Tam } from './diagramas';
 
@@ -102,9 +103,11 @@ export function centroCirsoc102(c: H, tam: Tam, anchos: (t: Tam) => { ancho: num
   c.append(tablaValores(['Nivel', 'z (m)', 'Kz', 'qz (N/m²)', 'p neta (N/m²)', 'h inf. (m)', 'Wi (t)', 'Q (t)'], dir.niveles.map(x => [x.nivel, x.z, x.Kz, x.qz, x.pNeta, x.hInf, x.W, x.Q]), [0, 2, 3, 0, 0, 2, 2, 1]));
   // casos de carga, combinaciones y servicio
   const cs = seccion('Casos de carga (art. 2.4.6, Fig. 2.4-8), en PB').cuerpo; c.append(cs.parentElement!);
+  cs.append(graficoCasosCarga(estado.proyecto, w, estado.dir, { ancho: Math.min(c.clientWidth || 720, 820) }));
   cs.append(tablaValores(['Caso', 'Qué es', 'Q viento A (t)', 'Q viento B (t)', 'Mt (tm)'], w.casos.map(x => [String(x.caso), x.texto, x.QA, x.QB, x.Mt]), [0, 0, 1, 1, 1]));
   cs.append(h('p', { class: 'nota' }, 'Los casos 2 y 4 agregan un momento torsor (excentricidad ±0,15 B); la rototraslación lo reparte entre los tabiques. Valores de la figura tomados del ASCE 7-10, en el que se basa el 102-25 (la figura es un dibujo).'));
   const co = seccion('Combinaciones (CIRSOC 101-25, art. 2.3.2; 102-25, Apéndice B)').cuerpo; c.append(co.parentElement!);
+  co.append(graficoCombinaciones({ ancho: Math.min(c.clientWidth || 640, 760) }));
   co.append(tablaValores(['Combinación', 'D', 'L', 'W', 'Para qué'], [...combinaciones(), SERVICIO].map(x => [x.nombre, x.D, x.L, x.W, x.nota]), [0, 1, 1, 1, 0]));
   co.append(h('p', { class: 'nota' }, `El viento del 102-25 ya es «de resistencia»: va con 1,0 (el 102-2005 iba con 1,6). Viento de servicio (${w.servicio.recurrencia} años): Va = ${fmt(w.servicio.factor, 2)} · ${fmt(w.V50, 1)} = ${fmt(w.servicio.Va, 1)} m/s, es decir ${fmt(w.servicio.relacion * 100, 0)} % de la presión de cálculo.`));
 }
