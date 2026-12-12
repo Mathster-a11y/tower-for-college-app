@@ -527,6 +527,10 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .vista3d.grande.visor3d { height: calc(100vh - 190px); min-height: 360px; }
 .seg.vistas-visor { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 12px; }
 .seg.vistas-visor > button { border-radius: 9px; }
+.sub-visor { margin: 10px 0 2px; font-size: 13px; }
+.refs-corte .seg.vistas-visor > button:disabled { opacity: .4; cursor: default; }
+.refs-corte > .nota { margin: 6px 0 2px; }
+.refs-corte .seg.vistas-visor { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .visor3d { position: relative; }
 /* etapa «Vista 3D»: esfera de vistas (arriba a la derecha; visor3d.ts). Sin rojo ni azul: son tracción y compresión */
 .esfera-nav {

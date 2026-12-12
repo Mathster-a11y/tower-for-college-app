@@ -425,11 +425,13 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     // la etapa «Vista 3D»: estilo, cortes y cámara (la cámara cambia de proyección o de punto de vista: se encuadra)
     if (op.presentacion) {
       const pr = op.presentacion();
-      const { extra } = aplicarPresentacion({ grupo, renderer, sol, medidas: { B, L, top, fondoCota }, corr: corrimientoActual,
-        colores: { tinta: css('--ink', '#222'), poche: css('--ink', '#2b2f33'), plano: css('--deformada', '#2a9d5c') } }, pr);
+      const { extra, refs } = aplicarPresentacion({ grupo, renderer, sol, medidas: { B, L, top, fondoCota }, corr: corrimientoActual,
+        colores: { tinta: css('--ink', '#222'), poche: css('--ink', '#2b2f33'), plano: css('--deformada', '#2a9d5c'), suave: css('--ink2', '#5f6b76'), fondo: css('--lienzo', '#ffffff'), acento: css('--corte', '#7f77dd') } }, pr);
       // pisos separados: la torre crece (el encuadre la toma entera)
       if (extra > 0) medidas = { ...medidas, top: medidas.top + extra, h: medidas.h + extra };
-      const claveCam = `${pr.proyeccion}|${pr.vista}|${pr.corte.tipo}|${pr.corte.tipo === 'planta' ? pr.corte.z.toFixed(1) : ''}|${pr.separar}`;
+      // las referencias del corte (cotas, ejes, títulos) entran en el encuadre
+      if (refs) { const f = Math.min(medidas.fondoCota, refs.min.y), t = Math.max(medidas.top, refs.max.y); medidas = { ...medidas, B: Math.max(medidas.B, 2 * Math.max(-refs.min.x, refs.max.x)), L: Math.max(medidas.L, 2 * Math.max(-refs.min.z, refs.max.z)), fondoCota: f, top: t, h: t - f }; }
+      const claveCam = `${pr.proyeccion}|${pr.vista}|${pr.corte.tipo}|${pr.corte.tipo === 'planta' ? pr.corte.z.toFixed(1) : ''}|${pr.separar}|${refs ? `r${refs.min.y.toFixed(0)}` : ''}`;
       if (claveCam !== camaraPres) { camaraPres = claveCam; encuadre = ''; }
     }
     if (clave !== encuadre) { encuadrar(); encuadre = clave; }

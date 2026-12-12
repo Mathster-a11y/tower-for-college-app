@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { estado, fmt } from './estado';
 import { h, hacerPlegable, type H } from './comp';
+import { GRUPOS_REF, valeEn } from './referencias3d';
 import { letraLienzo } from './tipografia';
 import { completarPresentacion, datosColor, desplazamientoPiso, RAMPA_CSS, type ColorPor, type Estilo3D, type Presentacion3D, type Vista3D } from './presentacion3d';
 
@@ -151,6 +152,28 @@ export function panelVisor(c: H) {
     const bLado = h('button', { type: 'button', title: 'Muestra la otra mitad de la torre' }, '⇄ La otra mitad');
     bLado.addEventListener('click', () => { cfg.corte.lado = cfg.corte.lado === 1 ? -1 : 1; cambio(false); });
     corte.cuerpo.append(h('label', { class: 'fila-acciones' }, h('span', { class: 'nota' }, 'posición'), r, et), h('div', { class: 'fila-acciones' }, bLado));
+  }
+  // referencias del corte: botones por grupo (nombres, cotas, materiales, detalles); salen en la imagen
+  if (cfg.corte.tipo !== 'no') {
+    const tipo = cfg.corte.tipo, refs = cfg.refs;
+    const ref = h('div', { class: 'refs-corte' });
+    GRUPOS_REF.forEach(({ grupo, items }) => {
+      const s = h('div', { class: 'seg vistas-visor', role: 'group', 'aria-label': grupo });
+      items.forEach(([k, t, ayuda, donde]) => {
+        const vale = valeEn(donde, tipo);
+        const b = h('button', { type: 'button', 'aria-pressed': String(vale && !!refs[k]), title: vale ? ayuda : `${ayuda} (solo en el corte ${donde === 'planta' ? 'en planta' : 'en alzado'})` }, t) as HTMLButtonElement;
+        b.disabled = !vale;
+        b.addEventListener('click', () => { refs[k] = !refs[k]; cambio(); });
+        s.append(b);
+      });
+      ref.append(h('p', { class: 'nota' }, grupo), s);
+    });
+    const todas = (v: boolean) => { GRUPOS_REF.forEach(g => g.items.forEach(([k, , , d]) => { if (valeEn(d, tipo)) cfg.refs[k] = v; })); cambio(); };
+    const bT = h('button', { type: 'button', title: 'Prende todas las referencias de este corte' }, 'Todas'), bN = h('button', { type: 'button', title: 'Apaga todas: el corte limpio' }, 'Ninguna');
+    bT.addEventListener('click', () => todas(true)); bN.addEventListener('click', () => todas(false));
+    ref.append(h('div', { class: 'fila-acciones' }, bT, bN),
+      h('p', { class: 'nota' }, cfg.separar > 0 ? 'Con los pisos separados no se dibujan: juntá los pisos para verlas.' : 'Se dibujan sobre el plano del corte y salen en «⤓ Guardar imagen» tal como se ven: prendé solo las que quieras en la imagen. No van al modelo de SketchUp ni al OBJ (son anotaciones del dibujo). Se guardan con cada vista.'));
+    corte.cuerpo.append(h('h4', { class: 'sub-visor' }, 'Referencias del corte'), ref);
   }
   corte.cuerpo.append(h('p', { class: 'nota' }, 'Para ver el corte de frente: «En planta» con el punto de vista «Planta»; «En alzado» longitudinal con «Frente» y transversal con «Lateral izq.» (o «⇄ La otra mitad» y el lateral de enfrente).'));
 

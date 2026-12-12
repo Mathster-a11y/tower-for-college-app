@@ -14,6 +14,7 @@ import { muroEn, presenteEn, type Proyecto } from '../engine/modelo';
 import { huellaMuro } from '../engine/seccionPieza';
 import { plantaDeNivel } from '../engine/silueta';
 import { discretizarCurva } from '../engine/curvas';
+import { agregarReferencias, REFERENCIAS_INICIALES, type Referencias } from './referencias3d';
 
 export type Estilo3D = 'sombreado' | 'transparente' | 'alambre' | 'texturado' | 'render';
 /** «esq» + los signos de x, y, z (en three) de la esquina desde donde se mira: la isométrica de esa esquina (esfera de vistas) */
@@ -34,6 +35,8 @@ export interface Presentacion3D {
   corte: { tipo: 'no' | 'planta' | 'alzado'; z: number; eje: 'x' | 'y'; pos: number; lado: 1 | -1 };
   /** render parcial: solo la franja de alturas [z0, z1] con el estilo elegido; el resto, transparente */
   parcial: { activo: boolean; z0: number; z1: number };
+  /** referencias del corte (nombres, cotas, materiales, detalles) prendidas: salen en la imagen */
+  refs: Referencias;
 }
 
 export const PRESENTACION_INICIAL: Presentacion3D = {
@@ -41,6 +44,7 @@ export const PRESENTACION_INICIAL: Presentacion3D = {
   aislar: { modo: 'no', muros: [], nombre: '' },
   corte: { tipo: 'no', z: 1.2, eje: 'y', pos: 0, lado: -1 },
   parcial: { activo: false, z0: 0, z1: 10 },
+  refs: { ...REFERENCIAS_INICIALES },
 };
 
 /** dirección desde el centro de la torre hacia la cámara (en three), o null para la vista libre */
@@ -284,6 +288,7 @@ export function completarPresentacion(g: Partial<Presentacion3D> | null | undefi
   const b = structuredClone(PRESENTACION_INICIAL);
   if (!g || typeof g !== 'object') return b;
   return { ...b, ...g, corte: { ...b.corte, ...(g.corte ?? {}) }, parcial: { ...b.parcial, ...(g.parcial ?? {}) },
+    refs: { ...b.refs, ...(g.refs && typeof g.refs === 'object' ? g.refs : {}) },
     aislar: { ...b.aislar, ...(g.aislar ?? {}), muros: Array.isArray(g.aislar?.muros) ? [...g.aislar!.muros] : [] },
     separar: Number.isFinite(g.separar) && (g.separar ?? 0) >= 0 ? g.separar! : 0 };
 }
@@ -295,7 +300,7 @@ export interface ContextoPresentacion {
   sol: THREE.DirectionalLight;
   medidas: { B: number; L: number; top: number; fondoCota: number };
   corr: (z: number) => { x: number; y: number };
-  colores: { tinta: string; poche: string; plano: string };
+  colores: { tinta: string; poche: string; plano: string; suave?: string; fondo?: string; acento?: string };
 }
 
 /** aplica la presentación al modelo recién armado; devuelve los planos de corte (para el relleno y la cámara) */
@@ -415,5 +420,12 @@ export function aplicarPresentacion(c: ContextoPresentacion, pr: Presentacion3D)
   const cotasAsc = [...new Set(p.niveles.map(n => n.cota))].sort((a, b) => a - b);
   const extra = separarPisos(grupo, cotasAsc, pr.separar);
   if (extra > 0 && pr.corte.tipo === 'planta' && planos[0]) planos[0].constant = pr.corte.z + desplazamientoPiso(cotasAsc, pr.separar, pr.corte.z);
-  return { planos, extra };
+  // las referencias del corte (con la torre junta: con los pisos separados no se dibujan)
+  let refs: THREE.Box3 | null = null;
+  if (pr.corte.tipo !== 'no' && !(extra > 0) && Object.values(pr.refs ?? {}).some(Boolean)) {
+    const cl = c.colores;
+    refs = agregarReferencias({ grupo, p, corte: { ...pr.corte, tipo: pr.corte.tipo }, corr: c.corr, medidas: md,
+      colores: { tinta: cl.tinta, suave: cl.suave ?? '#5f6b76', fondo: cl.fondo ?? '#ffffff', poche: cl.poche, acento: cl.acento ?? '#7f77dd' } }, pr.refs);
+  }
+  return { planos, extra, refs: refs && !refs.isEmpty() ? refs : null };
 }
