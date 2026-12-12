@@ -37,6 +37,7 @@ import { panelExo, centroExo, estadoExo, momentoTabiques, exoEnElCalculo, datosE
 import { centroCirsoc102, panelCirsoc102 } from './cirsoc102';
 import { centroFlexCirsoc, panelFlexCirsoc } from './cirsoc201';
 import { centroRigidezFem, panelRigidezFem, seccionRepartoFem } from './fem';
+import { graficoSuelo, sueloDelMetodo } from './graficosCalculo';
 import { cuadroRigidez } from '../engine/rigidezRelativa';
 import type { Proyecto } from '../engine/modelo';
 import type { Asignacion } from '../engine/mapping';
@@ -376,7 +377,9 @@ const estabilidad: Etapa = {
     c.append(h('div', { class: 'kpis' },
       kpi('Vuelco Me / Mv', fmt(vuelco, 2), okV ? '≥ 1,5 · verifica' : '< 1,5 · no verifica', colorEstado(okV)),
       kpi(`e, viento ${d.dir}`, `${fmt(fg.e, 2)} m`, `${okE ? '≤' : '>'} b/6 = ${fmt(fg.tercio, 2)} m`, colorEstado(okE)),
-      kpi('Suelo, σ máx.', `${fmt(Math.abs(m.N89), 2)} kg/cm²`, 'compresión, contra la del estudio de suelos'),
+      ((sc = sueloDelMetodo()) => { const pe = sc?.su.dirs.find(x => x.dir === d.dir)?.peor;
+        return sc && pe ? kpi('Suelo, σ máx.', pe.vuelca ? 'sale' : `${fmt(pe.sMax, 2)} kg/cm²`, `${pe.nombre} · σt adm = ${fmt(sc.su.sigmaAdm, 2)} kg/cm² (CIRSOC)`, colorEstado(!pe.vuelca && pe.sMax <= sc.su.sigmaAdm))
+          : kpi('Suelo, σ máx.', `${fmt(Math.abs(m.N89), 2)} kg/cm²`, 'compresión, contra la del estudio de suelos'); })(),
     ));
     const cu = seccion('Fórmulas').cuerpo; c.append(cu.parentElement!);
     cu.append(
@@ -401,6 +404,7 @@ const estabilidad: Etapa = {
     const f2 = h('figure', { class: 'diagrama' }, h('figcaption', {}, '2 · Suma de W y G: la resultante corta la base'), dibujoGuia(fg, perfil, { ancho: a.ancho, alto: Math.min(a.alto + 60, 560) }),
       h('p', { class: `nota estado ${fg.verifica ? 'verifica' : 'no-verifica'}` }, fg.verifica ? `Verifica: corta la base a ${fmt(fg.e)} m del eje, dentro del tercio medio (±${fmt(fg.tercio)} m).` : `No verifica: corta la base a ${fmt(fg.e)} m del eje, fuera del tercio medio (±${fmt(fg.tercio)} m).`));
     c.append(fila(f1, f2));
+    { const sc = sueloDelMetodo(); if (sc) c.append(graficoSuelo(sc.su, d.dir, sc.b, { ancho: Math.min(tam.ancho ?? 700, 900) })); }
     const fuera = fg.puntos.filter(x => !x.dentro);
     c.append(masDetalle('la línea de presiones piso a piso', h('figure', { class: 'diagrama' }, h('figcaption', {}, '3 · Línea de presiones piso a piso'), dibujoPresiones(fg, { ancho: Math.min(tam.ancho ?? 600, 760), alto: 360 }),
       h('p', { class: 'nota' }, `En cada nivel, la resultante de todo lo que está arriba corta el nivel a e = M / N del eje. La banda verde es el núcleo central de la planta (lado / 6): es una referencia, porque la planta no es maciza. ${fuera.length ? `Fuera: ${fuera.map(x => x.nivel).join(', ')}.` : 'Todos los niveles quedan dentro.'}`))));

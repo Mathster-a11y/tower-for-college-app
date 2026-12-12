@@ -8,6 +8,7 @@ import { estado, fmt } from './estado';
 import { h, kpi, seccion, type H } from './comp';
 import { datos201De } from '../engine/metodos/cirsoc';
 import { graficoAltura, type Tam } from './diagramas';
+import { graficoModos } from './graficosCalculo';
 import contrasteResumen from '../engine/contraste_resumen.json';
 
 const fem = () => estado.calculo.fem;
@@ -82,6 +83,7 @@ export function centroRigidezFem(c: H, tam: Tam) {
   c.append(graficoAltura({ titulo: `Deriva de servicio del modelo FEM, viento ${estado.dir} (borde más desfavorable)`, eje: 'desplazamiento', unidad: 'mm',
     series: [{ nombre: 'desplazamiento', color: 'deformada', tipo: 'linea', puntos: der.z.map((z, i) => ({ z: z + zPB, x: der.d[i] * 1000, nivel: nombre(z) })) }],
     referencias: [{ x: (der.h / lim) * 1000, texto: `h/${lim}` }] }, tam));
+  c.append(graficoModos(r, estado.proyecto, tam));
 }
 
 /** Rototrasl. (FEM): reparto del modelo contra el de la planilla */
