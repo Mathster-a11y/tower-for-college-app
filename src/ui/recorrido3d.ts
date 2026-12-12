@@ -69,10 +69,20 @@ export class Caminante {
   /** hacia dónde mira: giro en planta (rad, 0 = +y de la planta, hacia el viento A) y cabeceo (rad, + arriba) */
   rumbo = 0; cabeceo = 0;
   private piso: ReturnType<typeof pisoParaCaminar> | null = null;
+  private i = 0;
   entrar(p: Proyecto, i: number) {
+    this.i = i;
     this.piso = pisoParaCaminar(p, i);
     const q = this.piso.inicio();
     this.x = q.x; this.y = q.y; this.z = this.piso.z; this.cabeceo = 0;
+  }
+  /** el proyecto cambió (se movió un muro, se agregó un ascensor): se rehace el piso; si donde estaba ya no se puede
+   *  estar (quedó adentro de un muro), vuelve al punto de partida */
+  refrescar(p: Proyecto) {
+    if (this.i >= p.niveles.length) this.i = p.niveles.length - 1;
+    this.piso = pisoParaCaminar(p, this.i);
+    this.z = this.piso.z;
+    if (!(this.piso.libre({ x: this.x, y: this.y }) > MARGEN)) { const q = this.piso.inicio(); this.x = q.x; this.y = q.y; }
   }
   /** avanza «adelante» m hacia donde mira y «costado» m a la derecha, si no choca (prueba también cada eje solo: se desliza por las paredes) */
   mover(adelante: number, costado: number) {

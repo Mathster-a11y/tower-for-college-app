@@ -293,6 +293,15 @@ describe('marcos en las piezas curvas (pedido del usuario, 12/12)', () => {
     const p = conTramo('curva', true, circulo(5, 24));
     expect(montantesPB(p)).toBe(Math.ceil((2 * Math.PI * 5 * Math.cos(Math.PI / 24)) / 1.5));
   });
+  it('una Bézier larga y poco curvada (en S) también es vidrio curvo: suave y con un marco cada módulo', () => {
+    // un lado de 24 m en S (tangentes de punta paralelas: antes quedaba en 8 tramos de 3 m, cada uno con su marco)
+    const v = [{ x: -12, y: -6, c1: { x: -4, y: -3 }, c2: { x: 4, y: -9 } }, { x: 12, y: -6 }, { x: 12, y: 6 }, { x: -12, y: 6 }];
+    const p = conTramo('plana', true, v);
+    const pts = bandasFachada(p)[0].a, enS = pts.filter(q => q.y < -5.5 && q.y > -8 && Math.abs(q.x) < 11.9);
+    expect(enS.length).toBeGreaterThan(60);                                   // tramos de 25 cm como mucho (antes, 8 en todo el lado)
+    const per = 24.6 + 12 + 24 + 12;
+    expect(montantesPB(p)).toBeLessThan(per / 1.5 + 8);
+  });
   it('las esquinas de verdad siguen teniendo montante (rectángulo con un chaflán)', () => {
     const p = conTramo('curva', true, [{ x: -10, y: -5 }, { x: 8, y: -5 }, { x: 10, y: -3 }, { x: 10, y: 5 }, { x: -10, y: 5 }]);
     const b = bandasFachada(p), r = calcularPaneleria(b, pn);

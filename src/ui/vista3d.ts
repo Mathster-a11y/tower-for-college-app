@@ -430,7 +430,9 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     medidas = { B, L, h, top, fondoCota };
     // la etapa «Vista 3D»: estilo, cortes y cámara (la cámara cambia de proyección o de punto de vista: se encuadra)
     if (op.presentacion) {
-      const pr = op.presentacion();
+      // adentro de un piso, la torre entera y junta: sin corte, sin pisos separados, sin render parcial ni aislar
+      const pr0 = op.presentacion();
+      const pr: Presentacion3D = caminante ? { ...pr0, corte: { ...pr0.corte, tipo: 'no' }, separar: 0, parcial: { ...pr0.parcial, activo: false }, aislar: { ...pr0.aislar, modo: 'no' } } : pr0;
       const { extra, refs } = aplicarPresentacion({ grupo, renderer, sol, medidas: { B, L, top, fondoCota }, corr: corrimientoActual,
         colores: { tinta: css('--ink', '#222'), poche: css('--ink', '#2b2f33'), plano: css('--deformada', '#2a9d5c'), suave: css('--ink2', '#5f6b76'), fondo: css('--lienzo', '#ffffff'), acento: css('--corte', '#7f77dd') } }, pr);
       // pisos separados: la torre crece (el encuadre la toma entera)
@@ -440,7 +442,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const claveCam = `${pr.proyeccion}|${pr.vista}|${pr.corte.tipo}|${pr.corte.tipo === 'planta' ? pr.corte.z.toFixed(1) : ''}|${pr.separar}|${refs ? `r${refs.min.y.toFixed(0)}` : ''}`;
       if (claveCam !== camaraPres) { camaraPres = claveCam; encuadre = ''; }
     }
-    if (caminante) { opacarLosas(); caminante.aplicar(camara); }
+    if (caminante) { caminante.refrescar(estado.proyecto); opacarLosas(); caminante.aplicar(camara); }
     else if (clave !== encuadre) { encuadrar(); encuadre = clave; }
     rotular();
   }
@@ -1100,7 +1102,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     cam = camara; controles.object = camara; controles.enabled = false; anim = null;
     camara.fov = 70; camara.near = 0.05; camara.far = 2000; camara.updateProjectionMatrix();
     ultimoPaso = performance.now();
-    opacarLosas(); caminante.aplicar(camara); pedirCuadro();
+    construir();
   }
   /** adentro, las losas opacas (traslúcidas se veían los pisos de arriba y de abajo a través del techo y del piso) */
   function opacarLosas() {

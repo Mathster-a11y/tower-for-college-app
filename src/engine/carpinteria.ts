@@ -75,6 +75,30 @@ function comunLosasSin(a: Vertice[], b: Vertice[]): Comun {
   const r = ri.map(q => q.map(p => ({ x: +p.x.toFixed(4), y: +p.y.toFixed(4) })));
   return { v: r[0] ?? [], piezas: r, exacto: true };
 }
+/**
+ * el contorno de la fachada pasado a puntos: los arcos cada 3° y las Bézier en tramos de a lo sumo 25 cm (con 3° de
+ * giro entre sus tangentes de punta, una Bézier larga y poco curvada, o en S, quedaba en 8 tramos: poligonal y con un
+ * marco en cada arista). Así toda curva es vidrio curvo, con un montante cada módulo.
+ */
+export function puntosFachada(v: Vertice[]): Punto[] {
+  const out: Punto[] = [];
+  v.forEach((a, i) => {
+    const b = v[(i + 1) % v.length];
+    if (a.c1 && a.c2) {
+      const c1 = a.c1, c2 = a.c2;
+      const L = Math.hypot(c1.x - a.x, c1.y - a.y) + Math.hypot(c2.x - c1.x, c2.y - c1.y) + Math.hypot(b.x - c2.x, b.y - c2.y);
+      const n = Math.max(puntosSilueta([a, { x: b.x, y: b.y }], 3).length - 1, Math.ceil(L / 0.25), 8);
+      for (let k = 0; k < n; k++) {
+        const t = k / n, u = 1 - t;
+        out.push({ x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x, y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y });
+      }
+      return;
+    }
+    out.push(...puntosSilueta([a, { x: b.x, y: b.y }], 3).slice(0, -1));
+  });
+  return out;
+}
+
 // ------------------------------------------------------------------ facetas: la carpintería plana
 const curvo = (q: Vertice) => !!(q.c1 && q.c2) || Math.abs(q.b ?? 0) > 1e-9;
 /** largo de un lado (con su arco o su Bézier) */
@@ -306,7 +330,7 @@ export function bandasFachada(p: Proyecto, _preparar?: unknown): BandaFachada[] 
     // los arcos y las curvas hechas puntos quedan suaves (cada 3°): son vidrio curvo, con un montante cada módulo a lo
     // largo de la curva y no en cada arista (calcularPaneleria); los lados rectos, paños planos
     void plana;
-    return ccwP(puntosSilueta(v, 3));
+    return ccwP(puntosFachada(v));
   };
   let k = 0;
   while (k + 1 < nivs.length) {
@@ -558,7 +582,8 @@ function sinMarcoDeCurvas(bandas: BandaFachada[], rep: Reparto): Set<string> {
   bandas.forEach(bd => { anillo(bd.a); if (bd.b !== bd.a) anillo(bd.b); });
   return out;
 }
-const clavePunto = (q: Punto) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`;
+// (al centímetro: los puntos de la grilla de una cara se recalculan desde el plano y pueden diferir en décimas de mm)
+const clavePunto = (q: Punto) => `${q.x.toFixed(2)},${q.y.toFixed(2)}`;
 
 function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter: number, res: ResultadoPaneleria, vistos: Set<string>, zTope: number, tol: number, dt = 0, np = 0) {
   const sinMarco = sinMarcoDeCurvas(bandas, rep);

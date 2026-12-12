@@ -1781,7 +1781,8 @@ export function montarPlanta(cont: HTMLElement) {
   const bCalar = document.createElement('button');
   bCalar.type = 'button'; bCalar.textContent = 'Calar';
   bCalar.title = 'Abrir un vano en un tabique o en una cara de un núcleo: tocá el muro donde va el vano. Puerta con dintel (los dos tramos siguen trabajando juntos) o hueco de toda la altura.';
-  bCalar.addEventListener('click', () => ponerModo(modo === 'calar' ? 'mover' : 'calar'));
+  // (desde «Artefactos», Calar vuelve a calar muros; si ya se estaba calando, sale)
+  bCalar.addEventListener('click', () => { if (modo === 'calar' && calQue === 'losa' && huecoTipo !== 'hueco') { calQue = 'muro'; huecoTipo = 'hueco'; losaIni = null; armarPanelCal(); dibujar(); return; } ponerModo(modo === 'calar' ? 'mover' : 'calar'); });
   // artefactos (ascensores y plenos): la misma herramienta de calar la losa, con el tipo elegido
   const bArt = document.createElement('button');
   bArt.type = 'button'; bArt.textContent = 'Artefactos';
@@ -1959,7 +1960,9 @@ export function montarPlanta(cont: HTMLElement) {
   let previaCalar: { id: string; q: Punto } | null = null;
   function armarPanelCal() {
     panelCal.replaceChildren();
-    bArt.setAttribute('aria-pressed', String(modo === 'calar' && calQue === 'losa' && huecoTipo !== 'hueco'));
+    // uno solo apretado: Artefactos con un ascensor o un pleno, Calar con lo demás
+    const art = modo === 'calar' && calQue === 'losa' && huecoTipo !== 'hueco';
+    bArt.setAttribute('aria-pressed', String(art)); bCalar.setAttribute('aria-pressed', String(modo === 'calar' && !art));
     const que = document.createElement('div'); que.className = 'seg seg-chico'; que.setAttribute('role', 'group');
     ([['muro', 'Muro (vano)'], ['losa', 'Losa (hueco)']] as const).forEach(([k, t]) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', String(calQue === k));

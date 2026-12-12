@@ -26,3 +26,17 @@ describe('artefactos: ascensores y plenos (pedido del usuario, 12/12)', () => {
     expect(calcularProyecto(p).error ?? null).toBeNull();
   });
 });
+
+describe('artefactos en el Excel del proyecto', () => {
+  it('el tipo (ascensor o pleno) va y vuelve con la tabla de huecos', async () => {
+    const { proyectoDesdeTablas, tablasProyecto } = await import('../xlsx/proyectoTablas');
+    const { escribirLibro, leerLibro } = await import('../xlsx/tablas');
+    const p = ejemploGuia();
+    const hs = p.huecosLosa = [] as NonNullable<typeof p.huecosLosa>;
+    hs.push(nuevoArtefacto(hs, 'ascensor', rectanguloMinimo({ x: 0, y: 0 }, { x: 2, y: 2 }, LADO_MIN_ASCENSOR)));
+    hs.push(nuevoArtefacto(hs, 'pleno', rectanguloMinimo({ x: 4, y: 0 }, { x: 5, y: 1 }, 0.1)));
+    hs.push(nuevoArtefacto(hs, 'hueco', rectanguloMinimo({ x: 6, y: 0 }, { x: 8, y: 3 }, 0.1)));
+    const r = proyectoDesdeTablas(await leerLibro(await escribirLibro(tablasProyecto(p))), ejemploGuia())!;
+    expect(r.proyecto.huecosLosa!.map(h => h.tipo ?? 'hueco')).toEqual(['ascensor', 'pleno', 'hueco']);
+  });
+});

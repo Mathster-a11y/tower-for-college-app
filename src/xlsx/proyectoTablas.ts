@@ -257,7 +257,7 @@ export function tablasProyecto(p: Proyecto): Tabla[] {
   out.push({ nombre: T.contornos, anchos: [12, 14, 8, 6, 10, 10, 10, 9, 9, 9, 9], filas: cont });
   out.push({ nombre: T.grupos, anchos: [10, 18, 10, 10, 8, 12, 9, 9, 10, 8, 14, 8], filas: [['Grupo', 'Nombre', 'Dentro de', 'Bloqueado', 'Oculto', 'Componente', 'Ubic. x (m)', 'Ubic. y (m)', 'Giro (× 90°)', 'Espejo', 'Ref. componente', 'Fijo'],
     ...(p.grupos ?? []).map(g => [g.id, g.nombre, g.padre ?? null, b2s(g.bloq), b2s(g.oculto), g.comp ?? null, g.T?.x ?? null, g.T?.y ?? null, g.T ? g.T.g : null, g.T ? (g.T.e ? SI : 'no') : null, g.cref ?? null, b2s(g.fijo)] as Valor[])] });
-  out.push({ nombre: T.huecos, anchos: [10, 18, 12, 12], filas: [['Hueco', 'Nombre', 'Desde (m)', 'Hasta (m)'], ...(p.huecosLosa ?? []).map(h => [h.id, h.nombre, h.zDesde ?? null, h.zHasta ?? null] as Valor[])] });
+  out.push({ nombre: T.huecos, anchos: [10, 18, 12, 12, 12], filas: [['Hueco', 'Nombre', 'Desde (m)', 'Hasta (m)', 'Tipo'], ...(p.huecosLosa ?? []).map(h => [h.id, h.nombre, h.zDesde ?? null, h.zHasta ?? null, h.tipo ?? null] as Valor[])] });
   out.push({ nombre: T.caminos, anchos: [10, 18, 9], filas: [['Camino', 'Nombre', 'Cerrado'], ...(p.caminos ?? []).map(c => [c.id, c.nombre, c.cerrado ? SI : 'no'] as Valor[])] });
   out.push({ nombre: T.cotas, anchos: [8, 10, 9, 9, 9, 10, 8, 9, 9, 10, 8], filas: [['Cota', 'Tipo', 'Desfase (m)', 'A x (m)', 'A y (m)', 'A muro', 'A punto', 'B x (m)', 'B y (m)', 'B muro', 'B punto'],
     ...(p.cotas ?? []).map(c => [c.id, c.tipo, c.d, c.a.x, c.a.y, c.a.ref?.id ?? null, c.a.ref?.k ?? null, c.b.x, c.b.y, c.b.ref?.id ?? null, c.b.ref?.k ?? null] as Valor[])] });
@@ -435,6 +435,8 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
     const de = num(g('Desde (m)')), ha = num(g('Hasta (m)'));
     if (de !== null) h.zDesde = de;
     if (ha !== null) h.zHasta = ha;
+    const tp = txt(g('Tipo')).toLowerCase();
+    if (tp === 'ascensor' || tp === 'pleno') h.tipo = tp;
     h.v = (anillo('hueco de losa', h.id) ?? []).map(q => ({ x: q.x, y: q.y }));
     return h;
   });
