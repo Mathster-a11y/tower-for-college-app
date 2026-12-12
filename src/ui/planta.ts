@@ -1072,7 +1072,7 @@ export function montarPlanta(cont: HTMLElement) {
               const w = document.createElement('div'); w.className = 'campo-esq regla-grilla';
               const sg = document.createElement('div'); sg.className = 'seg chico'; sg.setAttribute('role', 'group'); sg.setAttribute('aria-label', 'Tolerancia de alabeo');
               const act = pn.alabeoMax === -1 ? 'libre' : (pn.alabeoMax ?? 0.005) > 0.0075 ? 'frio' : 'plano';
-              ([['plano', 'Plano · 5 mm', 'Cada paño plano: hasta 5 mm fuera del plano', 0.005], ['frio', 'Curvado en frío · 15 mm', 'Vidrio plano curvado en obra sobre el marco: hasta 15 mm', 0.015], ['libre', 'Libre', 'Sin límite (vidrio curvo de fábrica)', -1]] as const).forEach(([k, t, ti, v]) => {
+              ([['plano', 'Plano', 'Plano · 5 mm: cada paño plano, hasta 5 mm fuera del plano', 0.005], ['frio', 'En frío', 'Curvado en frío · 15 mm: vidrio plano curvado en obra sobre el marco, hasta 15 mm', 0.015], ['libre', 'Libre', 'Sin límite (vidrio curvo de fábrica)', -1]] as const).forEach(([k, t, ti, v]) => {
                 const x = boton(t, () => ponerPn(q => { if (v === 0.005) delete q.alabeoMax; else q.alabeoMax = v; }), ti); x.setAttribute('aria-pressed', String(act === k)); sg.append(x);
               });
               w.append('alabeo ', sg); return w;
@@ -4194,10 +4194,10 @@ export function montarPlanta(cont: HTMLElement) {
     // avisos y las cartas del costado bajan para no taparla
     // si la barra no entra en una línea, las herramientas quedan solo con su ícono
     barra.classList.remove('compacta', 'envuelta');
-    // dos renglones de grupos, o una línea más ancha que el lugar (se metía debajo de las cartas): solo íconos; y si así
-    // tampoco entra, en dos renglones
+    // dos renglones de grupos: solo íconos; una línea más ancha que el lugar (se metía debajo de las cartas): dos
+    // renglones, con los nombres (se leen mejor que los íconos solos)
     const desborda = () => barra.scrollWidth > barra.clientWidth + 2;
-    if (barra.getBoundingClientRect().height > 80 || desborda()) barra.classList.add('compacta');
+    if (barra.getBoundingClientRect().height > 80) barra.classList.add('compacta');
     if (desborda()) barra.classList.add('envuelta');
     // la barra de herramientas va debajo de la tira de pasos
     { const pr = pasos.getBoundingClientRect(); barra.style.top = pr.height ? `${Math.round(pr.bottom - R.top + 4)}px` : ''; }

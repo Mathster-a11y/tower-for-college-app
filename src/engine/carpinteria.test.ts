@@ -254,7 +254,10 @@ describe('panelería: dintel, parteluces y marcos (pedido del usuario, 30/11)', 
     expect(con.opacos.area + con.vidrio.area).toBeCloseTo(sin.opacos.area + sin.vidrio.area, 3);
     // dos parteluces por paño de vidrio, cada uno del alto de su paño
     expect(sin.secundarios.length).toBe(0);
-    expect(con.secundarios.length).toBe(2 * con.vidrio.n);
+    // (los paños angostos de las esquinas curvas, vidrio curvo, no llevan parteluces)
+    expect(con.secundarios.length).toBeGreaterThan(0);
+    expect(con.secundarios.length).toBeLessThanOrEqual(2 * con.vidrio.n);
+    expect(con.secundarios.length % 2).toBe(0);
     con.secundarios.forEach(([a, c]) => expect(Math.abs(c.z - a.z)).toBeGreaterThan(0.2));
   });
 });
@@ -271,22 +274,20 @@ describe('marcos en las piezas curvas (pedido del usuario, 12/12)', () => {
   };
   // montantes en un piso: los de la banda de PB
   const montantesPB = (p: ReturnType<typeof ejemploGuia>) => { const b = bandasFachada(p), r = calcularPaneleria(b, pn); return r.montantes.filter(([a, c]) => Math.min(a.z, c.z) >= b[0].z0 - 1e-6 && Math.max(a.z, c.z) <= b[0].z1 + 1e-6).length; };
-  it('plana y fija con esquinas en arco: una faceta por módulo, no un marco cada 3°', () => {
+  it('plana y fija con esquinas en arco: la curva queda suave (vidrio curvo) y lleva un marco cada módulo, no cada 3°', () => {
     // rectángulo de 30 × 16 con las cuatro esquinas redondeadas (R 3,6)
     const v = [{ x: -15, y: -4.4, b: 0.4142 }, { x: -11.4, y: -8 }, { x: 11.4, y: -8, b: 0.4142 }, { x: 15, y: -4.4 }, { x: 15, y: 4.4, b: 0.4142 }, { x: 11.4, y: 8 }, { x: -11.4, y: 8, b: 0.4142 }, { x: -15, y: 4.4 }];
     const p = conTramo('plana', true, v);
     const pts = bandasFachada(p)[0].a;
-    // los arcos (5,65 m cada uno) en 4 facetas: 4 lados rectos + 4 × 4 facetas
-    expect(pts.length).toBe(20);
+    // los arcos siguen pasados a puntos cada 3° (la curva se ve suave)
+    expect(pts.length).toBeGreaterThan(100);
     const per = 2 * (22.8 + 8.8) + 2 * Math.PI * 3.6;
     expect(montantesPB(p)).toBeLessThan(per / 1.5 + 12);
   });
-  it('plana con un círculo hecho puntos (de CAD): facetas de un módulo como mucho', () => {
+  it('plana con un círculo hecho puntos (de CAD): suave, con un marco cada módulo como mucho', () => {
     const p = conTramo('plana', true, circulo(6, 120));
-    const pts = bandasFachada(p)[0].a, lado = pts.map((q, i) => Math.hypot(pts[(i + 1) % pts.length].x - q.x, pts[(i + 1) % pts.length].y - q.y));
-    expect(pts.length).toBe(Math.ceil((2 * Math.PI * 6) / 1.5));
-    lado.forEach(l => expect(l).toBeLessThanOrEqual(1.5 + 1e-6));
-    expect(montantesPB(p)).toBe(pts.length);
+    expect(bandasFachada(p)[0].a).toHaveLength(120);
+    expect(montantesPB(p)).toBe(Math.ceil((2 * Math.PI * 6 * Math.cos(Math.PI / 120)) / 1.5));
   });
   it('curva con un círculo de 24 lados (importado): montantes cada módulo, no en cada arista', () => {
     const p = conTramo('curva', true, circulo(5, 24));

@@ -487,7 +487,7 @@ export function montarColocar(api: ApiPlanta) {
     // matrices
     panel.append(sub('Matriz'));
     const seg = mk('div', '', 'seg chico col-seg');
-    ([['rect', 'Rectangular'], ['polar', 'Polar'], ['camino', 'Sobre camino']] as const).forEach(([k, t]) => { const b = boton(t, '', () => { op.matriz = k; armar(); }); b.setAttribute('aria-pressed', String(op.matriz === k)); seg.append(b); });
+    ([['rect', 'Rectangular'], ['polar', 'Polar'], ['camino', 'Camino']] as const).forEach(([k, t]) => { const b = boton(t, k === 'camino' ? 'Matriz sobre un camino' : '', () => { op.matriz = k; armar(); }); b.setAttribute('aria-pressed', String(op.matriz === k)); seg.append(b); });
     panel.append(seg);
     if (op.matriz === 'rect') {
       panel.append(fila(campoN('filas', op.filas, v => { op.filas = v; }, 36), campoN('col.', op.cols, v => { op.cols = v; }, 36)));

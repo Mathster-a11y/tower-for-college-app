@@ -59,13 +59,13 @@ export interface ContextoRef {
 // ------------------------------------------------------------------------------------------------ texto y líneas
 /** un texto como un rectángulo plano con su textura (alto en m); con un halo del color del fondo para que se lea */
 function texto(t: string, alto: number, color: string, fondo: string, negrita = false): THREE.Mesh {
-  const px = 64, cv = document.createElement('canvas'), cx = cv.getContext('2d')!;
+  const px = 96, cv = document.createElement('canvas'), cx = cv.getContext('2d')!;
   const fuente = letraLienzo(px, negrita ? 600 : 400);
   cx.font = fuente;
   const w = Math.ceil(cx.measureText(t).width) + 24, hh = Math.ceil(px * 1.3);
   cv.width = w; cv.height = hh;
   cx.font = fuente; cx.textBaseline = 'middle'; cx.textAlign = 'center'; cx.lineJoin = 'round';
-  cx.strokeStyle = fondo; cx.lineWidth = 9; cx.strokeText(t, w / 2, hh / 2);
+  cx.strokeStyle = fondo; cx.lineWidth = 12; cx.strokeText(t, w / 2, hh / 2);
   cx.fillStyle = color; cx.fillText(t, w / 2, hh / 2);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const ms = new THREE.Mesh(new THREE.PlaneGeometry((alto * w) / hh, alto), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
@@ -238,7 +238,7 @@ function referenciasPlanta(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
     flecha(g, pl, xA, yInf - h * 1.4, xA, yInf + h * 1.4, h, col.acento); g.add(poner(pl, texto('viento A', h * 0.75, col.acento, col.fondo), xA + h * 2.6, yInf));
     flecha(g, pl, xB, yInf, xB + h * 3, yInf, h, col.acento); g.add(poner(pl, texto('viento B', h * 0.75, col.acento, col.fondo), xB + h * 5.6, yInf));
   }
-  if (on('titulo')) g.add(poner(pl, texto(`Planta ${nv.nombre} · NPT ${nivelTxt(nv.cota)} · corte a ${nivelTxt(z)}`, h * 1.5, col.tinta, col.fondo, true), (caja.x0 + caja.x1) / 2, yInf - h * (on('material') || on('orientacion') ? 3.4 : 1.2)));
+  if (on('titulo')) g.add(poner(pl, texto(`Planta ${nv.nombre} · NPT ${nivelTxt(nv.cota)} · corte a ${nivelTxt(z)}`, h * 1.15, col.tinta, col.fondo, true), (caja.x0 + caja.x1) / 2, yInf - h * (on('material') || on('orientacion') ? 3.4 : 1.2)));
 }
 
 function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => boolean) {
@@ -252,14 +252,14 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
   const losas = p.niveles.flatMap((n, i) => n.sinLosa ? [] : cortes(discretizarCurva(plantaDeNivel(p, i).silueta).map(q => ({ x: q.x + (n.dx ?? 0), y: q.y + (n.dy ?? 0) })), k.eje, k.pos).map(([s0, s1]) => ({ n, s0, s1 })));
   const ss = [...ms.flatMap(x => [x.s0, x.s1]), ...losas.flatMap(x => [x.s0, x.s1])];
   if (!ss.length) return;
-  const H = zTop - zFund, h = Math.min(3, Math.max(0.35, H / 55));
+  const H = zTop - zFund, h = Math.min(2.2, Math.max(0.3, H / 75));
   // «izquierda» y «derecha» de quien mira el corte, en la coordenada s del plano
   const sgn = pl.derecha.dot(k.eje === 'x' ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(1, 0, 0)) >= 0 ? 1 : -1;
   const sIzq = sgn > 0 ? Math.min(...ss) : Math.max(...ss), sDer = sgn > 0 ? Math.max(...ss) : Math.min(...ss);
   const izq = (d: number) => sIzq - sgn * d, der = (d: number) => sDer + sgn * d;
   const cotas = [...new Set(p.niveles.map(n => +n.cota.toFixed(4)))].sort((a, b) => a - b);
   // una cota por piso; el texto, del tamaño que entra en el piso más bajo (no se pisan)
-  const pisos = alturasDePiso(cotas), hMin = Math.min(...pisos.map(t => t.hp), Infinity), hc = Math.min(h * 0.8, hMin * 0.5);
+  const pisos = alturasDePiso(cotas), hMin = Math.min(...pisos.map(t => t.hp), Infinity), hc = Math.min(h * 0.7, hMin * 0.3);
   const rot = sgn > 0 ? Math.PI / 2 : -Math.PI / 2, tq = h * 0.4;
   const tope = (s: number, z: number) => [pl.a3(s - tq, z - tq), pl.a3(s + tq, z + tq)];
   // alturas de piso: una cadena a la izquierda
@@ -271,8 +271,7 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
     pisos.forEach(t => {
       const tm = texto(fmt(t.hp), hc, col.tinta, col.fondo);
       // si no entra a lo largo del tramo, va derecho al lado
-      const entra = (tm.userData.ancho as number) < (t.z1 - t.z0) * 0.95;
-      g.add(poner(pl, tm, entra ? s - sgn * h * 0.6 : s - sgn * ((tm.userData.ancho as number) / 2 + h * 0.4), (t.z0 + t.z1) / 2, entra ? rot : 0));
+      g.add(poner(pl, tm, s - sgn * hc * 0.75, (t.z0 + t.z1) / 2, rot));
     });
   }
   if (on('alturaTotal')) {
@@ -292,7 +291,7 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
       g.add(poner(pl, tm, s + sgn * (t + (tm.userData.ancho as number) / 2 + hc * 0.3), z + hc * 0.6));
     });
   }
-  if (on('niveles')) p.niveles.forEach(n => { const tm = texto(n.nombre, hc * 0.95, col.suave, col.fondo); g.add(poner(pl, tm, der(h * 0.6 + (tm.userData.ancho as number) / 2), n.cota + hc * 0.6)); });
+  if (on('niveles')) p.niveles.forEach(n => { const tm = texto(n.nombre, hc * 0.95, col.tinta, col.fondo); g.add(poner(pl, tm, der(h * 0.6 + (tm.userData.ancho as number) / 2), n.cota + hc * 0.6)); });
   // nombres de los muros cortados: arriba de cada uno, en filas que no se pisan, con una línea hasta el muro
   const rotulos = (lista: { u: number; zBase: number; t: string; color: string; negrita: boolean }[], base: number, hacia: 1 | -1, alto: number): number => {
     const xs = lista.map(x => { const tm = texto(x.t, alto, x.color, col.fondo, x.negrita); return { ...x, tm, ancho: tm.userData.ancho as number }; });
@@ -318,25 +317,32 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
   }
   if (on('espesores')) {
     const l = losas.find(x => Math.abs(x.n.cota) < 1e-6) ?? losas[0];
-    if (l) { const tm = texto('losa e 0,20', h * 0.7, col.suave, col.fondo); g.add(poner(pl, tm, (sgn > 0 ? Math.max(l.s0, l.s1) : Math.min(l.s0, l.s1)) - sgn * ((tm.userData.ancho as number) / 2 + h * 0.4), l.n.cota + h * 0.6)); }
+    if (l) { const tm = texto('losa e 0,20', h * 0.6, col.tinta, col.fondo); g.add(poner(pl, tm, (sgn > 0 ? Math.max(l.s0, l.s1) : Math.min(l.s0, l.s1)) - sgn * ((tm.userData.ancho as number) / 2 + h * 0.4), l.n.cota + h * 0.6)); }
     // el espesor de los muros cortados de canto (angostos): al pie de cada uno
     ms.filter(x => x.s1 - x.s0 < 1.2).forEach(x => g.add(poner(pl, texto(fmt(x.s1 - x.s0), h * 0.55, col.suave, col.fondo), (x.s0 + x.s1) / 2, x.z0 + h * 2.2, Math.PI / 2)));
   }
   if (on('ejes')) {
-    const yG = abajo - h * 1.2;
-    let alguno = false;
-    (p.guias ?? []).filter((x): x is GuiaRecta => x.t === 'recta' && !!x.eje).forEach(e => {
-      // dónde la recta del eje cruza el plano del corte (x = pos o y = pos)
-      const a = (e.ang * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
-      const d = k.eje === 'x' ? ux : uy; if (Math.abs(d) < 0.2) return;
-      const t = (k.pos - (k.eje === 'x' ? e.p.x : e.p.y)) / d, s = k.eje === 'x' ? e.p.y + t * uy : e.p.x + t * ux;
-      const tr: THREE.Vector3[] = []; const z0 = yG + h * 0.9, z1 = zTop + h * 2, paso = h * 2;
-      alguno = true;
-      for (let z = z0; z < z1; z += paso) tr.push(pl.a3(s, z), pl.a3(s, Math.min(z1, z + paso * 0.6)));
-      g.add(lineas(tr, col.suave, 0.6));
-      globo(g, pl, s, yG, e.eje!, h, col);
-    });
-    if (alguno) abajo = yG - h * 1.3;
+    // dónde cada recta de eje cruza el plano del corte (x = pos o y = pos)
+    const ejes = (p.guias ?? []).filter((x): x is GuiaRecta => x.t === 'recta' && !!x.eje).flatMap(e => {
+      const a = (e.ang * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), d = k.eje === 'x' ? ux : uy;
+      if (Math.abs(d) < 0.2) return [];
+      const t = (k.pos - (k.eje === 'x' ? e.p.x : e.p.y)) / d;
+      return [{ s: k.eje === 'x' ? e.p.y + t * uy : e.p.x + t * ux, nombre: e.eje! }];
+    }).sort((a, b) => a.s - b.s);
+    if (ejes.length) {
+      // el globo, del tamaño que entra entre dos ejes; si quedaría muy chico, alternados en dos filas
+      const gap = Math.min(Infinity, ...ejes.slice(1).map((e, i) => e.s - ejes[i].s));
+      const dosFilas = gap * 0.46 < h * 0.6, r = Math.min(h * 0.9, gap * (dosFilas ? 0.9 : 0.46));
+      const yG = abajo - r * 1.4;
+      ejes.forEach((e, i) => {
+        const v = yG - (dosFilas && i % 2 ? r * 2.3 : 0);
+        const tr: THREE.Vector3[] = []; const z0 = v + r, z1 = zTop + h * 2, paso = h * 2;
+        for (let z = z0; z < z1; z += paso) tr.push(pl.a3(e.s, z), pl.a3(e.s, Math.min(z1, z + paso * 0.6)));
+        g.add(lineas(tr, col.suave, 0.6));
+        globo(g, pl, e.s, v, e.nombre, r / 0.9, col);
+      });
+      abajo = yG - r * (dosFilas ? 3.6 : 1.4);
+    }
   }
   if (on('orientacion')) {
     const mira = k.eje === 'y' ? (k.lado === -1 ? 'desde el −y (cara A)' : 'desde el +y (cara A′)') : (k.lado === -1 ? 'desde el −x (cara B)' : 'desde el +x (cara B′)');
@@ -344,7 +350,7 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
     abajo -= h * 1.6;
   }
   if (on('material')) { leyenda(g, pl, sIzq + sgn * h, abajo - h * 0.8, h, col, true, sgn); abajo -= h * 1.8; }
-  if (on('titulo')) g.add(poner(pl, texto(`Corte ${k.eje === 'y' ? 'longitudinal' : 'transversal'} · ${k.eje} = ${fmt(k.pos)}`, h * 1.5, col.tinta, col.fondo, true), (sIzq + sDer) / 2, abajo - h * 1.2));
+  if (on('titulo')) g.add(poner(pl, texto(`Corte ${k.eje === 'y' ? 'longitudinal' : 'transversal'} · ${k.eje} = ${fmt(k.pos)}`, h * 1.15, col.tinta, col.fondo, true), (sIzq + sDer) / 2, abajo - h * 1.2));
 }
 
 // ------------------------------------------------------------------------------------------------ piezas del dibujo

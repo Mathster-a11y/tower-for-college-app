@@ -303,13 +303,10 @@ export function bandasFachada(p: Proyecto, _preparar?: unknown): BandaFachada[] 
   // cada punto de la curva (con facetas de 3° casi todo era marco)
   const anillo = (i: number, plana: boolean): Punto[] => {
     const v = contorno(i);
-    if (!plana) return ccwP(puntosSilueta(v, 3));
-    // con arcos, las facetas de «facetar» (las mismas en los pisos de igual forma). Sin arcos: si la calculó un tramo
-    // plano ya viene facetada (se deja, así las facetas de los pisos siguen paralelas); si es fija o hecha a mano, una
-    // curva hecha puntos se pasa a facetas de un módulo
-    if (v.some(curvo)) return ccwP(puntosSilueta(facetar(v, mod), 3));
-    const calculada = !p.carpinteriaFija && !p.niveles[i].carpManual && !!p.niveles[i].carpinteria?.length;
-    return calculada ? ccwP(puntosSilueta(v, 3)) : refacetar(ccwP(puntosSilueta(v, 3)), mod);
+    // los arcos y las curvas hechas puntos quedan suaves (cada 3°): son vidrio curvo, con un montante cada módulo a lo
+    // largo de la curva y no en cada arista (calcularPaneleria); los lados rectos, paños planos
+    void plana;
+    return ccwP(puntosSilueta(v, 3));
   };
   let k = 0;
   while (k + 1 < nivs.length) {
@@ -429,9 +426,9 @@ function giroEn(r: Punto[], i: number): number {
  * (menos de un módulo). Una curva pasada a puntos cada 3° (o importada de CAD cada 10° o 15°) no es una fila de
  * esquinas; las esquinas de verdad (90°, un chaflán) y las facetas de un módulo quedan como esquinas.
  */
-function puntosDeCurva(r: Punto[], modulo: number): boolean[] {
+function puntosDeCurva(r: Punto[], modulo: number, f = 0.999): boolean[] {
   const n = r.length, L = r.map((q, i) => Math.hypot(r[(i + 1) % n].x - q.x, r[(i + 1) % n].y - q.y));
-  return r.map((_, i) => { const g = giroEn(r, i); return g > 1e-4 && g <= (25 * Math.PI) / 180 && L[i] < 0.999 * modulo && L[(i - 1 + n) % n] < 0.999 * modulo; });
+  return r.map((_, i) => { const g = giroEn(r, i); return g > 1e-4 && g <= (25 * Math.PI) / 180 && L[i] < f * modulo && L[(i - 1 + n) % n] < f * modulo; });
 }
 /** los tramos de curva hechos puntos, en facetas parejas de un módulo como mucho (las esquinas quedan donde están) */
 export function refacetar(r: Punto[], modulo: number): Punto[] {
@@ -543,7 +540,28 @@ const clave = (a: P3, b: P3) => { const r = (x: number) => Math.round(x * 1000) 
  * horizontales en cada losa, el antepecho y los intermedios. Cada paño es el rectángulo de la grilla recortado por el
  * borde de la cara (en un borde inclinado queda un trapecio o un triángulo): siempre plano.
  */
+/**
+ * los puntos de las curvas (vidrio curvo) que no llevan montante: en cada anillo, los vértices que son puntos de una
+ * curva salvo los que caen cada módulo a lo largo de ella (los mismos que reparte montantesAnillo)
+ */
+function sinMarcoDeCurvas(bandas: BandaFachada[], rep: Reparto): Set<string> {
+  const out = new Set<string>();
+  const anillo = (r: Punto[]) => {
+    if (r.length < 4) return;
+    // solo las curvas de puntos finos (lados de menos de medio módulo): las facetas de un módulo de la carpintería
+    // «plana» son paños planos y cada una lleva su marco
+    const curva = puntosDeCurva(r, rep.modulo, 0.5);
+    if (!curva.some(Boolean)) return;
+    const con = new Set(montantesAnillo(r, rep).map(t => ((Math.round(t) % r.length) + r.length) % r.length));
+    r.forEach((q, i) => { if (curva[i] && !con.has(i)) out.add(clavePunto(q)); });
+  };
+  bandas.forEach(bd => { anillo(bd.a); if (bd.b !== bd.a) anillo(bd.b); });
+  return out;
+}
+const clavePunto = (q: Punto) => `${q.x.toFixed(3)},${q.y.toFixed(3)}`;
+
 function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter: number, res: ResultadoPaneleria, vistos: Set<string>, zTope: number, tol: number, dt = 0, np = 0) {
+  const sinMarco = sinMarcoDeCurvas(bandas, rep);
   type Cara = { q: P3[]; bd: BandaFachada };
   type Grupo = { n: { x: number; y: number; z: number }; d: number; caras: Cara[] };
   const grupos: Grupo[] = [];
@@ -584,7 +602,7 @@ function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter:
     // bordes de la cara que no comparte con otra del mismo plano: las esquinas y las aristas inclinadas son montantes
     const usos = new Map<string, number>();
     g.caras.forEach(c => c.q.forEach((p, i) => { const k = clave(p, c.q[(i + 1) % c.q.length]); usos.set(k, (usos.get(k) ?? 0) + 1); }));
-    const montante = (a: P3, b: P3) => { if (Math.abs(a.z - b.z) < 1e-6 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-4) return; const k = clave(a, b); if (vistos.has(k)) return; vistos.add(k); res.montantes.push([a, b]); res.largoMontantes += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
+    const montante = (a: P3, b: P3) => { if (Math.abs(a.z - b.z) < 1e-6 || Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-4) return; if (sinMarco.has(clavePunto(a)) && sinMarco.has(clavePunto(b))) return; const k = clave(a, b); if (vistos.has(k)) return; vistos.add(k); res.montantes.push([a, b]); res.largoMontantes += Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
     g.caras.forEach(c => {
       const poli = c.q.map(aSZ), hb = c.bd.z1 - c.bd.z0, fr = filas(hb, ap, inter, dt);
       c.q.forEach((p, i) => { const r = c.q[(i + 1) % c.q.length]; if (usos.get(clave(p, r)) === 1) montante(p, r); });
@@ -604,7 +622,8 @@ function paneleriaPlana(bandas: BandaFachada[], rep: Reparto, ap: number, inter:
           const p3 = q.map(a3), opaco = ov?.tipo === 'opaca' || frk[j].opaco;
           res.paneles.push({ p: p3, opaco, area: newell(p3).area, cara: id, sz: q.map(x => ({ s: x.s - smin, z: x.z })) });
           // parteluces: en los paños de vidrio, divisiones verticales parejas entre los dos montantes
-          if (!opaco) for (let m = 1; m <= np; m++) {
+          // (en una faceta angosta de una curva, vidrio curvo, no van: quedaría un parteluz cada pocos centímetros)
+          if (!opaco && cols[k + 1] - cols[k] >= rep.modulo * 0.5) for (let m = 1; m <= np; m++) {
             const sk = cols[k] + ((cols[k + 1] - cols[k]) * m) / (np + 1);
             const z = recortarSZ(recortarSZ(q, x => x.s - sk + 1e-7), x => sk + 1e-7 - x.s);
             if (z.length >= 2) { const lo = z.reduce((x, y) => (y.z < x.z ? y : x)), hi = z.reduce((x, y) => (y.z > x.z ? y : x)); secundario(res, a3({ s: sk, z: lo.z }), a3({ s: sk, z: hi.z })); }

@@ -2628,3 +2628,7 @@ svg .nudo-ext { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 3 2; po
   .exo3d-lateral { max-height: none; }
   .exo3d-lienzo { height: min(64vh, 640px); }
 }
+/* en las cartas de la planta, una fila de opciones que no entra pasa a dos renglones (no se sale de la carta ni corta el
+   texto de un botón); con :where no le gana a las reglas propias de cada carta */
+:where(.calco-panel, .contorno-panel) .seg { flex-wrap: wrap; }
+:where(.calco-panel, .contorno-panel) .seg > button { flex-shrink: 0; max-width: 100%; }
