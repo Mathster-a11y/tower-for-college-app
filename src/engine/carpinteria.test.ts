@@ -258,3 +258,65 @@ describe('panelería: dintel, parteluces y marcos (pedido del usuario, 30/11)', 
     con.secundarios.forEach(([a, c]) => expect(Math.abs(c.z - a.z)).toBeGreaterThan(0.2));
   });
 });
+
+describe('marcos en las piezas curvas (pedido del usuario, 12/12)', () => {
+  const circulo = (R: number, n: number) => Array.from({ length: n }, (_, k) => ({ x: R * Math.cos((2 * Math.PI * k) / n), y: R * Math.sin((2 * Math.PI * k) / n) }));
+  const pn = { modulo: 1.5, antepecho: 0.9 };
+  const conTramo = (forma: 'plana' | 'curva', fija: boolean, v: { x: number; y: number; b?: number }[]) => {
+    const p = ejemploGuia();
+    p.niveles.forEach(n => { if (n.cota >= 0) n.carpinteria = v.map(q => ({ ...q })); });
+    p.carpinteriaTramos = [{ desde: 0, modo: 'losa', forma }];
+    p.carpinteriaFija = fija;
+    return p;
+  };
+  // montantes en un piso: los de la banda de PB
+  const montantesPB = (p: ReturnType<typeof ejemploGuia>) => { const b = bandasFachada(p), r = calcularPaneleria(b, pn); return r.montantes.filter(([a, c]) => Math.min(a.z, c.z) >= b[0].z0 - 1e-6 && Math.max(a.z, c.z) <= b[0].z1 + 1e-6).length; };
+  it('plana y fija con esquinas en arco: una faceta por módulo, no un marco cada 3°', () => {
+    // rectángulo de 30 × 16 con las cuatro esquinas redondeadas (R 3,6)
+    const v = [{ x: -15, y: -4.4, b: 0.4142 }, { x: -11.4, y: -8 }, { x: 11.4, y: -8, b: 0.4142 }, { x: 15, y: -4.4 }, { x: 15, y: 4.4, b: 0.4142 }, { x: 11.4, y: 8 }, { x: -11.4, y: 8, b: 0.4142 }, { x: -15, y: 4.4 }];
+    const p = conTramo('plana', true, v);
+    const pts = bandasFachada(p)[0].a;
+    // los arcos (5,65 m cada uno) en 4 facetas: 4 lados rectos + 4 × 4 facetas
+    expect(pts.length).toBe(20);
+    const per = 2 * (22.8 + 8.8) + 2 * Math.PI * 3.6;
+    expect(montantesPB(p)).toBeLessThan(per / 1.5 + 12);
+  });
+  it('plana con un círculo hecho puntos (de CAD): facetas de un módulo como mucho', () => {
+    const p = conTramo('plana', true, circulo(6, 120));
+    const pts = bandasFachada(p)[0].a, lado = pts.map((q, i) => Math.hypot(pts[(i + 1) % pts.length].x - q.x, pts[(i + 1) % pts.length].y - q.y));
+    expect(pts.length).toBe(Math.ceil((2 * Math.PI * 6) / 1.5));
+    lado.forEach(l => expect(l).toBeLessThanOrEqual(1.5 + 1e-6));
+    expect(montantesPB(p)).toBe(pts.length);
+  });
+  it('curva con un círculo de 24 lados (importado): montantes cada módulo, no en cada arista', () => {
+    const p = conTramo('curva', true, circulo(5, 24));
+    expect(montantesPB(p)).toBe(Math.ceil((2 * Math.PI * 5 * Math.cos(Math.PI / 24)) / 1.5));
+  });
+  it('las esquinas de verdad siguen teniendo montante (rectángulo con un chaflán)', () => {
+    const p = conTramo('curva', true, [{ x: -10, y: -5 }, { x: 8, y: -5 }, { x: 10, y: -3 }, { x: 10, y: 5 }, { x: -10, y: 5 }]);
+    const b = bandasFachada(p), r = calcularPaneleria(b, pn);
+    const pie = r.montantes.filter(([a]) => Math.abs(a.z - b[0].z0) < 1e-6).map(([a]) => a);
+    for (const e of [{ x: -10, y: -5 }, { x: 8, y: -5 }, { x: 10, y: -3 }, { x: 10, y: 5 }, { x: -10, y: 5 }]) expect(pie.some(q => Math.hypot(q.x - e.x, q.y - e.y) < 1e-6)).toBe(true);
+  });
+});
+
+describe('la carpintería corta en el cero del edificio (pedido del usuario, 12/12)', () => {
+  it('un tramo desde la fundación no pone carpintería en los subsuelos, ni heredada ni en el 3D', () => {
+    const p = ejemploGuia();
+    const sub = p.niveles.filter(n => n.cota < 0);
+    expect(sub.length).toBeGreaterThan(0);
+    p.carpinteriaTramos = [{ desde: Math.min(...p.niveles.map(n => n.cota)), modo: 'losa', retiro: 0.2 }];
+    // una carpintería vieja en un subsuelo (de «copiar a todos los niveles» de antes)
+    sub[0].carpinteria = rectangulo(10, 10);
+    aplicarCarpinteriaTramos(p);
+    p.niveles.forEach((n, i) => { if (n.cota < 0) { expect(n.carpinteria ?? null).toBeNull(); expect(carpinteriaDeNivel(p, i)).toBeNull(); } else expect(carpinteriaDeNivel(p, i)).not.toBeNull(); });
+    expect(Math.min(...bandasFachada(p).map(b => b.z0))).toBe(0);
+  });
+  it('sin tramos, la carpintería dibujada solo en PB no baja a los subsuelos', () => {
+    const p = ejemploGuia();
+    const iPB = p.niveles.findIndex(n => n.cota === 0);
+    p.niveles[iPB].carpinteria = rectangulo(18, 14);
+    p.niveles.forEach((n, i) => { if (n.cota < 0) expect(carpinteriaDeNivel(p, i)).toBeNull(); });
+    expect(carpinteriaDeNivel(p, iPB - 1)?.v.length).toBe(4);
+  });
+});

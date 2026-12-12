@@ -157,6 +157,8 @@ export function aplicarCarpinteriaTramos(p: Proyecto): { niveles: number; aproxi
   let n = 0; const aprox: number[] = [];
   const hecho = new Map<number, Vertice[][]>();
   orden.forEach(({ n: nv, i }, k) => {
+    // los subsuelos no llevan carpintería: la fachada empieza en el cero del edificio (PB)
+    if (nv.cota < -1e-6) { if (!nv.carpManual) nv.carpinteria = null; return; }
     const t = tramoEn(p, nv.cota);
     if (!t) return;                                            // debajo del primer tramo: a mano
     if (nv.carpManual) return;                                 // editada a mano: la controlan los avisos
@@ -296,6 +298,19 @@ export function bandasFachada(p: Proyecto, _preparar?: unknown): BandaFachada[] 
   const out: BandaFachada[] = [];
   // con envolvente diseñada aparte, cada banda sabe dónde está su losa (para cortar la piel solo donde la losa la toca)
   const losaDe = (j: number): { losa?: Punto[]; vuelo?: number } => (p.envolvente ? { losa: ccwP(puntosSilueta(plantaDeNivel(p, nivs[j].i).silueta, 8)), vuelo: Math.max(0, tramoEn(p, nivs[j].n.cota)?.retiro ?? 0) } : {});
+  // carpintería plana: los lados curvos (arcos y Bézier) pasan a facetas de un módulo, y los tramos de curva ya hechos
+  // puntos (una carpintería fija con arcos, una curva importada de CAD) también: un paño plano por faceta, no uno por
+  // cada punto de la curva (con facetas de 3° casi todo era marco)
+  const anillo = (i: number, plana: boolean): Punto[] => {
+    const v = contorno(i);
+    if (!plana) return ccwP(puntosSilueta(v, 3));
+    // con arcos, las facetas de «facetar» (las mismas en los pisos de igual forma). Sin arcos: si la calculó un tramo
+    // plano ya viene facetada (se deja, así las facetas de los pisos siguen paralelas); si es fija o hecha a mano, una
+    // curva hecha puntos se pasa a facetas de un módulo
+    if (v.some(curvo)) return ccwP(puntosSilueta(facetar(v, mod), 3));
+    const calculada = !p.carpinteriaFija && !p.niveles[i].carpManual && !!p.niveles[i].carpinteria?.length;
+    return calculada ? ccwP(puntosSilueta(v, 3)) : refacetar(ccwP(puntosSilueta(v, 3)), mod);
+  };
   let k = 0;
   while (k + 1 < nivs.length) {
     const md = modo(nivs[k].n.cota);
@@ -303,13 +318,13 @@ export function bandasFachada(p: Proyecto, _preparar?: unknown): BandaFachada[] 
     const plana = esPlana(tramoEn(p, nivs[k].n.cota));
     if (md === 'losa') {
       // (de a 3°: con 8° las esquinas redondeadas se veían facetadas en el 3D; los paños siguen siendo planos)
-      const pts = ccwP(puntosSilueta(contorno(nivs[k].i), 3));
+      const pts = anillo(nivs[k].i, plana);
       out.push({ z0: nivs[k].n.cota, z1: nivs[k + 1].n.cota, modo: 'losa', a: pts, b: pts, plana });
       k++; continue;
     }
     let f = k + 1;
     while (f + 1 < nivs.length && modo(nivs[f].n.cota) === 'continua' && esPlana(tramoEn(p, nivs[f].n.cota)) === plana) f++;
-    const rs = nivs.slice(k, f + 1).map(x => ccwP(puntosSilueta(contorno(x.i), 3)));
+    const rs = nivs.slice(k, f + 1).map(x => anillo(x.i, plana));
     if (plana) {
       for (let j = 0; j + 1 < rs.length; j++) {
         const z0 = nivs[k + j].n.cota, z1 = nivs[k + j + 1].n.cota;
@@ -403,11 +418,56 @@ export function divisiones(L: number, rep: Reparto): number[] {
 export interface Panel { p: P3[]; opaco: boolean; area: number; /** la cara plana (InfoCara.id) y el paño desplegado */ cara?: string; sz?: { s: number; z: number }[] }
 export interface ResultadoPaneleria { paneles: Panel[]; montantes: [P3, P3][]; /** parteluces: las divisiones verticales secundarias de los paños de vidrio */ secundarios: [P3, P3][]; largoSecundarios: number; /** travesaños: en cada losa (donde la toca), el antepecho, los intermedios y el remate de arriba */ travesanos: [P3, P3][]; /** paños curvados en frío (alabeo entre 5 mm y la tolerancia) */ curvados: number; /** las caras planas de la fachada (el poliedro) */ carasInfo: InfoCara[]; vidrio: { n: number; area: number }; opacos: { n: number; area: number }; largoMontantes: number; largoTravesanos: number; /** paños que no son planos (alabeados más de 5 mm) */ alabeados: number; /** caras planas de la piel (el poliedro) */ caras: number }
 
-/** índices (con fracción) de los montantes sobre un anillo: en las esquinas (giro > 10°) y cada «modulo» m entre ellas */
+/** cuánto gira el anillo en el vértice i (rad) */
+function giroEn(r: Punto[], i: number): number {
+  const n = r.length, a = r[(i - 1 + n) % n], b = r[i], c = r[(i + 1) % n];
+  const t1 = Math.atan2(b.y - a.y, b.x - a.x), t2 = Math.atan2(c.y - b.y, c.x - b.x);
+  let d = Math.abs(t2 - t1); if (d > Math.PI) d = 2 * Math.PI - d; return d;
+}
+/**
+ * vértices que son puntos de una curva y no esquinas: giran poco (hasta 25°) y los dos lados que llegan son cortos
+ * (menos de un módulo). Una curva pasada a puntos cada 3° (o importada de CAD cada 10° o 15°) no es una fila de
+ * esquinas; las esquinas de verdad (90°, un chaflán) y las facetas de un módulo quedan como esquinas.
+ */
+function puntosDeCurva(r: Punto[], modulo: number): boolean[] {
+  const n = r.length, L = r.map((q, i) => Math.hypot(r[(i + 1) % n].x - q.x, r[(i + 1) % n].y - q.y));
+  return r.map((_, i) => { const g = giroEn(r, i); return g > 1e-4 && g <= (25 * Math.PI) / 180 && L[i] < 0.999 * modulo && L[(i - 1 + n) % n] < 0.999 * modulo; });
+}
+/** los tramos de curva hechos puntos, en facetas parejas de un módulo como mucho (las esquinas quedan donde están) */
+export function refacetar(r: Punto[], modulo: number): Punto[] {
+  const n = r.length;
+  if (n < 4) return r;
+  const suave = puntosDeCurva(r, modulo);
+  if (!suave.some(Boolean)) return r;
+  const L = r.map((q, i) => Math.hypot(r[(i + 1) % n].x - q.x, r[(i + 1) % n].y - q.y));
+  let ini = suave.findIndex(x => !x);
+  const todo = ini < 0;                                        // el anillo entero es curva (un círculo)
+  if (todo) ini = 0;
+  const out: Punto[] = [];
+  // de esquina a esquina: los puntos de curva entre dos esquinas se reparten de nuevo a largo parejo
+  let i = ini, vueltas = 0;
+  do {
+    out.push(r[i]);
+    let j = (i + 1) % n; const tramo = [i];
+    while (j !== ini && (todo || suave[j])) { tramo.push(j); j = (j + 1) % n; }
+    if (tramo.length > 1) {
+      const largo = tramo.reduce((sm, k) => sm + L[k], 0), m = Math.max(1, Math.ceil(largo / modulo - 1e-6));
+      for (let q = 1; q < m; q++) {
+        let falta = (largo * q) / m;
+        for (const k of tramo) { if (falta <= L[k] + 1e-9) { const a = r[k], b = r[(k + 1) % n], t = L[k] > 0 ? falta / L[k] : 0; out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); break; } falta -= L[k]; }
+      }
+    }
+    i = j; vueltas++;
+  } while (i !== ini && vueltas <= n);
+  return out.length >= 3 ? out : r;
+}
+
+/** índices (con fracción) de los montantes sobre un anillo: en las esquinas (giro > 10°, sin contar los puntos de una
+ *  curva) y cada «modulo» m entre ellas */
 function montantesAnillo(r: Punto[], rep: Reparto): number[] {
   const n = r.length, L = r.map((q, i) => Math.hypot(r[(i + 1) % n].x - q.x, r[(i + 1) % n].y - q.y));
-  const giro = (i: number) => { const a = r[(i - 1 + n) % n], b = r[i], c = r[(i + 1) % n]; const t1 = Math.atan2(b.y - a.y, b.x - a.x), t2 = Math.atan2(c.y - b.y, c.x - b.x); let d = Math.abs(t2 - t1); if (d > Math.PI) d = 2 * Math.PI - d; return d; };
-  let esq = r.map((_, i) => i).filter(i => giro(i) > (10 * Math.PI) / 180);
+  const curva = puntosDeCurva(r, rep.modulo);
+  let esq = r.map((_, i) => i).filter(i => giroEn(r, i) > (10 * Math.PI) / 180 && !curva[i]);
   if (!esq.length) esq = [0];
   const out: number[] = [];
   esq.forEach((e, k) => {

@@ -225,7 +225,9 @@ function contornoEn(p: Proyecto, z: number, sigue: MallaDef['sigue'] = 'carpinte
   const dx = p.niveles[i]?.dx ?? 0, dy = p.niveles[i]?.dy ?? 0;
   const mover = (q: Punto[]) => limpio(q.map(a => ({ x: a.x + dx, y: a.y + dy })));
   const losa = mover(puntosSilueta(plantaDeNivel(p, i).silueta, 4));
-  return { fachada: sigue === 'losas' ? losa : mover(puntosSilueta(contornoAlViento(p, i).v, 4)), losa };
+  // los subsuelos no tienen carpintería: la malla que sigue a la carpintería toma ahí la de PB (no salta a la losa)
+  const iC = p.niveles[i] && p.niveles[i].cota < -1e-6 && iPB >= 0 ? iPB : i;
+  return { fachada: sigue === 'losas' ? losa : mover(puntosSilueta(contornoAlViento(p, iC).v, 4)), losa };
 }
 
 /** la clave de una barra de anillo a anillo: su clase y la posición de sus dos nudos (anillo y lugar en la vuelta) */

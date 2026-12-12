@@ -1121,9 +1121,9 @@ export function montarPlanta(cont: HTMLElement) {
         }
         // la carpintería de este nivel para toda la torre: con tramos, además se fija (si no, el tramo la recalcularía)
         const igualar = car ? [h2(boton('Igualar toda la torre a esta carpintería', async () => {
-          if (!(await confirmar('Igualar la carpintería', `La carpintería de ${n.nombre} pasa a ser la de todos los niveles (se reemplazan las que ya tengan) y queda fija: ya no sigue a las losas. Se puede deshacer.`, 'Igualar'))) return;
-          estado.cambiar(pp => { pp.carpinteriaFija = true; pp.niveles.forEach(nv => { nv.carpinteria = car.v.map(q => JSON.parse(JSON.stringify(q))); delete nv.carpManual; delete nv.carpinteriaPartida; }); });
-          mensaje(`Carpintería de ${n.nombre} en los ${estado.proyecto.niveles.length} niveles, fija (desenganchada de las losas): el viento (túneles y presiones) la usa en toda la torre. Ctrl+Z deshace.`);
+          if (!(await confirmar('Igualar la carpintería', `La carpintería de ${n.nombre} pasa a ser la de todos los niveles de PB para arriba (se reemplazan las que ya tengan) y queda fija: ya no sigue a las losas. Se puede deshacer.`, 'Igualar'))) return;
+          estado.cambiar(pp => { pp.carpinteriaFija = true; pp.niveles.filter(nv => nv.cota >= -1e-6).forEach(nv => { nv.carpinteria = car.v.map(q => JSON.parse(JSON.stringify(q))); delete nv.carpManual; delete nv.carpinteriaPartida; }); });
+          mensaje(`Carpintería de ${n.nombre} en los ${estado.proyecto.niveles.filter(nv => nv.cota >= -1e-6).length} niveles de PB para arriba, fija (desenganchada de las losas): el viento (túneles y presiones) la usa en toda la torre. Ctrl+Z deshace.`);
         }, 'La misma carpintería en todos los pisos, desenganchada de las losas: lo que usan el túnel 2D, el túnel 3D y las presiones en cada piso'))] : [];
         panelSil.append(b(`Carpintería de ${n.nombre}`), que, ...estadoCarpLosas(), linea(tn ? `en este nivel: ${NOMBRE_MODO[tn.modo].toLowerCase()}${car ? ` · a máx ${f2(car.a)} × b máx ${f2(car.b)} m` : ''}` : 'este nivel queda debajo del primer tramo (a mano)'), ...piso, ...igualar, segue);
         return;
@@ -1136,9 +1136,9 @@ export function montarPlanta(cont: HTMLElement) {
         h2(boton('Copiar de la losa', () => estado.cambiar(() => { estado.proyecto.niveles[iNivel].carpinteria = pl.silueta.map(v => ({ ...v })); }), 'La carpintería arranca igual que la silueta de la losa; después se mueven los vértices hacia adentro.'),
         ...(car ? [boton('Usar a máx y b máx como B y L', () => estado.cambiar(() => { const nv = estado.proyecto.niveles[iNivel]; nv.B = +car.a.toFixed(2); nv.L = +car.b.toFixed(2); }), 'Escribe en este nivel B = a máx y L = b máx (es lo que lee la planilla para el viento). No se hace solo: queda a tu criterio.')] : []),
         ...(car ? [boton('Copiar a todos los niveles', async () => {
-          if (!(await confirmar('Copiar la carpintería', `La carpintería de ${n.nombre} pasa a ser la de todos los niveles (se reemplazan las que ya tengan). Se puede deshacer.`, 'Copiar'))) return;
-          estado.cambiar(() => { estado.proyecto.niveles.forEach(nv => { nv.carpinteria = car.v.map(q => JSON.parse(JSON.stringify(q))); }); });
-          mensaje(`Carpintería de ${n.nombre} copiada a los ${estado.proyecto.niveles.length} niveles: el viento (túneles y presiones) la usa en toda la torre.`);
+          if (!(await confirmar('Copiar la carpintería', `La carpintería de ${n.nombre} pasa a ser la de todos los niveles de PB para arriba (se reemplazan las que ya tengan). Se puede deshacer.`, 'Copiar'))) return;
+          estado.cambiar(() => { estado.proyecto.niveles.filter(nv => nv.cota >= -1e-6).forEach(nv => { nv.carpinteria = car.v.map(q => JSON.parse(JSON.stringify(q))); }); });
+          mensaje(`Carpintería de ${n.nombre} copiada a los ${estado.proyecto.niveles.filter(nv => nv.cota >= -1e-6).length} niveles de PB para arriba (los subsuelos no llevan): el viento (túneles y presiones) la usa en toda la torre.`);
         }, 'La misma carpintería en todos los pisos: lo que usan el túnel 2D, el túnel 3D y las presiones en cada piso.')] : []),
         boton('Quitar carpintería', () => estado.cambiar(() => { estado.proyecto.niveles[iNivel].carpinteria = null; }), 'Vuelve a la del nivel de arriba (o a ninguna).')),
         seccionEsquinas(Math.min(car?.a ?? pl.B, car?.b ?? pl.L), true));
