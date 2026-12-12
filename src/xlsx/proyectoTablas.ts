@@ -207,7 +207,7 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
 ];
 
 const TIPO_TXT: Record<TipoElemento, string | null> = { tabique: null, 'tubo-rect': 'tubo rect.', 'tubo-circ': 'tubo circ.', perfil: 'perfil' };
-const MED = ['h', 'b', 'e', 'giro', 'espejo', 'eA', 'bS', 'eS', 'bI', 'eI'] as const;
+const MED = ['h', 'b', 'e', 'giro', 'espejo', 'n', 'eA', 'bS', 'eS', 'bI', 'eI'] as const;
 const medTxt = (m: MedidasPieza) => MED.filter(k => m[k] !== undefined && m[k] !== null).map(k => `${k}=${k === 'espejo' ? (m.espejo ? SI : 'no') : m[k]}`).join('; ');
 function medLeer(s: string): MedidasPieza {
   const o: Record<string, number | boolean> = {};

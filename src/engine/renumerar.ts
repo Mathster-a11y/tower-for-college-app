@@ -19,7 +19,39 @@ import { claveJunta } from './juntas';
 /** un muro es columna si es de pórtico, un tubo circular macizo o un tabique corto (largo ≤ 4 espesores) */
 export function esColumna(m: Muro): boolean {
   const t = tipoDe(m);
-  return !!m.portico || (t === 'tubo-circ' && m.espesor >= m.largo / 2 - 1e-9) || (t === 'tabique' && m.largo <= 4 * m.espesor + 1e-9);
+  return !!m.portico || (t === 'tubo-circ' && m.espesor >= m.largo / 2 - 1e-9) || (t === 'tabique' && m.largo <= 4 * m.espesor + 1e-9) || (t === 'perfil' && !!poligonoRegularDe(m));
+}
+/**
+ * si el perfil del elemento es un polígono regular macizo (lados rectos e iguales, vértices a la misma distancia del
+ * centro, de 3 a 24 lados, de hasta 2 m): sus lados, su diámetro (el del círculo por los vértices) y su giro (grados,
+ * respecto de la posición con un lado abajo, paralelo a x). Se reconoce por la geometría: sigue valiendo después del
+ * Excel o de editar el contorno sin deformarlo.
+ */
+export function poligonoRegularDe(m: Muro): { n: number; D: number; giro: number } | null {
+  const pf = m.perfil;
+  if (!pf || pf.huecos?.length || pf.v.length < 3 || pf.v.length > 24 || pf.v.some(q => q.b || q.c1 || q.c2)) return null;
+  const n = pf.v.length, cx = pf.v.reduce((a, q) => a + q.x, 0) / n, cy = pf.v.reduce((a, q) => a + q.y, 0) / n;
+  const rs = pf.v.map(q => Math.hypot(q.x - cx, q.y - cy)), R = rs.reduce((a, r) => a + r, 0) / n;
+  if (!(R > 0) || 2 * R > 2 || rs.some(r => Math.abs(r - R) > Math.max(2e-3, R * 0.01))) return null;
+  const lado = 2 * R * Math.sin(Math.PI / n);
+  if (pf.v.some((q, i) => { const w = pf.v[(i + 1) % n]; return Math.abs(Math.hypot(w.x - q.x, w.y - q.y) - lado) > Math.max(2e-3, lado * 0.01); })) return null;
+  // giro: el del primer vértice respecto del de la posición de partida, llevado a (−180/n, 180/n] (la simetría del polígono)
+  const a = (Math.atan2(pf.v[0].y - cy, pf.v[0].x - cx) * 180) / Math.PI - (-90 + 180 / n), paso = 360 / n;
+  const g = ((((a % paso) + paso) % paso) + paso / 2) % paso - paso / 2;
+  return { n, D: +(2 * R).toFixed(3), giro: Math.abs(g) < 1e-6 ? 0 : +g.toFixed(2) };
+}
+/**
+ * la forma de la sección de una columna (para el capitel y el ábaco, que la siguen): circular con su diámetro,
+ * rectangular con sus lados en x e y, o poligonal regular con sus lados, su diámetro y su giro; null si no es columna
+ */
+export type FormaColumna = { forma: 'circular'; D: number } | { forma: 'rectangular'; ax: number; ay: number } | { forma: 'poligonal'; n: number; D: number; giro: number };
+export function formaColumna(m: Muro): FormaColumna | null {
+  if (!esColumna(m) || m.portico) return null;
+  const t = tipoDe(m);
+  if (t === 'tubo-circ') return { forma: 'circular', D: m.largo };
+  const pr = t === 'perfil' ? poligonoRegularDe(m) : null;
+  if (pr) return { forma: 'poligonal', ...pr };
+  return m.dir === 'Y' ? { forma: 'rectangular', ax: m.espesor, ay: m.largo } : { forma: 'rectangular', ax: m.largo, ay: m.espesor };
 }
 
 export interface PlanRenumerar {

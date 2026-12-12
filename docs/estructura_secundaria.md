@@ -1,5 +1,23 @@
 # Estructura secundaria: exploración (12/12)
 
+## Decisiones del usuario (12/12)
+
+- **El peso propio sale del espesor:** γ·e de la losa (con sus nervios y bloques si es nervurada), más vigas, ábacos y
+  capiteles, en lugar de la carga fija por m². La planilla de la cátedra no cambia.
+- **Vigas de acople: opción.** Un interruptor «Incluir las vigas de acople en el cálculo» (apagado por defecto). Prendido,
+  cada viga que une dos tabiques en línea entra al J acoplado del método CIRSOC, como los dinteles de las aberturas.
+- **Losa nervurada: sí, con opciones.** Nervios en una dirección (x o y) o en dos (casetonada); altura total, capa de
+  compresión, ancho de nervio, separación entre ejes y relleno (casetón perdido de EPS, bloque cerámico o vacío,
+  con su peso). El espesor equivalente para el peso y para el dibujo sale de esas medidas.
+- **Capiteles con la forma de la columna:** circular → tronco de cono; cuadrada o rectangular → tronco de pirámide
+  de 4 lados; poligonal de n lados → tronco de pirámide de n lados con el mismo giro. Lo mismo el ábaco (aunque
+  el ábaco rectangular sigue siendo lo habitual, se ofrece «igual a la columna» o «rectangular»). Para eso la app
+  necesita saber la forma de cada columna: `formaColumna(m)` en `engine/renumerar.ts`.
+- **Columnas cuadradas, poligonales y circulares: hechas (12/12).** En «Insertar pieza» hay ahora «Columna circular»
+  (como antes), «Columna cuadrada» (h × e; iguales, cuadrada; hasta 4 a 1, rectangular) y «Columna poligonal»
+  (D y n lados, de 3 a 24; 6 = hexagonal), con su giro. La poligonal es un perfil con su J exacto y se reconoce por su
+  geometría (`poligonoRegularDe`): sigue siendo columna aunque se guarde en Excel o pierda su pieza tipo.
+
 Pedido del usuario: poder darle a la torre su estructura secundaria. Eso incluye espesor de las losas, vigas
 (descolgadas, invertidas o planas dentro de la losa), ábacos y capiteles en las columnas. Antes de hacerlo hay que ver
 en qué fase de la app va, cómo se dibuja y cómo responde el modelo 3D. **Queda para el final**: esto es solo la
@@ -111,9 +129,18 @@ La geometría, las herramientas de la planta, la carta Losa y el 3D (etapas 1 a 
 de la otra sesión (`claude/ejemplos-cirsoc`). Conviene acordarlo en «Quién hace qué» de `PENDIENTES.md` antes de
 empezar.
 
-## 9. Para decidir antes de empezar
+## 9. Decidido (ver arriba)
 
-- ¿El peso propio sale del espesor en CIRSOC y FEM, o sigue la carga fija con el espesor solo para el dibujo?
-- ¿Las vigas de acople entran al cálculo, o primero solo dibujo y peso?
-- ¿Hace falta la losa nervurada o casetonada, o alcanza con maciza, sin vigas y colaborante?
-- ¿Los capiteles van cuadrados (pirámide), redondos (cono) o los dos?
+Las cuatro preguntas se contestaron el 12/12: peso propio del espesor, vigas de acople como opción, losa nervurada con
+opciones y capiteles con la forma de su columna.
+
+Datos que se agregan al borrador del punto 3:
+
+```ts
+losaTramos?: { desde: number; tipo: 'maciza' | 'sinVigas' | 'nervurada' | 'colaborante'; espesor: number;
+               nervurada?: { direccion: 'x' | 'y' | 'dos'; h: number; capa: number; b: number; s: number;
+                             relleno: 'eps' | 'ceramico' | 'vacio' } }[];
+calculo?: { ...; acoplarVigas?: boolean };          // vigas de acople en el J (CIRSOC)
+capiteles?: { id: string; columna: string; alto: number; vuelo: number; ... }[];   // la forma la da la columna
+abacos?: { id: string; columna: string; forma: 'columna' | 'rectangular'; a: number; b: number; espesor: number; ... }[];
+```

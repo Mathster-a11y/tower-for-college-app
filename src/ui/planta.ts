@@ -14,7 +14,7 @@ import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
 import { estado, COLORES } from './estado';
 import { areaMuro, cajaMuro, dInterior, huecoEn, huella, presenteEn, rectangulos, tipoDe, type HuecoLosa, type Muro, type Nivel, type Proyecto } from '../engine/modelo';
 import { calarMuro, cerrarVano, fijarPasoGrilla, imanarNodo, inferir, muroDesdeTramo, nodosMuro, seTocan, tuboEnTabiques, type GuiaInferencia, type Punto } from '../engine/dibujo';
-import { esCirc, partes, PARTES, piezaTipo, problemaMedidas, rehacerPieza, TIPOS, type MedidasPieza, type TipoPieza } from '../engine/piezasTipo';
+import { esCirc, esPolig, LADOS_POR_DEFECTO, partes, PARTES, piezaTipo, problemaMedidas, rehacerPieza, TIPOS, type MedidasPieza, type TipoPieza } from '../engine/piezasTipo';
 import { aMetros, contornoDesdeCAD, factorUnidad, imanCAD, leerDXFCompleto, murosDesdeCAD, nodosCAD, type Entidad } from '../engine/cad';
 import { carpinteriaDeNivel } from '../engine/silueta';
 import { esquinasEnNiveles, psiRedondeo } from '../engine/esquinas';
@@ -2078,11 +2078,13 @@ export function montarPlanta(cont: HTMLElement) {
     const s2 = document.createElementNS(NS2, 'svg');
     s2.setAttribute('viewBox', `0 0 ${tam} ${tam}`); s2.setAttribute('width', String(tam)); s2.setAttribute('height', String(tam));
     const ms = piezaTipo(t, med, 0, 0, new Set());
-    const rs = ms.flatMap(m => (tipoDe(m) === 'tubo-circ' ? [] : rectangulos(m)));
-    const ext = Math.max(0.5, ...rs.map(r => Math.max(Math.abs(r.x) + r.ax / 2, Math.abs(r.y) + r.ay / 2)), ...ms.filter(m => tipoDe(m) === 'tubo-circ').map(m => m.largo / 2));
+    const rs = ms.flatMap(m => (tipoDe(m) === 'tubo-circ' || tipoDe(m) === 'perfil' ? [] : rectangulos(m)));
+    const ext = Math.max(0.5, ...rs.map(r => Math.max(Math.abs(r.x) + r.ax / 2, Math.abs(r.y) + r.ay / 2)), ...ms.filter(m => tipoDe(m) === 'tubo-circ' || tipoDe(m) === 'perfil').map(m => Math.max(m.largo, m.espesor) / 2));
     const k = (tam / 2 - 4) / ext;
     rs.forEach(r => { const q = document.createElementNS(NS2, 'rect'); q.setAttribute('x', String(tam / 2 + (r.x - r.ax / 2) * k)); q.setAttribute('y', String(tam / 2 - (r.y + r.ay / 2) * k)); q.setAttribute('width', String(Math.max(1.5, r.ax * k))); q.setAttribute('height', String(Math.max(1.5, r.ay * k))); s2.append(q); });
     ms.filter(m => tipoDe(m) === 'tubo-circ').forEach(m => { const q = document.createElementNS(NS2, 'circle'); q.setAttribute('cx', String(tam / 2)); q.setAttribute('cy', String(tam / 2)); q.setAttribute('r', String((m.largo / 2) * k)); s2.append(q); });
+    // columna poligonal (un perfil): su contorno
+    ms.filter(m => tipoDe(m) === 'perfil' && m.perfil).forEach(m => { const q = document.createElementNS(NS2, 'polygon'); q.setAttribute('points', m.perfil!.v.map(v => `${tam / 2 + (m.x + v.x) * k},${tam / 2 - (m.y + v.y) * k}`).join(' ')); s2.append(q); });
     return s2;
   };
   function armarPanelIns() {
@@ -2092,16 +2094,16 @@ export function montarPlanta(cont: HTMLElement) {
     TIPOS.forEach(t => {
       const b = document.createElement('button'); b.type = 'button'; b.title = `${t.nombre}: ${t.ayuda}`;
       b.setAttribute('aria-pressed', String(t.tipo === insTipo));
-      b.append(miniatura(t.tipo, { ...insMed, giro: 0, h: 4, b: t.tipo === 'núcleo' ? 3 : t.tipo === 'pórtico' ? 0.7 : 2, e: t.tipo === 'columna' ? 2 : t.tipo === 'tubo circ.' ? 0.6 : t.tipo === 'pórtico' ? 0.7 : 0.3 }, 30));
+      b.append(miniatura(t.tipo, { ...insMed, giro: 0, h: 4, b: t.tipo === 'núcleo' ? 3 : t.tipo === 'pórtico' ? 0.7 : 2, e: t.tipo === 'columna' ? 2 : t.tipo === 'columna rect.' ? 4 : t.tipo === 'tubo circ.' ? 0.6 : t.tipo === 'pórtico' ? 0.7 : 0.3, n: LADOS_POR_DEFECTO }, 30));
       const sp = document.createElement('span'); sp.textContent = t.nombre; b.append(sp);
-      b.addEventListener('click', () => { const antes = insTipo; medPorTipo.set(antes, { ...insMed }); insTipo = t.tipo; const ya = medPorTipo.get(t.tipo); if (ya) Object.assign(insMed, ya); else if (t.tipo === 'columna') { insMed.h = 0.6; insMed.e = 0.3; } else if (t.tipo === 'tubo circ.') { insMed.h = 3; insMed.e = 0.25; } else if (t.tipo === 'pórtico') { insMed.h = 6; insMed.b = 0.6; insMed.e = 0.4; } else if (insMed.h < 1 || antes === 'pórtico') { insMed.h = 4; insMed.b = 2; insMed.e = 0.2; } armarPanelIns(); dibujar(); });
+      b.addEventListener('click', () => { const antes = insTipo; medPorTipo.set(antes, { ...insMed }); insTipo = t.tipo; const ya = medPorTipo.get(t.tipo); if (ya) Object.assign(insMed, ya); else if (t.tipo === 'columna') { insMed.h = 0.6; insMed.e = 0.3; } else if (t.tipo === 'columna rect.') { insMed.h = 0.5; insMed.e = 0.5; } else if (t.tipo === 'columna polig.') { insMed.h = 0.6; insMed.e = 0.3; insMed.n = LADOS_POR_DEFECTO; } else if (t.tipo === 'tubo circ.') { insMed.h = 3; insMed.e = 0.25; } else if (t.tipo === 'pórtico') { insMed.h = 6; insMed.b = 0.6; insMed.e = 0.4; } else if (insMed.h < 1 || antes === 'pórtico') { insMed.h = 4; insMed.b = 2; insMed.e = 0.2; } armarPanelIns(); dibujar(); });
       formas.append(b);
     });
     const info = TIPOS.find(t => t.tipo === insTipo)!;
-    const campo = (t: string, k: 'h' | 'b' | 'e', ayuda: string) => {
+    const campo = (t: string, k: 'h' | 'b' | 'e' | 'n', ayuda: string) => {
       const l = document.createElement('label'); l.title = ayuda;
-      const i = document.createElement('input'); i.type = 'number'; i.step = k === 'e' ? '0.05' : '0.1'; i.min = '0.05'; i.value = String(insMed[k]);
-      i.addEventListener('input', () => { const v = Number(i.value); if (v > 0) { insMed[k] = v; actualizar(); dibujar(); } });
+      const i = document.createElement('input'); i.type = 'number'; i.step = k === 'n' ? '1' : k === 'e' ? '0.05' : '0.1'; i.min = k === 'n' ? '3' : '0.05'; if (k === 'n') i.max = '24'; i.value = String(insMed[k] ?? LADOS_POR_DEFECTO);
+      i.addEventListener('input', () => { const v = Number(i.value); if (k === 'n' ? Number.isInteger(v) && v >= 3 && v <= 24 : v > 0) { insMed[k] = v; actualizar(); dibujar(); } });
       l.append(t, i); return l;
     };
     const giro = document.createElement('label'); giro.append('giro');
@@ -2121,9 +2123,10 @@ export function montarPlanta(cont: HTMLElement) {
         datoPieza('área ', f(ms.reduce((q, m) => q + (tipoDe(m) === 'tubo-circ' ? Math.PI / 4 * (m.largo ** 2 - Math.max(0, m.largo - 2 * m.espesor) ** 2) : rectangulos(m).reduce((z, r) => z + r.ax * r.ay, 0)), 0)), ' m²'));
     };
     const filaMed = document.createElement('div'); filaMed.className = 'medidas';
-    filaMed.append(campo(esCirc(insTipo) ? 'D' : 'h', 'h', esCirc(insTipo) ? 'diámetro exterior (m)' : insTipo === 'pórtico' ? 'largo total del pórtico, de cara exterior a cara exterior (m)' : 'largo del alma, medida total (m)'));
+    filaMed.append(campo(esCirc(insTipo) || esPolig(insTipo) ? 'D' : 'h', 'h', esCirc(insTipo) ? 'diámetro exterior (m)' : esPolig(insTipo) ? 'diámetro del círculo que pasa por los vértices (m)' : insTipo === 'columna rect.' ? 'lado paralelo al viento A (m)' : insTipo === 'pórtico' ? 'largo total del pórtico, de cara exterior a cara exterior (m)' : 'largo del alma, medida total (m)'));
     if (info.usaB) filaMed.append(campo('b', 'b', insTipo === 'pórtico' ? 'lado de cada columna en el plano del pórtico (m)' : 'ancho de las alas (m)'));
-    filaMed.append(campo('e', 'e', esCirc(insTipo) ? 'espesor de pared (la mitad de D: maciza)' : insTipo === 'pórtico' ? 'el otro lado de la columna (m)' : 'espesor (m)'), giro);
+    if (esPolig(insTipo)) filaMed.append(campo('lados', 'n', 'cantidad de lados del polígono (3 a 24; 6 = hexagonal)'), giro);
+    else filaMed.append(campo('e', 'e', esCirc(insTipo) ? 'espesor de pared (la mitad de D: maciza)' : insTipo === 'columna rect.' ? 'el otro lado (m); igual a h: cuadrada' : insTipo === 'pórtico' ? 'el otro lado de la columna (m)' : 'espesor (m)'), giro);
     actualizar();
     panelIns.append(tit, formas, filaMed, vista, datos, ayuda);
   }
@@ -2157,9 +2160,9 @@ export function montarPlanta(cont: HTMLElement) {
       // se rehace el panel (J, dibujo) y el foco sigue en el campo donde está ahora (Enter: el mismo; Tab: el siguiente)
       setTimeout(() => { const kf = (document.activeElement as HTMLElement | null)?.dataset?.k; armarPanelMed(); if (kf) (panelMed.querySelector(`input[data-k="${kf}"]`) as HTMLInputElement | null)?.focus(); }, 0);
     };
-    const campo = (k: 'h' | 'b' | 'e' | 'eA' | 'bS' | 'eS' | 'bI' | 'eI', etq: string, ayuda: string, opcional: boolean, efectivo: number) => {
+    const campo = (k: 'h' | 'b' | 'e' | 'n' | 'eA' | 'bS' | 'eS' | 'bI' | 'eI', etq: string, ayuda: string, opcional: boolean, efectivo: number) => {
       const l = document.createElement('label'); l.title = ayuda;
-      const i = document.createElement('input'); i.type = 'number'; i.step = k.startsWith('e') ? '0.05' : '0.1'; i.min = '0.05'; i.dataset.k = k;
+      const i = document.createElement('input'); i.type = 'number'; i.step = k === 'n' ? '1' : k.startsWith('e') ? '0.05' : '0.1'; i.min = k === 'n' ? '3' : '0.05'; i.dataset.k = k;
       const propio = (med as unknown as Record<string, number | undefined>)[k];
       i.value = opcional ? (propio == null ? '' : String(propio)) : String(efectivo); i.placeholder = String(efectivo);
       i.addEventListener('change', () => { const tx = i.value.trim(); if (!tx && opcional) { cambiar(k, null); return; } const v = Number(tx); if (v > 0) cambiar(k, v); else i.value = String(efectivo); });
@@ -2176,9 +2179,10 @@ export function montarPlanta(cont: HTMLElement) {
       l.append('luz entre columnas', i);
       gen.append(l);
     }
-    gen.append(campo('h', esCirc(tipo) ? 'D' : 'h', esCirc(tipo) ? 'diámetro exterior (m)' : tipo === 'pórtico' ? 'largo total del pórtico, de cara exterior a cara exterior (m)' : 'largo del alma, medida total (m)', false, med.h));
+    gen.append(campo('h', esCirc(tipo) || esPolig(tipo) ? 'D' : 'h', esCirc(tipo) ? 'diámetro exterior (m)' : esPolig(tipo) ? 'diámetro del círculo que pasa por los vértices (m)' : tipo === 'columna rect.' ? 'lado paralelo al viento A (m)' : tipo === 'pórtico' ? 'largo total del pórtico, de cara exterior a cara exterior (m)' : 'largo del alma, medida total (m)', false, med.h));
     if (t.usaB) gen.append(campo('b', 'b', tipo === 'pórtico' ? 'lado de cada columna en el plano del pórtico (m)' : 'ancho de las alas (m), si no se da uno por ala', false, med.b));
-    gen.append(campo('e', 'e', 'espesor general (m), si no se da uno por parte', false, med.e));
+    if (esPolig(tipo)) gen.append(campo('n', 'lados', 'cantidad de lados (3 a 24; 6 = hexagonal)', false, med.n ?? LADOS_POR_DEFECTO));
+    else gen.append(campo('e', 'e', tipo === 'columna rect.' ? 'el otro lado (m); igual a h: cuadrada' : 'espesor general (m), si no se da uno por parte', false, med.e));
     const porParte = document.createElement('div'); porParte.className = 'medidas por-parte';
     PARTES[tipo].forEach(k => porParte.append(campo(k, NOMBRE_PARTE[k][0], `${NOMBRE_PARTE[k][1]}; vacío = la general`, true, ef[k])));
     const vista = document.createElement('div'); vista.className = 'vista-pieza';
