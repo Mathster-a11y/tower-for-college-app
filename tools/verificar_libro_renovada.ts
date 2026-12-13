@@ -1,10 +1,11 @@
-// Escribe la planilla renovada (simple y completa) de las torres de prueba y los valores de todas sus fórmulas
+// Escribe la Planilla CIRSOC 2025 (antes «renovada») (simple y completa) de las torres de prueba y los valores de todas sus fórmulas
 // calculados por la app; tools/comparar_libro.py los compara con el libro recalculado por LibreOffice.
 // Uso: npx vite-node tools/verificar_libro_renovada.ts carpeta
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { ejemploGuia, type Proyecto } from '../src/engine/modelo';
 import { torresPrueba } from '../src/engine/torresPrueba';
 import { calcularProyecto } from '../src/ui/estado';
+import { muroSobreCamino } from '../src/engine/colocar';
 import { datosRenovada, libroRenovada } from '../src/xlsx/libros/libroRenovada';
 import { Evaluador } from '../src/xlsx/formulas';
 
@@ -14,7 +15,10 @@ mkdirSync(dir, { recursive: true });
 const calado = ejemploGuia();
 calado.muros.find(m => m.id === 'M1')!.aberturas = [{ s: 0, ancho: 0.6, desde: 0, alto: 2.1 }];
 calado.muros.find(m => m.id === 'M2')!.aberturas = [{ s: -0.5, ancho: 0.8, desde: 0, alto: 2.2 }, { s: 0.6, ancho: 0.5, desde: 0.9, alto: 1.2 }];
-const torres = [ejemploGuia(), ...torresPrueba(), calado];
+// y con un tabique en arco de círculo (el bloque de arco de las hojas J)
+const arco = ejemploGuia();
+muroSobreCamino(arco, { id: 'CA', nombre: '', v: [{ x: 20, y: -6, b: 0.6 }, { x: 20, y: 6 }], cerrado: false }, 0.25, undefined, 'eje');
+const torres = [ejemploGuia(), ...torresPrueba(), arco, calado];
 for (const [i, p0] of torres.entries()) for (const nivel of ['simple', 'completa'] as const) {
   if (nivel === 'completa' && ![0, 2, 6, 10, torres.length - 1].includes(i)) continue;
   const p: Proyecto = { ...p0, calculo: { metodo: 'cirsoc', verificacion: nivel } };

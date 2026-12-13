@@ -487,7 +487,7 @@ async function exportar() {
     ${radio('exp-plan', 'actual', estado.config.version === 'actual', `Planilla anterior${plantillaAbierta ? ' (la que abriste)' : ''}`, '(calculada con el motor «Actual»)')}
     <p><b>Contenido</b></p>
     ${radio('exp-cont', 'virgen', true, 'Planilla virgen', '(solo los datos en las 7 hojas de la cátedra, más las tablas «T3D» para volver a abrirla en la app)')}
-    ${radio('exp-cont', 'renovada', false, 'Planilla de la cátedra con las hojas de la app', '(además, las hojas «G ·» de la app con fórmulas, gráficos y dibujos; la planilla renovada del CIRSOC está en Exportar)')}
+    ${radio('exp-cont', 'renovada', false, 'Planilla de la cátedra con las hojas de la app', '(además, las hojas «G ·» de la app con fórmulas, gráficos y dibujos; la Planilla CIRSOC 2025 está en Exportar)')}
     <p>La app escribe solo celdas de datos. No cambia ninguna fórmula, salvo las del último piso (C y D de M,NyQ), que se escriben a mano como indica la planilla${estado.config.version === 'nuevo' ? ', y la columna B de M,NyQ, donde vuelve a poner el vínculo con «viento»' : ''}${conPar.length ? `, y B31:B50 de ${conPar.join(' y ')}, que van en 0 porque elegiste dos tabiques perpendiculares (filas 28–29) en vez del bloque general` : ''}.</p>
     <ul>${filas}<li><b>Hojas «G ·»</b> (solo con las hojas de la app): los motores de la app con fórmulas vivas y gráficos, la carta de la torre y los dibujos de cada etapa.</li>${asig.piezas.some(z => z.especial && z.filaHoja !== null) ? '<li><b>Elementos especiales</b>: la sección real de los oblicuos, curvos, calados con corte y piezas clasificadas como especiales (en la hoja J va su rectángulo equivalente, con el mismo J y la misma área; esta hoja lo controla).</li>' : ''}<li><b>Flexocompresión PB</b>: la verificación de la guía en PB, pieza por pieza y en los dos vientos, paso a paso y con los coeficientes a la vista (la «Flex comp PB paralelos» de la cátedra queda como estaba).</li><li><b>Hojas «T3D …»</b>: la torre completa en tablas. Con ellas la app vuelve a armar el proyecto.</li></ul>
     <label class="campo-linea"><input type="checkbox" id="exp-figuras" checked> Dibujos explicativos rediseñados sobre las hojas originales <small>(solo con las hojas de la app; los del Excel quedan en el archivo, ocultos; las celdas no cambian)</small></label>
@@ -773,19 +773,19 @@ $('b-libro-renovada').addEventListener('click', () => { cerrarMenus(); void desc
 /** planilla renovada (etapa 5b): el método CIRSOC como calculadora cerrada, con la verificación del 201 simple o completa */
 async function descargarRenovada() {
   const cfg = estado.config;
-  const r = await tarjeta({ tipo: 'pregunta', titulo: 'Planilla renovada (CIRSOC)',
+  const r = await tarjeta({ tipo: 'pregunta', titulo: 'Planilla CIRSOC 2025',
     texto: 'Simple: compresión con el método empírico y flexión con cordones de borde (para hacer a mano). Completa: el diagrama de interacción de cada muro con la cuantía mínima y con la adoptada (más grande: unas 50 000 fórmulas).',
     botones: cfg.verificacion === 'simple' ? ['Simple', 'Completa', 'Cancelar'] : ['Completa', 'Simple', 'Cancelar'] });
   if (r.boton === 2) return;
   const nivel: 'simple' | 'completa' = (cfg.verificacion === 'simple') === (r.boton === 0) ? 'simple' : 'completa';
   // se calcula con el método CIRSOC y ese nivel aunque el proyecto tenga otro método elegido (no se cambia el proyecto)
-  if (!resultadosListos('escribir la planilla renovada')) return;
+  if (!resultadosListos('escribir la Planilla CIRSOC 2025')) return;
   try {
     const { bytes, avisos } = await bytesRenovada(nivel);
-    descargar(nombreArchivo(`_renovada_${nivel}.xlsx`), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    if (cfg.metodo !== 'cirsoc') avisos.push(`El método elegido es «${METODOS[cfg.metodo].nombre}»: la planilla renovada da los números del método CIRSOC (elegilo arriba para verlos en pantalla).`);
-    mensaje(`Planilla renovada (${nivel}) descargada: los datos van en la hoja «Datos» y se recalcula sola.${avisos.length ? ' ' + avisos.join(' ') : ''}`);
-  } catch (e) { fallo('No se pudo armar la planilla renovada', e); }
+    descargar(nombreArchivo(`_cirsoc2025_${nivel}.xlsx`), bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    if (cfg.metodo !== 'cirsoc') avisos.push(`El método elegido es «${METODOS[cfg.metodo].nombre}»: la Planilla CIRSOC 2025 da los números del método CIRSOC (elegilo arriba para verlos en pantalla).`);
+    mensaje(`Planilla CIRSOC 2025 (${nivel}) descargada: los datos van en la hoja «Datos» y se recalcula sola.${avisos.length ? ' ' + avisos.join(' ') : ''}`);
+  } catch (e) { fallo('No se pudo armar la Planilla CIRSOC 2025', e); }
 }
 async function bytesGuia(): Promise<{ bytes: Uint8Array; avisos: string[] }> {
   const p = estado.proyecto, d = datosGuia(p, estado.calculo.asig.piezas);
@@ -811,7 +811,7 @@ async function descargarLibrosZip() {
   const partes: [string, string, () => Promise<Uint8Array>][] = [
     ['1_planilla_virgen.xlsx', 'Planilla virgen (método Planilla): solo los datos en las hojas de la cátedra', bytesVirgen],
     ['2_guia.xlsx', 'Planilla de la guía (método Guía): calculadora paso a paso', async () => (await bytesGuia()).bytes],
-    [`3_renovada_${nivel}.xlsx`, `Planilla renovada CIRSOC, ${nivel} (método CIRSOC)`, async () => (await bytesRenovada(nivel)).bytes],
+    [`3_cirsoc2025_${nivel}.xlsx`, `Planilla CIRSOC 2025, ${nivel} (método CIRSOC)`, async () => (await bytesRenovada(nivel)).bytes],
     ['4_reporte_fem.xlsx', 'Reporte FEM (método FEM): los números del modelo', bytesReporteFem],
     ['5_comparacion.xlsx', 'Comparación de métodos (Combinado)', bytesComparacion],
   ];

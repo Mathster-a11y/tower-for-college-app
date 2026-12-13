@@ -114,7 +114,7 @@ export interface Secciones { bA: { f0: number; f1: number }; bB: { f0: number; f
  * posición transversal, los ejes de inercia y la planta de PB dibujada. Necesita los nombres B_PB y L_PB.
  * Nombres que define: sA_*, sB_* (rectángulos), pA_*, pB_* (piezas), SJ_A, SJ_B, Xr_A, Xr_B.
  */
-export function hojaSecciones(L: LibroK, nombreHoja: string, titulo: string, geo: Geo, d: Geometria, clave: Clave): Secciones {
+export function hojaSecciones(L: LibroK, nombreHoja: string, titulo: string, geo: Geo, d: Geometria, clave: Clave, Jde?: (dir: 'A' | 'B', nombre: string) => string | undefined): Secciones {
   const R = d.rects.length;
   const se = L.hoja(nombreHoja, [8, 10, 7, 9, 8, 8, 9, 9, 10, 9, 9, 10, 10, 3, 9, 9, 9]);
   const nombrar = (n: string, ref: string) => L.nombrar(n, nombreHoja, ref);
@@ -162,7 +162,9 @@ export function hojaSecciones(L: LibroK, nombreHoja: string, titulo: string, geo
       se.f(2, r, `SUMPRODUCT((${pfx}pieza=A${r})*${pfx}A)`, num('0.0000'));
       se.f(3, r, `IF(B${r}>0,SUMPRODUCT((${pfx}pieza=A${r})*${pfx}A*${pfx}s)/B${r},0)`, num('0.000'));
       se.f(4, r, `IF(B${r}>0,SUMPRODUCT((${pfx}pieza=A${r})*${pfx}A*${pfx}t)/B${r},0)`, num('0.000'));
-      se.f(5, r, `SUMPRODUCT((${pfx}pieza=A${r})*${pfx}Jt)`, res('0.0000'));
+      // el J de la pieza: el de su hoja J si la hay (Planilla CIRSOC 2025), si no la suma de sus rectángulos con Steiner
+      const jHoja = Jde?.(dir, pz.nombre);
+      se.f(5, r, jHoja ?? `SUMPRODUCT((${pfx}pieza=A${r})*${pfx}Jt)`, res('0.0000'));
       se.f(6, r, `E${r}*D${r}`, num('0.0000'));
       clave(`J_${dir}_${pz.nombre}`, se, rc(5, r)); clave(`t_${dir}_${pz.nombre}`, se, rc(4, r));
     });

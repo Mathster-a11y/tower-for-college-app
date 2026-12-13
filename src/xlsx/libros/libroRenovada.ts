@@ -22,10 +22,12 @@ import type { Proyecto } from '../../engine/modelo';
 import { coef, columnasDintel, dato, escribirAberturas, escribirGeometria, hojaSecciones, num, res, VER } from './comun';
 import { COMBOS_SUELO } from '../../engine/fundaciones';
 import { COEF_JEQ, nucleosCerrados, type NucleoCerrado } from '../../engine/torsionNucleos';
+import { escribirHojasJ, HOJA_J } from './hojaJ';
+import { alturas } from '../../engine/acopleCalados';
 
 export const HR = {
   leame: 'Léame', datos: 'Datos', tablas: 'Tablas', viento: '1 Viento 102-25', cargas: '2 Cargas y vuelco', secciones: '3 Secciones',
-  reparto: '4 Reparto por caso', solic: '5 Solicitaciones', h201: '6 Hormigón 201', diag: '7 Diagramas N-M', deriva: '8 Deriva', dinteles: '9 Dinteles', resumen: 'Resumen',
+  reparto: '4 Reparto por caso', solic: '5 Solicitaciones', h201: '6 Hormigón 201-25', diag: '7 Diagramas N-M', deriva: '8 Deriva', dinteles: '9 Dinteles', resumen: 'Resumen',
 };
 export type Claves = Record<string, { hoja: string; ref: string }>;
 export interface DatosRenovada {
@@ -36,6 +38,8 @@ export interface DatosRenovada {
   rhoAdoptada: Map<string, number>;
   /** núcleos cerrados (Bredt): frenan el giro por sí mismos y su torsor le suma corte a sus paredes */
   nucleos?: NucleoCerrado[];
+  /** las piezas de la app (molde de la hoja J, arcos y calados con dintel): con ellas van las hojas J de la cátedra */
+  piezas?: PiezaEquivalente[];
 }
 const NB = 40;          // barras repartidas a lo largo del tabique (como la app)
 const NC = 120;         // posiciones del eje neutro en el diagrama
@@ -43,7 +47,7 @@ const NC = 120;         // posiciones del eje neutro en el diagrama
 export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; claves: Claves } {
   const d = R.geo, completa = R.nivel === 'completa';
   const L = new LibroK();
-  L.titulo = `Planilla renovada (CIRSOC) · ${d.nombre}`;
+  L.titulo = `Planilla CIRSOC 2025 · ${d.nombre}`;
   const claves: Claves = {};
   const clave = (k: string, hoja: HojaK, ref: string) => { claves[k] = { hoja: hoja.nombre, ref }; };
   const N = d.niveles.length, NR = d.rects.length;
@@ -52,7 +56,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
 
   // ============================================================================================ Léame
   const le = L.hoja(HR.leame, [3, 112]);
-  le.put(1, 1, 'Planilla renovada: el procedimiento del CIRSOC', 'titulo');
+  le.put(1, 1, 'Planilla CIRSOC 2025: el procedimiento del CIRSOC, sobre las hojas de la cátedra', 'titulo');
   const lineas: [string, string][] = [
     ['', `Proyecto: ${d.nombre}. Hecha con Torre 3D, método «CIRSOC», verificación ${R.nivel}.`],
     ['', 'Funciona como la planilla de la cátedra, pero con los reglamentos vigentes: viento CIRSOC 102-25, cargas y combinaciones CIRSOC 101-25 y hormigón CIRSOC 201-25 (por resistencia). Es una calculadora: funciona sola, sin la app.'],
@@ -65,10 +69,13 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     ['s', 'Hojas'],
     ['', '1 Viento 102-25: V de la ciudad y la categoría de riesgo, Kz (exposición B, C o D), qz, frecuencia n1 (fórmula 1.9-5 de los tabiques; fuera de su rango, Rayleigh), G = 0,85 si n1 ≥ 1 Hz o Gf (flexible), Cp de sotavento según L/B, fuerza de cada nivel, carga mínima (0,75 kN/m²), los cuatro casos de carga y el viento de servicio.'],
     ['', '2 Cargas y vuelco: D y L (101-25), combinaciones y vuelco con 0,9 D + 1,0 W.'],
-    ['', '3 Secciones: el J de cada pieza con sus rectángulos (como la guía) y el eje de inercia.'],
+    ...(R.piezas && p ? [
+      ['', 'J Tabiques paralelos y J Tabiques ortogonales: las hojas J de la planilla de la cátedra (columnas A a BD, con el molde de cada pieza: alma y alas, tubo, asimétrica, pórtico). Al lado, columnas nuevas: el tabique en arco de círculo de espesor constante (A, ȳ, Iu, Iv y el J girado según el viento), el J acoplado de los calados con dintel (método continuo: α, k, s = kαH y F(s), en la tabla de abajo) y el ajuste a la sección real de la app. La última columna, «J DE LA PIEZA», es la que usa la hoja 3.'] as [string, string],
+      ['', '3 Secciones: la posición de cada pieza (sus rectángulos, como la guía), su J (de las hojas J) y el eje de inercia.'] as [string, string],
+    ] : [['', '3 Secciones: el J de cada pieza con sus rectángulos (como la guía) y el eje de inercia.'] as [string, string]]),
     ['', '4 Reparto por caso: lo que toma cada pieza en los cuatro casos de la Fig. 2.4-8 (traslación y rotación de la guía, con la torsión de cada caso).'],
     ['', '5 Solicitaciones: Nu, Mu y Vu de cada muro en cada combinación, caso de viento y sentido.'],
-    ['', `6 Hormigón 201: corte en el plano (11.5.4), cuantías mínimas (11.6) y ${completa ? 'flexocompresión con el diagrama de interacción (hoja 7), con la cuantía mínima y con la adoptada' : 'compresión con el método simplificado (11.5.3) y flexión con dos cordones de borde'}.`],
+    ['', `6 Hormigón 201-25: corte en el plano (11.5.4), cuantías mínimas (11.6) y ${completa ? 'flexocompresión con el diagrama de interacción (hoja 7), con la cuantía mínima y con la adoptada' : 'compresión con el método simplificado (11.5.3) y flexión con dos cordones de borde'}.`],
     ...(completa ? [['', '7 Diagramas N-M: el diagrama de interacción φPn–φMn de cada muro (eje neutro en 120 posiciones, 40 barras repartidas, bloque de tensiones, φ de 0,65 a 0,90), con la cuantía mínima y con la adoptada.'] as [string, string]] : []),
     ['', '8 Deriva: la torre como ménsula con el viento de servicio; azotea y cada piso contra h / límite.'],
     ['', 'Resumen: todos los controles.'],
@@ -401,8 +408,12 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     rr0 = f1 + 3;
   }
 
+  // ============================================================================================ hojas J (de la cátedra)
+  const hj = R.piezas && p ? escribirHojasJ(L, p, dir => geo.piezasDir(dir), R.piezas, d.rects, alturas(p)) : null;
+
   // ============================================================================================ 3 Secciones
-  const sec = hojaSecciones(L, HR.secciones, 'Paso 3 · Secciones: el J de cada pieza (J propio + Steiner) y el eje de inercia', geo, d, clave);
+  const sec = hojaSecciones(L, HR.secciones, hj ? 'Paso 3 · Secciones: la posición de cada pieza y el eje de inercia (el J sale de las hojas J)' : 'Paso 3 · Secciones: el J de cada pieza (J propio + Steiner) y el eje de inercia', geo, d, clave,
+    hj ? (dir, nombre) => hj.J.get(`${dir}|${nombre}`) : undefined);
 
   // ============================================================================================ 4 Reparto por caso
   const re = L.hoja(HR.reparto, [12, 9, 9, 9, 9, 9, 9, 8, 8, 8, 8, 9, 9, 9, 9, 8, 8, 8, 8, 3, 10, 10, 10, 8, 9, 10]);
@@ -781,7 +792,7 @@ export function libroRenovada(R: DatosRenovada, p?: Proyecto): { libro: LibroK; 
     const h = L.hoja(t.nombre, t.anchos); h.oculta = true;
     t.filas.forEach((f, i) => f.forEach((x, j) => { if (x !== null && x !== '') h.put(j + 1, i + 1, x, 'vacio'); }));
   }
-  const orden = [HR.leame, HR.datos, HR.tablas, HR.viento, HR.cargas, HR.secciones, HR.reparto, HR.solic, HR.h201, HR.diag, HR.deriva, HR.dinteles, HR.resumen];
+  const orden = [HR.leame, HR.datos, HR.tablas, HR.viento, HR.cargas, HOJA_J.A, HOJA_J.B, HR.secciones, HR.reparto, HR.solic, HR.h201, HR.diag, HR.deriva, HR.dinteles, HR.resumen];
   L.hojas.sort((a, b) => (orden.indexOf(a.nombre) + 1 || 99) - (orden.indexOf(b.nombre) + 1 || 99));
   return { libro: L, claves };
 }
@@ -793,5 +804,5 @@ export function datosRenovada(p: Proyecto, piezas: PiezaEquivalente[], verif: Ve
     const vistos = new Map<string, number>();
     for (const m of v.muros) { const n = vistos.get(m.id) ?? 0; vistos.set(m.id, n + 1); rhoAdoptada.set(`${v.dir}|${v.nombre}|${m.id}|${n}`, m.rhoNecesaria); }
   }
-  return { geo: datosGuia(p, piezas), c102: datos102De(p), c101: datos101De(p) as Required<DatosCirsoc101>, c201: datos201De(p), nivel, rhoAdoptada, nucleos: nucleosCerrados(p) };
+  return { geo: datosGuia(p, piezas), c102: datos102De(p), c101: datos101De(p) as Required<DatosCirsoc101>, c201: datos201De(p), nivel, rhoAdoptada, nucleos: nucleosCerrados(p), piezas };
 }

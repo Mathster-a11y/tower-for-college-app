@@ -1,7 +1,8 @@
 /**
  * Evaluador de fórmulas de Excel, lo justo para las planillas de la cátedra (vista previa de la exportación):
  * números, textos, referencias (A1, $A$1, 'Hoja'!A1, rangos), + − * / ^ &, comparaciones, y las funciones que usan
- * las planillas: SUM, MAX, MIN, IF, POWER, PI, ABS, SQRT, SIGN, AVERAGE; y las de los libros nuevos: AND, OR, NOT,
+ * las planillas: SUM, MAX, MIN, IF, POWER, PI, ABS, SQRT, SIGN, AVERAGE; y las de los libros nuevos: AND, OR, NOT, SIN, COS,
+ * SINH, COSH, TANH, RADIANS,
  * IFERROR, INT, ROUND y SUMPRODUCT (con cuentas elemento por elemento). Sigue las reglas de Excel: una celda vacía vale 0
  * en una cuenta, los errores se propagan (#DIV/0!, #NUM!, #VALUE!, #REF!, #NAME?) y SUM y MAX saltean textos en rangos.
  */
@@ -217,7 +218,7 @@ export class Evaluador {
       }
       return out;
     }
-    if (n.k === 'fn' && ['ABS', 'SQRT', 'EXP', 'LN', 'INT'].includes(n.n)) {
+    if (n.k === 'fn' && ['ABS', 'SQRT', 'EXP', 'LN', 'INT', 'SIN', 'COS', 'SINH', 'COSH', 'TANH', 'RADIANS'].includes(n.n)) {
       // funciones de un número: elemento por elemento
       const a = this.arr(n.args[0] ?? { k: 'val', v: null }, hoja);
       if (!Array.isArray(a)) return a;
@@ -297,6 +298,12 @@ export class Evaluador {
         const l = this.lista(args, hoja);
         if (l.error) return l.error;
         return nombre === 'AND' ? l.nums.every(x => x !== 0) : l.nums.some(x => x !== 0);
+      }
+      // trigonométricas e hiperbólicas (muros en arco y muros acoplados de la Planilla CIRSOC 2025)
+      case 'SIN': case 'COS': case 'SINH': case 'COSH': case 'TANH': case 'RADIANS': {
+        const x = this.num(this.ev(args[0] ?? { k: 'val', v: null }, hoja));
+        if (typeof x !== 'number') return x;
+        return nombre === 'SIN' ? Math.sin(x) : nombre === 'COS' ? Math.cos(x) : nombre === 'SINH' ? Math.sinh(x) : nombre === 'COSH' ? Math.cosh(x) : nombre === 'TANH' ? Math.tanh(x) : (x * Math.PI) / 180;
       }
       case 'EXP': case 'LN': {
         const x = this.num(this.ev(args[0] ?? { k: 'val', v: null }, hoja));

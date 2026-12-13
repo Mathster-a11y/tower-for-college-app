@@ -34,7 +34,7 @@ export interface AcoplePieza extends ResultadoAcople {
 const toca = (a: R, b: R, tol = 0.01) => Math.abs(a.x - b.x) <= (a.ax + b.ax) / 2 + tol && Math.abs(a.y - b.y) <= (a.ay + b.ay) / 2 + tol;
 
 /** altura de piso típica y altura de la torre sobre PB */
-function alturas(p: Proyecto): { h: number; H: number } {
+export function alturas(p: Proyecto): { h: number; H: number } {
   const niv = p.niveles, iPB = niv.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1), zPB = iPB >= 0 ? niv[iPB].cota : 0;
   const sobre = niv.filter(n => n.cota > zPB + 1e-6);
   const H = (niv[0]?.cota ?? 0) - zPB, pisos = sobre.reduce((a, n) => a + losasDeNivel(n), 0);

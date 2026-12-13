@@ -21,7 +21,7 @@ export function libroCombinado(cmp: Comparacion, p: Proyecto): LibroK {
   le.put(1, 1, 'Comparación de los cuatro métodos', 'titulo');
   const lineas = [
     `Proyecto: ${p.nombre}. Hecho con Torre 3D, método «Combinado».`,
-    'El Combinado no tiene reglas propias: corre los cuatro métodos con la misma torre y los compara. Cada método tiene su planilla (Exportar): Planilla virgen, Planilla de la guía, Planilla renovada (CIRSOC) y Reporte FEM.',
+    'El Combinado no tiene reglas propias: corre los cuatro métodos con la misma torre y los compara. Cada método tiene su planilla (Exportar): Planilla virgen, Planilla de la guía, Planilla CIRSOC 2025 y Reporte FEM.',
     ...METODOS_COMPARADOS.map(m => `${describirConfig(cmp.configs[m])}: ${METODOS[m].reglas}`),
     'Δ: diferencia contra la Planilla virgen en % (contra la Guía donde la planilla no lo calcula). La columna «Estado» dice cómo quedó el control con cada método.',
     'Los valores vienen de la app (para cambiarlos, cambiá la torre en la app y volvé a exportar); las diferencias son fórmulas.',
