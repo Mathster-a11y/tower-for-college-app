@@ -15,6 +15,7 @@
  * Unidades: m, N/m² para las presiones (como el reglamento) y t para las fuerzas (1 t = 9,80665 kN, exacto: no se
  * redondea a 10 como la planilla).
  */
+import { cargaPermanenteEn } from '../losasTipo';
 import { entraEnCalculo, losasDeNivel, rectangulos, tipoDe, type Muro, type Proyecto } from '../modelo';
 import { partesDePieza } from '../flexocompresion';
 import { fcDe, moduloEc201 } from '../verificacion/cirsoc201';
@@ -207,8 +208,8 @@ export function frecuenciaRayleigh(p: Proyecto, dir: 'A' | 'B', SJdato?: number)
   // el ΣJ de la rototraslación si se lo pasan (el mismo que usan la deriva y el libro renovado)
   const SJ = SJdato != null && SJdato > 0 ? SJdato : [...grupos.values()].reduce((x, ms) => x + partesDePieza(ms, dir).J, 0);
   const EJ = moduloEc201(fcDe(p.hormigon || 'H30')) * SJ;
-  const D = p.cirsoc101?.D ?? 0.7;                                    // t/m² (como el 101-25 de la app)
-  const pisos = pl.slice(0, Math.max(0, iPB)).map(n => ({ z: n.cota - zPB, W: D * n.B * n.L * losasDeNivel(n) })).filter(x => x.z > 0);
+  // la D de cada losa (t/m²; con losas por tramos sale del espesor, si no la del 101-25 de la app)
+  const pisos = pl.slice(0, Math.max(0, iPB)).map(n => ({ z: n.cota - zPB, W: cargaPermanenteEn(p, n.cota) * n.B * n.L * losasDeNivel(n) })).filter(x => x.z > 0);
   if (!(EJ > 0) || !pisos.length) return { n1: NaN, SJ };
   const delta = pisos.map(a => pisos.reduce((s, b) => { const lo = Math.min(a.z, b.z), hi = Math.max(a.z, b.z); return s + (b.W * lo * lo * (3 * hi - lo)) / 6; }, 0) / EJ);
   const num = pisos.reduce((s, x, i) => s + x.W * delta[i], 0), den = pisos.reduce((s, x, i) => s + x.W * delta[i] ** 2, 0);

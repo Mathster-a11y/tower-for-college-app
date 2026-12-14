@@ -22,6 +22,7 @@ import { datosAlturaDe, partesDePieza, verificarPieza } from '../flexocompresion
 import { corteDintel201, fcDe, moduloEc201, verificarMuro201, type Solicitacion, type VerifMuro201 } from '../verificacion/cirsoc201';
 import { armarTabique, estaticoCorte, textoBarras } from './guia';
 import { combinaciones, datos101De, sobrecarga } from '../cargas/cirsoc101';
+import { cargaPermanenteMedia, cargaPermanenteNivel } from '../losasTipo';
 import type { Control } from '../verificaciones';
 import type { PlanillaRes } from '../planilla';
 import { deformada, moduloHormigon, rigidez, type PuntoAltura } from '../diagramas';
@@ -165,6 +166,8 @@ export function verificarDireccion201(p: Proyecto, piezas: PiezaEquivalente[], r
   torsorFem?: (nucleo: string) => number[] | null): VerifPieza201[] {
   if (!rg && !esfuerzosFem) return [];
   const alt = datosAlturaDe(p), d1 = datos101De(p), L = sobrecarga(d1), fc = fcDe(p.hormigon || 'H30');
+  // la D de la losa: con losas por tramos, la media de la torre pesada por área (sale del espesor); si no, la del 101
+  const Dlosa = cargaPermanenteMedia(p);
   const rec = (recubrimientoMm(datos201De(p)) + 12) / 1000;                     // al eje de las barras: + Ø6 horizontal + Ø12/2
   const iPB = p.niveles.reduce((k, n, i) => (n.cota >= 0 ? i : k), -1);
   const lc = iPB > 0 ? p.niveles[iPB - 1].cota - p.niveles[iPB].cota : 3;
@@ -184,7 +187,7 @@ export function verificarDireccion201(p: Proyecto, piezas: PiezaEquivalente[], r
     const areaAlmas = partes.filter(x => x.h >= x.b).reduce((s, x) => s + x.A, 0) || 1;
     const out = partes.map((pt, k) => {
       const b0 = base[k];
-      const D = b0.Pp + d1.D * (b0.losaDesc / 0.7), Lm = L * (b0.losaDesc / 0.7);
+      const D = b0.Pp + Dlosa * (b0.losaDesc / 0.7), Lm = L * (b0.losaDesc / 0.7);
       const esAlma = pt.h >= pt.b;
       const lw = Math.max(pt.b, pt.h), t = Math.min(pt.b, pt.h);
       const sol: Solicitacion[] = [];
@@ -212,10 +215,9 @@ export function verificarDireccion201(p: Proyecto, piezas: PiezaEquivalente[], r
 /** vuelco con las fuerzas del 102-25 (viento A): Mv en la fundación y Me = G · b1/2 con el peso D de las losas */
 /** @param acero el peso del exoesqueleto que llega a la fundación (t), que también estabiliza */
 export function vuelco102(p: Proyecto, w: Viento102, acero = 0): { Mv: number; Me: number; G: number; brazo: number } {
-  const D = datos101De(p).D;
   let B = 0, L = 0, G = 0;
-  // cada nivel carga como los pisos reales que junta (como en FEM y la Guía)
-  p.niveles.forEach(n => { B = n.B ?? B; L = n.L ?? L; G += D * B * L * losasDeNivel(n); });
+  // cada nivel carga como los pisos reales que junta (como en FEM y la Guía), con la D de su losa (losasTipo.ts)
+  p.niveles.forEach(n => { B = n.B ?? B; L = n.L ?? L; G += cargaPermanenteNivel(p, n) * B * L * losasDeNivel(n); });
   G += acero;
   const zPB = p.niveles.reduce((z, n) => (n.cota >= 0 ? n.cota : z), 0), zFund = p.niveles[p.niveles.length - 1]?.cota ?? zPB;
   const brazo = zPB - zFund;

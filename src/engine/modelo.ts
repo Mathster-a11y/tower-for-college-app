@@ -374,6 +374,8 @@ export interface Proyecto {
   carpinteriaRetiro?: number | null;
   /** carpintería por tramos de altura: sin, por losa (de losa a losa) o continua (carpinteria.ts); manda sobre «carpinteriaRetiro» */
   carpinteriaTramos?: import('./carpinteria').TramoCarpinteria[];
+  /** losas por tramos de altura: tipo y espesor; con tramos, el peso propio de cada losa sale de su espesor (losasTipo.ts) */
+  losaTramos?: import('./losasTipo').TramoLosa[];
   /** la carpintería no sigue a las losas: los tramos no la recalculan y las losas se editan sin tocarla (vacío = sigue) */
   carpinteriaFija?: boolean | null;
   /** la envolvente diseñada aparte de las losas: la usan los tramos «Envolvente» (vacío = la piel sigue el borde de las losas) */

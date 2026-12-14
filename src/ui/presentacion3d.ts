@@ -14,6 +14,7 @@ import { muroEn, presenteEn, type Proyecto } from '../engine/modelo';
 import { huellaMuro } from '../engine/seccionPieza';
 import { plantaDeNivel } from '../engine/silueta';
 import { discretizarCurva } from '../engine/curvas';
+import { NERVURADA_POR_DEFECTO, espesorLosaEn, tramoLosaEn } from '../engine/losasTipo';
 import { agregarReferencias, REFERENCIAS_INICIALES, type Referencias } from './referencias3d';
 
 export type Estilo3D = 'sombreado' | 'transparente' | 'alambre' | 'texturado' | 'render';
@@ -153,7 +154,19 @@ function rellenoAlzado(p: Proyecto, eje: 'x' | 'y', c: number, matMuro: THREE.Ma
   p.niveles.forEach((n, i) => {
     if (n.sinLosa) return;
     const pol = discretizarCurva(plantaDeNivel(p, i).silueta).map(q => ({ x: q.x + (n.dx ?? 0), y: q.y + (n.dy ?? 0) }));
-    cortesRecta(pol, eje, c).forEach(([s0, s1]) => rect(s0, s1, n.cota - 0.2, n.cota, matLosa));
+    const t = tramoLosaEn(p, n.cota), e = espesorLosaEn(p, n.cota);
+    cortesRecta(pol, eje, c).forEach(([s0, s1]) => {
+      // nervurada: la capa de compresión entera y los nervios que cruza el plano (los paralelos al plano no se cortan)
+      if (t?.tipo === 'nervurada') {
+        const nv = { ...NERVURADA_POR_DEFECTO, ...(t.nervurada ?? {}) };
+        rect(s0, s1, n.cota - Math.min(e, nv.capa), n.cota, matLosa);
+        // nervios paralelos al viento A van a lo largo de y: los corta un plano y = c (eje «y»)
+        const cruza = nv.direccion === 'dos' || (nv.direccion === 'A' ? eje === 'y' : eje === 'x');
+        if (cruza && nv.s > 0) for (let u = s0 + nv.s / 2; u < s1; u += nv.s) rect(Math.max(s0, u - nv.b / 2), Math.min(s1, u + nv.b / 2), n.cota - e, n.cota - Math.min(e, nv.capa), matLosa);
+        return;
+      }
+      rect(s0, s1, n.cota - e, n.cota, matLosa);
+    });
   });
   return g;
 }

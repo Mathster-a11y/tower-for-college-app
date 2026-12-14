@@ -34,6 +34,7 @@ export { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './de
 import { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './deformadaAuto';
 import { aplicarPresentacion, direccionVista, type Presentacion3D } from './presentacion3d';
 import { Caminante } from './recorrido3d';
+import { espesorLosaEn } from '../engine/losasTipo';
 
 const f2z = (z: number) => z.toFixed(2).replace('.', ',');
 /** el corrimiento (dx, dy) a la altura z, lineal entre las cotas de los niveles (la piel entre dos niveles corridos) */
@@ -305,7 +306,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const hs = (p.huecosLosa ?? []).filter(hh => huecoEn(hh, n.cota) && hh.v.length >= 3).map(hh => hh.v.map(q => ({ x: q.x, y: q.y })));
       const dN = { x: n.dx ?? 0, y: n.dy ?? 0 };
       for (const { z, v } of [{ z: n.cota, v: pol }, ...juntas.filter(j => j.i === iN).map(j => ({ z: j.z, v: discretizarCurva(j.v) }))]) {
-        const losa = new Prisma(v, [z - 0.2, z], z < 0 ? matSub : matLosa, new THREE.LineBasicMaterial({ color: 0x7d8a94 }), z, hs, () => dN);
+        const losa = new Prisma(v, [z - espesorLosaEn(p, z), z], z < 0 ? matSub : matLosa, new THREE.LineBasicMaterial({ color: 0x7d8a94 }), z, hs, () => dN);
         capa(losa.malla, 'Losas', `Losa ${n.nombre}${z === n.cota ? '' : ` (piso de ${f2z(z)} m)`}`);
         losa.malla.userData.nivel = n.cota;
         prismas.push(losa);

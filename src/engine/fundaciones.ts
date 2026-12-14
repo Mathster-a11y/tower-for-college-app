@@ -15,6 +15,7 @@
 import { losasDeNivel, type Proyecto } from './modelo';
 import type { Viento102 } from './cargas/cirsoc102';
 import { datos101De, sobrecarga } from './cargas/cirsoc101';
+import { cargaPermanenteNivel } from './losasTipo';
 
 /** la guía usa 2,5 kg/cm² */
 export const SIGMA_ADM_POR_DEFECTO = 2.5;
@@ -62,9 +63,10 @@ export interface SueloCirsoc { G: number; Lt: number; sigmaAdm: number; dirs: Su
 /** @param acero el peso del exoesqueleto que llega a la platea (t; pesoExoFundacion), si lo hay */
 export function sueloCirsoc(p: Proyecto, w: Viento102, acero = 0): SueloCirsoc {
   const d1 = datos101De(p), Lq = sobrecarga(d1);
-  let B = 0, Lp = 0, area = 0;
-  p.niveles.forEach(n => { B = n.B ?? B; Lp = n.L ?? Lp; area += B * Lp * losasDeNivel(n); });
-  const G = d1.D * area + acero, Lt = Lq * area;
+  let B = 0, Lp = 0, area = 0, Gl = 0;
+  // cada losa con su D (con losas por tramos sale del espesor: losasTipo.ts)
+  p.niveles.forEach(n => { B = n.B ?? B; Lp = n.L ?? Lp; const a = B * Lp * losasDeNivel(n); area += a; Gl += cargaPermanenteNivel(p, n) * a; });
+  const G = Gl + acero, Lt = Lq * area;
   const zPB = p.niveles.reduce((z, n) => (n.cota >= 0 ? n.cota : z), 0), zFund = p.niveles[p.niveles.length - 1]?.cota ?? zPB;
   const brazo = zPB - zFund, sigmaAdm = sigmaAdmDe(p);
   const dirs = (['A', 'B'] as const).map(dir => {

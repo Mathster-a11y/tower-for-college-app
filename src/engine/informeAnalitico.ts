@@ -18,6 +18,7 @@ import type { Calculo } from './calculoProyecto';
 import { calcularCirsocCompleto, type Capacidad } from './capacidad';
 import { EXPOSICIONES, GCPI, KN_POR_T, datos102De, type Direccion102, type Viento102 } from './cargas/cirsoc102';
 import { combinaciones, datos101De, sobrecarga } from './cargas/cirsoc101';
+import { cargaPermanenteMedia, cargaPermanenteNivel } from './losasTipo';
 import { vuelco102, recubrimientoMm, datos201De, partesPorCaso, esSoloColumnas, type VerifPieza201 } from './metodos/cirsoc';
 import { pesoExoFundacion, type ExoDireccion } from './exoReglamento';
 import { sueloCirsoc } from './fundaciones';
@@ -128,7 +129,9 @@ function seccionDatos(p: Proyecto, w: Viento102): SeccionA {
     paso('Altura media de la cubierta', 'h = cota de la azotea − cota de PB', `${nA(w.h, 2)}`, w.h, 'm', 2, w.h),
     paso('Hormigón', "f′<sub>c</sub>", p.hormigon || 'H30', fc, 'MPa', 0, null, 'CIRSOC 201-25'),
     paso('Módulo de elasticidad del hormigón', "E<sub>c</sub> = 4700·√f′<sub>c</sub> (MPa) · 101,97 = t/m²", `4700 · √${nA(fc, 0)} · 10⁶ / 9806,65`, 4700 * Math.sqrt(fc) * 1e6 / 9806.65, 't/m²', 0, moduloEc201(fc), 'CIRSOC 201-25, art. 19.2.2.1'),
-    paso('Carga permanente de las losas', 'D', `${nA(d1.D, 2)} t/m²`, d1.D, 't/m²', 2, null, 'CIRSOC 101-25'),
+    ...(p.losaTramos?.length
+      ? [paso('Carga permanente media de las losas', 'D = Σ (2,4·e<sub>eq</sub> + relleno + D<sub>adicional</sub>)·área / Σ área', 'losas por tramos (peso propio del espesor)', cargaPermanenteMedia(p), 't/m²', 3, null, 'CIRSOC 101-25; espesores de Diseño → Niveles')]
+      : [paso('Carga permanente de las losas', 'D', `${nA(d1.D, 2)} t/m²`, d1.D, 't/m²', 2, null, 'CIRSOC 101-25')]),
     paso('Sobrecarga de uso', 'L (Tabla 4.1) / 9,80665', `${nA(sobrecarga(d1) * KN_POR_T, 2)} kN/m² / 9,80665`, sobrecarga(d1), 't/m²', 3, sobrecarga(d1), 'CIRSOC 101-25, Tabla 4.1'),
   ];
   if (w.factorViento !== 1) pasos.push(paso('Factor de viento', 'λ (margen de capacidad)', nA(w.factorViento, 2), w.factorViento, '', 2, null));
@@ -303,11 +306,11 @@ function seccionCombinaciones(p: Proyecto): SeccionA {
 
 // ---------------------------------------------------------------------------------------------------- 7 · vuelco
 function seccionVuelco(p: Proyecto, w: Viento102, acero: number): SeccionA {
-  const D = datos101De(p).D;
-  let B = 0, L = 0, area = 0;
+  let B = 0, L = 0, area = 0, Gl = 0;
   const filas: (string | number)[][] = [];
-  p.niveles.forEach(n => { B = n.B ?? B; L = n.L ?? L; const k = losasDeNivel(n); area += B * L * k; filas.push([n.nombre, n.cota, B, L, k, D * B * L * k]); });
-  const G = D * area + acero;
+  // cada losa con su D (con losas por tramos sale del espesor)
+  p.niveles.forEach(n => { B = n.B ?? B; L = n.L ?? L; const k = losasDeNivel(n), D = cargaPermanenteNivel(p, n); area += B * L * k; Gl += D * B * L * k; filas.push([n.nombre, n.cota, B, L, k, D * B * L * k]); });
+  const G = Gl + acero;
   const zPB = p.niveles.reduce((z, n) => (n.cota >= 0 ? n.cota : z), 0), zFund = p.niveles[p.niveles.length - 1]?.cota ?? zPB;
   const brazo = zPB - zFund;
   const Mv = w.A.MPB + (w.A.QPB + Math.max(0, w.A.WPB)) * brazo, Me = (G * p.fundacion.b1) / 2;
@@ -315,7 +318,7 @@ function seccionVuelco(p: Proyecto, w: Viento102, acero: number): SeccionA {
   return {
     id: 'vuelco', titulo: '7. Vuelco (0,9 D + 1,0 W)', intro: 'La torre no vuelca si el momento estabilizante, reducido al 90 %, supera al volcador llevado a la fundación.',
     bloques: [bloque(undefined, [
-      paso('Peso de las losas', 'G = Σ D · B · L · losas del nivel' + (acero > 0 ? ' + acero del exo' : ''), `${nA(D, 2)} · ${nA(area, 1)} m²${acero > 0 ? ` + ${nA(acero, 1)}` : ''}`, G, 't', 1, vu.G, 'CIRSOC 101-25'),
+      paso('Peso de las losas', 'G = Σ D · B · L · losas del nivel' + (acero > 0 ? ' + acero del exo' : ''), `${p.losaTramos?.length ? `Σ (D de cada losa) · área` : nA(Gl / (area || 1), 2)} · ${nA(area, 1)} m²${acero > 0 ? ` + ${nA(acero, 1)}` : ''}`, G, 't', 1, vu.G, 'CIRSOC 101-25'),
       paso('Brazo de los subsuelos', 'z<sub>PB</sub> − z<sub>fundación</sub>', `${nA(zPB, 2)} − ${nP(zFund, 2)}`, brazo, 'm', 2, vu.brazo),
       paso('Momento volcador', 'M<sub>v</sub> = M<sub>PB</sub> + (Q<sub>PB</sub> + W<sub>PB</sub>) · brazo', `${nA(w.A.MPB, 1)} + (${nA(w.A.QPB, 2)} + ${nA(Math.max(0, w.A.WPB), 2)}) · ${nA(brazo, 2)}`, Mv, 'tm', 1, vu.Mv),
       paso('Momento estabilizante', 'M<sub>e</sub> = G · b<sub>1</sub>/2', `${nA(G, 1)} · ${nA(p.fundacion.b1, 2)}/2`, Me, 'tm', 1, vu.Me),
@@ -481,7 +484,7 @@ function seccion201(p: Proyecto, c: Calculo, w: Viento102): SeccionA {
   const verif: VerifPieza201[] = c.cirsoc!.verif;
   const fc = fcDe(p.hormigon || 'H30'), b1 = beta1(fc);
   const rec = (recubrimientoMm(datos201De(p)) + 12) / 1000;
-  const d1 = datos101De(p), Lq = sobrecarga(d1);
+  const d1 = datos101De(p), Lq = sobrecarga(d1), Dlosa = cargaPermanenteMedia(p);
   const alt = datosAlturaDe(p);
   const porId = new Map(p.muros.map(m => [m.id, m]));
   const bloques: BloqueA[] = [bloque('Materiales y bloque de tensiones', [
@@ -509,11 +512,11 @@ function seccion201(p: Proyecto, c: Calculo, w: Viento102): SeccionA {
       const pt = partes[k], b0 = base[k];
       if (!pt || !b0) return;
       const esAlma = pt.h >= pt.b;
-      const D = b0.Pp + d1.D * (b0.losaDesc / 0.7), Lm = Lq * (b0.losaDesc / 0.7);
+      const D = b0.Pp + Dlosa * (b0.losaDesc / 0.7), Lm = Lq * (b0.losaDesc / 0.7);
       // la peor solicitación con la cuantía mínima: se rehace desde el nombre de la combinación
       const s = mv.peor, mt = /^(.*?) · caso (\d)( \(viento al revés\))?$/.exec(s.combinacion);
       const cb = combinaciones().find(x => x.nombre === (mt ? mt[1] : s.combinacion));
-      pasos.push(paso(`${mv.id} (${mv.papel}, ${nA(mv.lw, 2)} × ${nA(mv.h, 2)} m): carga permanente`, 'D = P<sub>p</sub> + D<sub>losa</sub> · área de influencia · losas', `${nA(b0.Pp, 2)} + ${nA(d1.D, 2)} · ${nA(b0.losaDesc / 0.7, 2)} m²`, D, 't', 2, null, 'P<sub>p</sub> = A · altura · 2,4 t/m³'));
+      pasos.push(paso(`${mv.id} (${mv.papel}, ${nA(mv.lw, 2)} × ${nA(mv.h, 2)} m): carga permanente`, 'D = P<sub>p</sub> + D<sub>losa</sub> · área de influencia · losas', `${nA(b0.Pp, 2)} + ${nA(Dlosa, 3)} · ${nA(b0.losaDesc / 0.7, 2)} m²`, D, 't', 2, null, 'P<sub>p</sub> = A · altura · 2,4 t/m³'));
       if (cb && mt) {
         const ci = +mt[2] - 1, sg = mt[3] ? -1 : 1;
         const f = v.partes[ci], M = f * MPB;

@@ -12,6 +12,7 @@ import { plantaDeNivel } from '../engine/silueta';
 import { discretizarCurva } from '../engine/curvas';
 import type { GuiaRecta } from '../engine/guias';
 import { letraLienzo } from './tipografia';
+import { NOMBRE_TIPO_LOSA, espesorLosaEn, tramoLosaEn } from '../engine/losasTipo';
 
 export type ClaveRef = 'titulo' | 'muros' | 'piezas' | 'niveles' | 'alturas' | 'cotasNivel' | 'alturaTotal' | 'medidas' | 'largos' | 'material' | 'espesores' | 'ejes' | 'orientacion';
 export type Referencias = Partial<Record<ClaveRef, boolean>>;
@@ -317,7 +318,7 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
   }
   if (on('espesores')) {
     const l = losas.find(x => Math.abs(x.n.cota) < 1e-6) ?? losas[0];
-    if (l) { const tm = texto('losa e 0,20', h * 0.6, col.tinta, col.fondo); g.add(poner(pl, tm, (sgn > 0 ? Math.max(l.s0, l.s1) : Math.min(l.s0, l.s1)) - sgn * ((tm.userData.ancho as number) / 2 + h * 0.4), l.n.cota + h * 0.6)); }
+    if (l) { const t = tramoLosaEn(p, l.n.cota), tm = texto(`losa ${t ? `${NOMBRE_TIPO_LOSA[t.tipo].toLowerCase()} ` : ''}e ${fmt(espesorLosaEn(p, l.n.cota))}`, h * 0.6, col.tinta, col.fondo); g.add(poner(pl, tm, (sgn > 0 ? Math.max(l.s0, l.s1) : Math.min(l.s0, l.s1)) - sgn * ((tm.userData.ancho as number) / 2 + h * 0.4), l.n.cota + h * 0.6)); }
     // el espesor de los muros cortados de canto (angostos): al pie de cada uno
     ms.filter(x => x.s1 - x.s0 < 1.2).forEach(x => g.add(poner(pl, texto(fmt(x.s1 - x.s0), h * 0.55, col.suave, col.fondo), (x.s0 + x.s1) / 2, x.z0 + h * 2.2, Math.PI / 2)));
   }

@@ -17,7 +17,7 @@ import { losasDeNivel, type Proyecto } from '../modelo';
 import { entradaFem, E_HORMIGON, G_HORMIGON } from '../femEntrada';
 import { modal, resolverTorre, type CargasPiso, type ModeloTorre, type Modo, type ResultadoFem } from '../fem/pseudo3d';
 import { viento102, type Viento102 } from '../cargas/cirsoc102';
-import { datos101De } from '../cargas/cirsoc101';
+import { cargaPermanenteEn } from '../losasTipo';
 import type { TeoriaFem } from './tipos';
 import { nucleosCerrados } from '../torsionNucleos';
 
@@ -73,7 +73,6 @@ export function modeloDeProyecto(p: Proyecto, teoria: TeoriaFem = 'timoshenko'):
  * de la planta (por la cantidad de pisos que representa el nivel) más los tabiques de media altura arriba y abajo.
  */
 export function masasDeProyecto(p: Proyecto, mo: ModeloTorre): { masas: number[]; inercias: number[] } {
-  const D = datos101De(p).D;
   const pl = plantas(p);
   const zPB = p.niveles.reduce((z, n) => (n.cota >= 0 ? n.cota : z), 0);
   const masas: number[] = [], inercias: number[] = [];
@@ -86,7 +85,7 @@ export function masasDeProyecto(p: Proyecto, mo: ModeloTorre): { masas: number[]
       const h = Math.max(0, Math.min(cota + arriba, z1) - Math.max(cota - abajo, z0));
       return s + m.largo * m.espesor * h * PESO_HORMIGON;
     }, 0);
-    const peso = D * n.B * n.L * losasDeNivel(n) + tabiques;
+    const peso = cargaPermanenteEn(p, n.cota) * n.B * n.L * losasDeNivel(n) + tabiques;
     const m = peso / GRAVEDAD;
     masas.push(m); inercias.push((m * (n.B ** 2 + n.L ** 2)) / 12);
   });

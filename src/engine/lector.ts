@@ -187,6 +187,10 @@ export function leerProyecto(x: unknown): Lectura {
       for (const k of ['Vmanual', 'Kzt', 'altitud', 'n1manual', 'beta', 'recurrenciaServicio'] as const) if (!nulo(c[k]) && !num(c[k])) error(`CIRSOC 102-25: «${k}» tiene que ser un número.`);
     }
   }
+  if (!nulo(q.losaTramos)) {
+    const ok = Array.isArray(q.losaTramos) && (q.losaTramos as Record<string, unknown>[]).every(t => esObj(t) && typeof t.desde === 'number' && isFinite(t.desde) && typeof t.espesor === 'number' && t.espesor > 0 && t.espesor < 3 && ['maciza', 'sinVigas', 'nervurada', 'colaborante'].includes(t.tipo as string));
+    if (!ok) error('Las losas por tramos están dañadas (cada tramo: desde, tipo y espesor).');
+  }
   if (!nulo(q.cirsoc101)) {
     const c = q.cirsoc101;
     if (!esObj(c)) error('Las cargas CIRSOC 101-25 están dañadas.');

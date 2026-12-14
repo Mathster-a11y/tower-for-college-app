@@ -18,6 +18,8 @@ import { seccionEsquema } from './esquema';
 import { borrarMuros, copiarNodo, grupoCerrado, grupoPorId, motivoNoEditable, motivoNoTransformable, muroBloqueado, murosDe } from '../engine/grupos';
 import { piezaPropia, separarPieza, separarPiezasDe, unirEnPieza } from '../engine/piezasGrupos';
 import { cajaMuro } from '../engine/modelo';
+import { ESPESOR_POR_DEFECTO, NERVURADA_POR_DEFECTO, NOMBRE_RELLENO, NOMBRE_TIPO_LOSA, cargaPermanenteMedia, dAdicional, pesoPropioLosa, tramosLosa, type Nervurada, type RellenoNervurada, type TipoLosa, type TramoLosa } from '../engine/losasTipo';
+import { datos101De } from '../engine/cargas/cirsoc101';
 
 const num = (v: string) => { const x = parseFloat(v.replace(',', '.')); return isFinite(x) ? x : null; };
 
@@ -95,6 +97,62 @@ export function seccionMateriales(): H {
 
 export function panelProyecto(c: H) { c.append(seccionProyecto(), seccionMateriales()); }
 
+// ------------------------------------------------------------------ Losas por tramos (estructura secundaria, etapa 1)
+/** tipo y espesor de las losas por tramos de altura; con tramos, el peso propio sale del espesor (losasTipo.ts) */
+function seccionLosas(): H {
+  const p = estado.proyecto, ts = tramosLosa(p);
+  const cuerpo = h('div', { class: 'losas-tramos' });
+  const cambiar = (f: (t: TramoLosa[]) => void) => estado.cambiar(pp => { const xs = tramosLosa(pp).map(t => ({ ...t, ...(t.nervurada ? { nervurada: { ...t.nervurada } } : {}) })); f(xs); if (xs.length) pp.losaTramos = xs.sort((a, b) => a.desde - b.desde); else delete pp.losaTramos; });
+  const niveles = [...p.niveles].sort((a, b) => a.cota - b.cota);
+  const f3 = (x: number) => x.toFixed(3).replace('.', ',');
+  const numero = (etq: string, val: number, ayuda: string, al: (x: number) => void, min = 0.01) => {
+    const l = h('label', { title: ayuda }, `${etq} `);
+    const i = h('input', { type: 'text', inputmode: 'decimal', class: 'n', value: String(val).replace('.', ',') }) as HTMLInputElement;
+    i.addEventListener('change', () => { const x = num(i.value); if (x !== null && x >= min) al(x); else i.value = String(val).replace('.', ','); });
+    l.append(i); return l;
+  };
+  const lista = <T extends string>(val: T, ops: [T, string][], ayuda: string, al: (x: T) => void) => {
+    const sl = h('select', { title: ayuda }) as HTMLSelectElement;
+    ops.forEach(([v, t]) => sl.append(new Option(t, v)));
+    sl.value = val; sl.addEventListener('change', () => al(sl.value as T)); return sl;
+  };
+  if (!ts.length) cuerpo.append(h('p', { class: 'nota' }, `Sin tramos: las losas se dibujan de ${f3(ESPESOR_POR_DEFECTO).replace(/0$/, '')} m y pesan la carga permanente D del CIRSOC 101-25 (Viento → CIRSOC 102-25: ${fmt(datos101De(p).D, 2)} t/m²).`));
+  ts.forEach((t, k) => {
+    const pp = pesoPropioLosa(t), D = pp.peso + dAdicional(p);
+    const fila = h('div', { class: 'tramo-losa' });
+    const desde = lista(String(t.desde), niveles.map(n => [String(n.cota), `desde ${n.nombre} (${fmt(n.cota, 2)} m)`] as [string, string]), 'el nivel desde el que rige este tramo (hacia arriba)', v => cambiar(xs => { xs[k].desde = Number(v); }));
+    const tipo = lista(t.tipo, (Object.keys(NOMBRE_TIPO_LOSA) as TipoLosa[]).map(x => [x, NOMBRE_TIPO_LOSA[x]] as [TipoLosa, string]), 'maciza; sin vigas (losa plana sobre columnas); nervurada (en una dirección o casetonada); colaborante (sobre chapa)', v => cambiar(xs => { xs[k].tipo = v; if (v === 'nervurada' && !xs[k].nervurada) { xs[k].nervurada = { ...NERVURADA_POR_DEFECTO }; if (xs[k].espesor < 0.2) xs[k].espesor = 0.3; } }));
+    const borrar = h('button', { type: 'button', class: 'quitar', title: 'Quitar este tramo', 'aria-label': 'Quitar este tramo' }, '✕');
+    borrar.addEventListener('click', () => cambiar(xs => { xs.splice(k, 1); }));
+    fila.append(h('div', { class: 'fila-acciones' }, desde, tipo, borrar),
+      h('div', { class: 'fila-acciones' }, numero(t.tipo === 'nervurada' ? 'altura total' : t.tipo === 'colaborante' ? 'espesor sobre la chapa' : 'espesor', t.espesor, 'espesor total de la losa (m)', x => cambiar(xs => { xs[k].espesor = x; }), 0.05), h('span', { class: 'nota' }, 'm')));
+    if (t.tipo === 'nervurada') {
+      const n = { ...NERVURADA_POR_DEFECTO, ...(t.nervurada ?? {}) };
+      const setN = (f: (x: Nervurada) => void) => cambiar(xs => { const x = { ...NERVURADA_POR_DEFECTO, ...(xs[k].nervurada ?? {}) }; f(x); xs[k].nervurada = x; });
+      fila.append(h('div', { class: 'fila-acciones' },
+        lista(n.direccion, [['dos', 'en dos direcciones (casetonada)'], ['A', 'nervios paralelos al viento A'], ['B', 'nervios paralelos al viento B']], 'la dirección de los nervios', v => setN(x => { x.direccion = v; })),
+        lista(n.relleno, (Object.keys(NOMBRE_RELLENO) as RellenoNervurada[]).map(x => [x, NOMBRE_RELLENO[x]] as [RellenoNervurada, string]), 'qué llena los huecos entre nervios (su peso suma a la losa)', v => setN(x => { x.relleno = v; }))),
+        h('div', { class: 'fila-acciones' },
+          numero('capa', n.capa, 'capa de compresión (m)', x => setN(y => { y.capa = x; })), numero('nervio', n.b, 'ancho de los nervios (m)', x => setN(y => { y.b = x; })), numero('separación', n.s, 'separación entre ejes de nervios (m)', x => setN(y => { y.s = x; }), 0.1)));
+    }
+    fila.append(h('p', { class: 'nota chica' }, `hormigón ${f3(pp.equivalente)} m³/m² → peso propio ${fmt(pp.peso, 3)} t/m²${pp.relleno > 0 ? ` (relleno ${fmt(pp.relleno, 3)})` : ''} + adicionales ${fmt(dAdicional(p), 2)} = D ${fmt(D, 3)} t/m²`));
+    cuerpo.append(fila);
+  });
+  const agregar = h('button', { type: 'button' }, ts.length ? 'Agregar tramo' : 'Usar losas por tramos');
+  agregar.addEventListener('click', () => cambiar(xs => {
+    const pb = niveles.find(n => n.cota >= -1e-6)?.cota ?? 0;
+    const ult = xs[xs.length - 1], arriba = ult ? niveles.find(n => n.cota > ult.desde + 1e-6) : null;
+    xs.push(ult ? { ...ult, desde: arriba?.cota ?? ult.desde } : { desde: niveles[0]?.cota ?? pb, tipo: 'maciza', espesor: 0.2 });
+  }));
+  cuerpo.append(h('div', { class: 'fila-acciones' }, agregar));
+  if (ts.length) {
+    const ad = numero('cargas permanentes adicionales', dAdicional(p), 'contrapiso, solado, cielorraso y tabiquería, además del peso propio de la losa (t/m²)', x => estado.cambiar(pp => { pp.cirsoc101 = { ...(pp.cirsoc101 ?? {}), Dadicional: x }; }), 0);
+    cuerpo.append(h('div', { class: 'fila-acciones' }, ad, h('span', { class: 'nota' }, 't/m²')),
+      h('p', { class: 'nota' }, `Con tramos, el peso propio de cada losa sale de su espesor (2,4 t/m³ por el hormigón por m², más el relleno) y se suman las adicionales: entra así en los métodos CIRSOC y FEM (cargas de los muros, masas y modos, vuelco, suelo, frecuencia del 102-25). D media de la torre: ${fmt(cargaPermanenteMedia(p), 3)} t/m². La planilla de la cátedra y la Guía siguen con su 0,7 / 0,9 t/m². El espesor se ve en el 3D y en los cortes.`));
+  }
+  return seccion('Losas: tipo y espesor', cuerpo).el;
+}
+
 // ------------------------------------------------------------------ Niveles
 export function panelNiveles(c: H) {
   const p = estado.proyecto;
@@ -144,6 +202,7 @@ export function panelNiveles(c: H) {
   tab.addEventListener('click', () => document.dispatchEvent(new CustomEvent('torre:tabla')));
   c.append(h('div', { class: 'fila-acciones' }, imp, tab));
   c.append(importarCorte());
+  c.append(seccionLosas());
 }
 
 /** «Importar corte (DXF)»: las losas del corte (líneas horizontales largas) dan las cotas; el usuario elige PB y confirma. */

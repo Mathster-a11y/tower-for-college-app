@@ -17,8 +17,10 @@ export type Destino = 'vivienda' | 'oficinas' | 'otro';
 export const SOBRECARGA_DESTINO: Record<Exclude<Destino, 'otro'>, number> = { vivienda: 2, oficinas: 2.5 };
 
 export interface DatosCirsoc101 {
-  /** carga permanente de la losa (t/m²) */
+  /** carga permanente de la losa (t/m²); con losas por tramos (losasTipo.ts) no se usa: sale del espesor */
   D?: number;
+  /** con losas por tramos: cargas permanentes además del peso propio (contrapiso, solado, cielorraso, tabiquería; t/m²) */
+  Dadicional?: number | null;
   /** destino (Tabla 4.1) o «otro» con la sobrecarga escrita a mano (Lmanual, kN/m²) */
   destino?: Destino; Lmanual?: number | null;
 }

@@ -2632,3 +2632,7 @@ svg .nudo-ext { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 3 2; po
    texto de un botón); con :where no le gana a las reglas propias de cada carta */
 :where(.calco-panel, .contorno-panel) .seg { flex-wrap: wrap; }
 :where(.calco-panel, .contorno-panel) .seg > button { flex-shrink: 0; max-width: 100%; }
+/* losas por tramos (Diseño → Niveles) */
+.losas-tramos .tramo-losa { border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; display: grid; gap: 4px; }
+.losas-tramos .tramo-losa input.n { width: 64px; }
+.losas-tramos .tramo-losa select { max-width: 100%; }
