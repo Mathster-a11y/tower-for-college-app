@@ -74,6 +74,21 @@ export function acopleDePieza(p: Proyecto, muros: Muro[], dir: 'A' | 'B'): Acopl
       if (hi > lo) huecos.push({ c: (lo + hi) / 2, b: hi - lo, d: Math.max(0, h - ALTO_PUERTA), t: m.espesor, muro: m.id });
     }
   }
+  // vigas de acople (entrepiso.ts, opción del proyecto): una viga en el sentido del viento que une dos tabiques de la
+  // pieza en línea es un dintel de luz b = el hueco entre los dos, altura d = el alto de la viga y espesor t = su ancho
+  if (p.entrepiso?.acoplarVigas) {
+    const almas = muros.filter(m => tipoDe(m) === 'tabique' && m.dir === dirAlma);
+    const dentro = (q: { x: number; y: number }, m: Muro) => rectangulos(m).some(r => Math.abs(q.x - r.x) <= r.ax / 2 + 0.05 && Math.abs(q.y - r.y) <= r.ay / 2 + 0.05);
+    for (const v of p.entrepiso.vigas ?? []) {
+      const enSentido = dir === 'A' ? Math.abs(v.b.x - v.a.x) < 0.05 : Math.abs(v.b.y - v.a.y) < 0.05;
+      if (!enSentido) continue;
+      const ma = almas.find(m => dentro(v.a, m)), mb = almas.find(m => dentro(v.b, m));
+      if (!ma || !mb || ma === mb) continue;
+      const fin = (w: Muro) => [s(w) - w.largo / 2, s(w) + w.largo / 2];
+      const [a0, a1] = fin(ma), [b0, b1] = fin(mb), lo = a1 <= b0 ? a1 : b1, hi = a1 <= b0 ? b0 : a0;
+      if (hi > lo + 1e-3) huecos.push({ c: (lo + hi) / 2, b: hi - lo, d: v.alto, t: v.ancho, muro: ma.id });
+    }
+  }
   if (!huecos.length) return null;
   // lados: lo que se toca
   const padre = nodos.map((_, i) => i);

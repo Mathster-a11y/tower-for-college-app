@@ -15,6 +15,7 @@
  * datos que la app nunca produce (tipos equivocados, números que no son números, listas con huecos).
  * Es código puro (sin DOM), así se prueba con vitest.
  */
+import { entrepisoValido } from './entrepiso';
 import { cortarCiclosGrupos } from './grupos';
 import { normalizarProyecto, type Muro, type Nivel, type Proyecto } from './modelo';
 import { IDS_METODO, METODOS, type IdMetodo } from './metodos/tipos';
@@ -191,6 +192,7 @@ export function leerProyecto(x: unknown): Lectura {
     const ok = Array.isArray(q.losaTramos) && (q.losaTramos as Record<string, unknown>[]).every(t => esObj(t) && typeof t.desde === 'number' && isFinite(t.desde) && typeof t.espesor === 'number' && t.espesor > 0 && t.espesor < 3 && ['maciza', 'sinVigas', 'nervurada', 'colaborante'].includes(t.tipo as string));
     if (!ok) error('Las losas por tramos están dañadas (cada tramo: desde, tipo y espesor).');
   }
+  if (!nulo(q.entrepiso) && !entrepisoValido(q.entrepiso)) error('El entrepiso está dañado (vigas, ábacos o capiteles con datos que faltan o no son números).');
   if (!nulo(q.cirsoc101)) {
     const c = q.cirsoc101;
     if (!esObj(c)) error('Las cargas CIRSOC 101-25 están dañadas.');

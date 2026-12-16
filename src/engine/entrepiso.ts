@@ -1,0 +1,226 @@
+/**
+ * Entrepiso: vigas, ábacos y capiteles (estructura secundaria, etapas 2 y 3; docs/estructura_secundaria.md).
+ *
+ * Todo se refiere al NPT de cada nivel, con la losa de NPT − e a NPT (e: el espesor del tramo de losa, losasTipo.ts):
+ *  - viga descolgada: de NPT − alto a NPT (debajo de la losa);
+ *  - viga invertida: de NPT − e a NPT − e + alto (sobresale arriba; en el borde puede hacer de antepecho);
+ *  - viga plana: dentro de la losa (alto = e), más ancha que alta;
+ *  - ábaco: un engrosamiento bajo la losa, centrado en la columna, de NPT − e − espesor a NPT − e; con la forma de la
+ *    columna (circular, rectangular o poligonal con el mismo giro) o rectangular;
+ *  - capitel: un tronco con la forma de la columna (cono, pirámide de 4 lados o de n lados) desde la sección de la
+ *    columna hasta esa sección agrandada en su vuelo, debajo del ábaco (o de la losa si no hay ábaco).
+ *
+ * Cada elemento existe en los niveles con losa entre su «desde» y su «hasta» (vacío = todos), como los muros: una viga
+ * que se repite en 30 pisos es un solo objeto. Los ábacos y capiteles van en los niveles donde su columna llega a la
+ * losa desde abajo.
+ *
+ * Peso: hormigón a 2,4 t/m³ de lo que no está ya en la losa (la parte de la viga fuera del espesor de la losa, el
+ * ábaco y el capitel). Se suma a la carga permanente del nivel (losasTipo.cargaPermanenteEn), repartido en su área.
+ */
+import { losasDeNivel, type Muro, type Nivel, type Proyecto } from './modelo';
+import { esColumna, formaColumna, type FormaColumna } from './renumerar';
+
+export type TipoViga = 'descolgada' | 'invertida' | 'plana';
+export interface Punto { x: number; y: number }
+export interface Viga {
+  id: string;
+  /** las dos puntas del eje de la viga (m, en planta) */
+  a: Punto; b: Punto;
+  tipo: TipoViga;
+  /** ancho (b) y alto total (h) de la sección (m); en la viga plana el alto es el de la losa */
+  ancho: number; alto: number;
+  zDesde?: number | null; zHasta?: number | null;
+}
+export interface Abaco {
+  id: string;
+  /** el id del muro-columna donde va */
+  columna: string;
+  /** con la forma de la columna (agrandada) o rectangular */
+  forma: 'columna' | 'rectangular';
+  /** medidas en planta (m): rectangular, a en x y b en y; con la forma de la columna, a es el ancho total (diámetro o lado mayor) */
+  a: number; b: number;
+  /** espesor bajo la losa (m) */
+  espesor: number;
+  zDesde?: number | null; zHasta?: number | null;
+}
+export interface Capitel {
+  id: string;
+  columna: string;
+  /** alto del tronco (m) y cuánto se agranda la sección en cada lado arriba (m) */
+  alto: number; vuelo: number;
+  zDesde?: number | null; zHasta?: number | null;
+}
+export interface Entrepiso {
+  vigas?: Viga[];
+  abacos?: Abaco[];
+  capiteles?: Capitel[];
+  /** vigas de acople en el cálculo lateral (método CIRSOC): una viga que une dos tabiques en línea de la misma pieza es un dintel */
+  acoplarVigas?: boolean | null;
+}
+
+export const PESO_HORMIGON_ENTREPISO = 2.4;
+export const NOMBRE_TIPO_VIGA: Record<TipoViga, string> = { descolgada: 'Descolgada', invertida: 'Invertida', plana: 'Plana' };
+export const VIGA_POR_DEFECTO: Record<TipoViga, { ancho: number; alto: number }> = {
+  descolgada: { ancho: 0.2, alto: 0.6 }, invertida: { ancho: 0.2, alto: 0.9 }, plana: { ancho: 0.6, alto: 0.2 },
+};
+export const ABACO_POR_DEFECTO = { espesor: 0.15, vuelo: 0.9 };   // ábaco: espesor y cuánto sale de la cara de la columna (m)
+export const CAPITEL_POR_DEFECTO = { alto: 0.5, vuelo: 0.3 };
+
+export const vigasDe = (p: Proyecto) => p.entrepiso?.vigas ?? [];
+export const abacosDe = (p: Proyecto) => p.entrepiso?.abacos ?? [];
+export const capitelesDe = (p: Proyecto) => p.entrepiso?.capiteles ?? [];
+export const hayEntrepiso = (p: Proyecto) => !!(vigasDe(p).length || abacosDe(p).length || capitelesDe(p).length);
+
+/** ¿el elemento está en la cota z? (entre su «desde» y su «hasta», incluidos) */
+export const enCota = (e: { zDesde?: number | null; zHasta?: number | null }, z: number) =>
+  z >= (e.zDesde ?? -Infinity) - 1e-6 && z <= (e.zHasta ?? Infinity) + 1e-6;
+/** ¿la columna llega desde abajo a la losa de cota z? (arranca debajo y termina en z o más arriba) */
+export const columnaLlegaA = (m: Muro, z: number) => (m.zDesde ?? -Infinity) < z - 1e-6 && (m.zHasta ?? Infinity) >= z - 1e-6;
+
+/** los niveles con losa donde está el elemento */
+export const nivelesDe = (p: Proyecto, e: { zDesde?: number | null; zHasta?: number | null }): Nivel[] =>
+  p.niveles.filter(n => losasDeNivel(n) > 0 && enCota(e, n.cota));
+
+// ------------------------------------------------------------------ geometría
+/** cotas de abajo y de arriba de la viga en el nivel de NPT z, con losa de espesor e */
+export function cotasViga(v: Viga, z: number, e: number): [number, number] {
+  if (v.tipo === 'plana') return [z - e, z];
+  if (v.tipo === 'invertida') return [z - e, z - e + Math.max(v.alto, e)];
+  return [z - Math.max(v.alto, e), z];
+}
+export const largoViga = (v: Viga) => Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y);
+/** las cuatro esquinas de la viga en planta (rectángulo de largo × ancho sobre el eje a–b) */
+export function contornoViga(v: Viga): Punto[] {
+  const L = largoViga(v) || 1, ux = (v.b.x - v.a.x) / L, uy = (v.b.y - v.a.y) / L, nx = -uy * v.ancho / 2, ny = ux * v.ancho / 2;
+  return [{ x: v.a.x + nx, y: v.a.y + ny }, { x: v.b.x + nx, y: v.b.y + ny }, { x: v.b.x - nx, y: v.b.y - ny }, { x: v.a.x - nx, y: v.a.y - ny }];
+}
+
+/** una forma de columna agrandada «d» de cada lado (el vuelo): la misma forma, con el mismo giro */
+export function agrandar(f: FormaColumna, d: number): FormaColumna {
+  if (f.forma === 'circular') return { forma: 'circular', D: f.D + 2 * d };
+  if (f.forma === 'rectangular') return { forma: 'rectangular', ax: f.ax + 2 * d, ay: f.ay + 2 * d };
+  // polígono regular: la apotema crece d (los lados quedan paralelos); el diámetro (por los vértices) crece d / cos(π/n)
+  return { ...f, D: f.D + (2 * d) / Math.cos(Math.PI / f.n) };
+}
+/** el contorno de una forma de columna centrado en (cx, cy) (el círculo como polígono de «lados» lados) */
+export function contornoForma(f: FormaColumna, cx: number, cy: number, lados = 32): Punto[] {
+  if (f.forma === 'rectangular') return [{ x: cx - f.ax / 2, y: cy - f.ay / 2 }, { x: cx + f.ax / 2, y: cy - f.ay / 2 }, { x: cx + f.ax / 2, y: cy + f.ay / 2 }, { x: cx - f.ax / 2, y: cy + f.ay / 2 }];
+  const n = f.forma === 'circular' ? lados : f.n, R = f.D / 2;
+  // poligonal: con un lado abajo, paralelo a x, girado «giro» grados (como poligonoRegularDe)
+  const a0 = f.forma === 'circular' ? 0 : ((-90 + 180 / n + f.giro) * Math.PI) / 180;
+  return Array.from({ length: n }, (_, i) => { const a = a0 + (2 * Math.PI * i) / n; return { x: cx + R * Math.cos(a), y: cy + R * Math.sin(a) }; });
+}
+/** área de una forma de columna (m²) */
+export function areaForma(f: FormaColumna): number {
+  if (f.forma === 'circular') return (Math.PI * f.D * f.D) / 4;
+  if (f.forma === 'rectangular') return f.ax * f.ay;
+  const R = f.D / 2;
+  return (f.n * R * R * Math.sin((2 * Math.PI) / f.n)) / 2;
+}
+/** el centro de la columna (los perfiles guardan sus vértices respecto del baricentro, que es x, y) */
+export const centroColumna = (m: Muro): Punto => ({ x: m.x, y: m.y });
+/** la forma del ábaco en planta */
+export function formaAbaco(ab: Abaco, col: FormaColumna | null): FormaColumna {
+  if (ab.forma === 'rectangular' || !col) return { forma: 'rectangular', ax: ab.a, ay: ab.b };
+  if (col.forma === 'circular') return { forma: 'circular', D: ab.a };
+  if (col.forma === 'poligonal') return { ...col, D: ab.a };
+  // rectangular con la proporción de la columna, de lado mayor a
+  const k = ab.a / Math.max(col.ax, col.ay);
+  return { forma: 'rectangular', ax: col.ax * k, ay: col.ay * k };
+}
+/** el ábaco que lleva la columna (si hay varios, el primero) en la cota z */
+export const abacoDe = (p: Proyecto, columna: string, z: number) => abacosDe(p).find(a => a.columna === columna && enCota(a, z)) ?? null;
+
+/** cotas de abajo y de arriba del ábaco y del capitel en el nivel de NPT z, con losa de espesor e */
+export function cotasAbaco(ab: Abaco, z: number, e: number): [number, number] { return [z - e - ab.espesor, z - e]; }
+export function cotasCapitel(k: Capitel, z: number, e: number, abaco: Abaco | null): [number, number] {
+  const arriba = z - e - (abaco ? abaco.espesor : 0);
+  return [arriba - k.alto, arriba];
+}
+
+// ------------------------------------------------------------------ peso
+const columnaPorId = (p: Proyecto) => new Map(p.muros.filter(esColumna).map(m => [m.id, m]));
+/**
+ * peso del entrepiso del nivel (t): vigas (la parte fuera del espesor de la losa), ábacos y capiteles.
+ * «e» es el espesor de la losa del nivel.
+ */
+export function pesoEntrepisoNivel(p: Proyecto, n: Nivel, e: number): { vigas: number; abacos: number; capiteles: number; total: number } {
+  const z = n.cota, g = PESO_HORMIGON_ENTREPISO, cols = columnaPorId(p);
+  let vigas = 0, abacos = 0, capiteles = 0;
+  vigasDe(p).forEach(v => { if (enCota(v, z) && v.tipo !== 'plana') vigas += g * v.ancho * Math.max(0, v.alto - e) * largoViga(v); });
+  abacosDe(p).forEach(ab => {
+    const m = cols.get(ab.columna);
+    if (!m || !enCota(ab, z) || !columnaLlegaA(m, z)) return;
+    const fc = formaColumna(m);
+    abacos += g * Math.max(0, areaForma(formaAbaco(ab, fc)) - (fc ? areaForma(fc) : 0)) * ab.espesor;
+  });
+  capiteles += capitelesDe(p).reduce((s, k) => {
+    const m = cols.get(k.columna), fc = m ? formaColumna(m) : null;
+    if (!m || !fc || !enCota(k, z) || !columnaLlegaA(m, z)) return s;
+    // tronco de bases semejantes: h/3·(A1 + A2 + √(A1·A2)), menos la columna que ya se cuenta
+    const A1 = areaForma(fc), A2 = areaForma(agrandar(fc, k.vuelo));
+    return s + g * ((k.alto / 3) * (A1 + A2 + Math.sqrt(A1 * A2)) - A1 * k.alto);
+  }, 0);
+  // si el nivel junta varios pisos, pesa como esos pisos
+  const f = Math.max(1, losasDeNivel(n));
+  return { vigas: vigas * f, abacos: abacos * f, capiteles: capiteles * f, total: (vigas + abacos + capiteles) * f };
+}
+
+// ------------------------------------------------------------------ nombres
+const lectura = (a: Punto, b: Punto) => (Math.abs(a.y - b.y) > 0.05 ? b.y - a.y : a.x - b.x);
+/** nombres para las referencias y el Excel: V1, V2… (orden de lectura por el medio de la viga), A1…, K1… */
+export function nombresEntrepiso(p: Proyecto): Map<string, string> {
+  const r = new Map<string, string>(), cols = columnaPorId(p);
+  const medio = (v: Viga) => ({ x: (v.a.x + v.b.x) / 2, y: (v.a.y + v.b.y) / 2 });
+  [...vigasDe(p)].sort((a, b) => lectura(medio(a), medio(b))).forEach((v, i) => r.set(v.id, `V${i + 1}`));
+  const enCol = (id: string) => { const m = cols.get(id); return m ? centroColumna(m) : { x: 0, y: 0 }; };
+  [...abacosDe(p)].sort((a, b) => lectura(enCol(a.columna), enCol(b.columna))).forEach((a, i) => r.set(a.id, `A${i + 1}`));
+  [...capitelesDe(p)].sort((a, b) => lectura(enCol(a.columna), enCol(b.columna))).forEach((k, i) => r.set(k.id, `K${i + 1}`));
+  return r;
+}
+
+// ------------------------------------------------------------------ apoyos y avisos
+type Rect = { x: number; y: number; ax: number; ay: number };
+/** ¿la punta toca un muro o una columna (con tolerancia)? */
+export const puntaApoyada = (q: Punto, rects: Rect[], tol = 0.05) => rects.some(r => Math.abs(q.x - r.x) <= r.ax / 2 + tol && Math.abs(q.y - r.y) <= r.ay / 2 + tol);
+export function avisosEntrepiso(p: Proyecto, rects: Rect[], espesor: (z: number) => number): string[] {
+  const av: string[] = [], nom = nombresEntrepiso(p), cols = columnaPorId(p);
+  vigasDe(p).forEach(v => {
+    const n = nom.get(v.id) ?? v.id;
+    const sueltas = [v.a, v.b].filter(q => !puntaApoyada(q, rects)).length;
+    if (sueltas) av.push(`${n}: ${sueltas === 2 ? 'ninguna punta apoya' : 'una punta no apoya'} en un muro o una columna.`);
+    if (v.tipo === 'plana') { const e = espesor(nivelesDe(p, v)[0]?.cota ?? 0); if (v.ancho < e) av.push(`${n}: viga plana más angosta que el espesor de la losa (${e.toFixed(2)} m).`); }
+  });
+  abacosDe(p).forEach(ab => { if (!cols.has(ab.columna)) av.push(`${nom.get(ab.id)}: la columna ya no existe.`); });
+  capitelesDe(p).forEach(k => {
+    const m = cols.get(k.columna);
+    if (!m) { av.push(`${nom.get(k.id)}: la columna ya no existe.`); return; }
+    const ab = abacosDe(p).find(a => a.columna === k.columna), fc = formaColumna(m);
+    if (ab && fc) {
+      const sup = agrandar(fc, k.vuelo), fa = formaAbaco(ab, fc);
+      const ancho = (f: FormaColumna) => (f.forma === 'rectangular' ? Math.min(f.ax, f.ay) : f.D);
+      if (ancho(sup) > ancho(fa) + 1e-6) av.push(`${nom.get(k.id)}: el capitel es más ancho que el ábaco ${nom.get(ab.id)}.`);
+    }
+  });
+  return av;
+}
+
+/** un id nuevo que no esté usado */
+export function idNuevo(p: Proyecto, prefijo: 'v' | 'ab' | 'k'): string {
+  const usados = new Set([...vigasDe(p), ...abacosDe(p), ...capitelesDe(p)].map(e => e.id));
+  for (let i = 1; ; i++) { const id = `${prefijo}${i}`; if (!usados.has(id)) return id; }
+}
+
+/** ¿es un entrepiso bien formado? (para el lector de proyectos y el Excel) */
+export function entrepisoValido(x: unknown): x is Entrepiso {
+  const o = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  const n = (v: unknown, min = 0, max = 50) => typeof v === 'number' && isFinite(v) && v > min && v < max;
+  const pt = (v: unknown) => o(v) && typeof v.x === 'number' && isFinite(v.x) && typeof v.y === 'number' && isFinite(v.y);
+  const z = (e: Record<string, unknown>) => (e.zDesde == null || typeof e.zDesde === 'number') && (e.zHasta == null || typeof e.zHasta === 'number');
+  const lista = (v: unknown, ok: (e: Record<string, unknown>) => boolean) => v == null || (Array.isArray(v) && v.every(e => o(e) && typeof e.id === 'string' && z(e) && ok(e)));
+  if (!o(x)) return false;
+  return lista(x.vigas, e => pt(e.a) && pt(e.b) && ['descolgada', 'invertida', 'plana'].includes(e.tipo as string) && n(e.ancho, 0, 5) && n(e.alto, 0, 5))
+    && lista(x.abacos, e => typeof e.columna === 'string' && ['columna', 'rectangular'].includes(e.forma as string) && n(e.a) && n(e.b) && n(e.espesor, 0, 5))
+    && lista(x.capiteles, e => typeof e.columna === 'string' && n(e.alto, 0, 5) && typeof e.vuelo === 'number' && e.vuelo >= 0 && e.vuelo < 10)
+    && (x.acoplarVigas == null || typeof x.acoplarVigas === 'boolean');
+}

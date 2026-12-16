@@ -10,6 +10,7 @@
  *  - «T3D Lofts»: los lofts de losas (las cotas de las losas sección, separadas con «;», el tipo y el giro).
  * La hoja «T3D» (el proyecto en JSON) queda como respaldo; si están estas tablas, mandan ellas.
  */
+import { entrepisoValido } from '../engine/entrepiso';
 import type { Cota, GrupoDib, HuecoLosa, Muro, Nivel, Proyecto, RolMolde, TipoElemento } from '../engine/modelo';
 import type { VerticePerfil } from '../engine/perfil';
 import type { Guia } from '../engine/guias';
@@ -185,6 +186,9 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
   ['Losas por tramos', 'tipo y espesor de las losas desde una cota hacia arriba, en JSON: [{ desde, tipo (maciza, sinVigas, nervurada, colaborante), espesor, nervurada: { direccion (A, B o dos), capa, b, s, relleno (eps, ceramico, vacio) } }]; vacío = losas de 0,20 m con la D del 101-25',
     p => (p.losaTramos?.length ? JSON.stringify(p.losaTramos) : null),
     (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (Array.isArray(x) && x.every(t => t && isFinite(t.desde) && t.espesor > 0 && ['maciza', 'sinVigas', 'nervurada', 'colaborante'].includes(t.tipo))) p.losaTramos = x; } catch { /* no es JSON */ } }],
+  ['Entrepiso', 'vigas, ábacos y capiteles en JSON: { vigas: [{ id, a: {x, y}, b: {x, y}, tipo (descolgada, invertida, plana), ancho, alto, zDesde, zHasta }], abacos: [{ id, columna, forma (columna, rectangular), a, b, espesor }], capiteles: [{ id, columna, alto, vuelo }], acoplarVigas }; vacío = sin vigas, ábacos ni capiteles',
+    p => (p.entrepiso && (p.entrepiso.vigas?.length || p.entrepiso.abacos?.length || p.entrepiso.capiteles?.length || p.entrepiso.acoplarVigas) ? JSON.stringify(p.entrepiso) : null),
+    (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (entrepisoValido(x)) p.entrepiso = x; } catch { /* no es JSON */ } }],
   ['Cargas permanentes adicionales (t/m²)', 'con losas por tramos: contrapiso, solado, cielorraso y tabiquería, además del peso propio (vacío = 0,22)',
     p => p.cirsoc101?.Dadicional ?? null, (p, v) => { const x = num(v); if (x !== null && x >= 0) p.cirsoc101 = { ...(p.cirsoc101 ?? {}), Dadicional: x }; }],
   ['Envolvente', 'la piel diseñada aparte de las losas, en JSON: planta (vértices en la losa base), perfil (como «Perfil de la torre») y planos (como «Planos de corte»); vacío = la piel sigue el borde de las losas',

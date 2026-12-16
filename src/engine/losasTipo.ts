@@ -12,6 +12,7 @@
  */
 import { losasDeNivel, type Nivel, type Proyecto } from './modelo';
 import { datos101De } from './cargas/cirsoc101';
+import { hayEntrepiso, pesoEntrepisoNivel } from './entrepiso';
 
 export type TipoLosa = 'maciza' | 'sinVigas' | 'nervurada' | 'colaborante';
 export type RellenoNervurada = 'eps' | 'ceramico' | 'vacio';
@@ -78,7 +79,24 @@ export const dAdicional = (p: Proyecto) => p.cirsoc101?.Dadicional ?? D_ADICIONA
  */
 export function cargaPermanenteEn(p: Proyecto, z: number): number {
   const t = tramoLosaEn(p, z);
-  return t ? pesoPropioLosa(t).peso + dAdicional(p) : datos101De(p).D;
+  return (t ? pesoPropioLosa(t).peso + dAdicional(p) : datos101De(p).D) + entrepisoPorM2(p, z);
+}
+/** medidas B × L del nivel (vacías = las del nivel de arriba) */
+function areaPlanta(p: Proyecto, n: Nivel): number {
+  let B = 0, L = 0;
+  for (const m of p.niveles) { B = m.B ?? B; L = m.L ?? L; if (m === n) break; }
+  return B * L;
+}
+/**
+ * el peso de las vigas, ábacos y capiteles del nivel de cota z repartido en su losa (t/m²; entrepiso.ts). Sin
+ * entrepiso dibujado, 0: todo queda como antes.
+ */
+export function entrepisoPorM2(p: Proyecto, z: number): number {
+  if (!hayEntrepiso(p)) return 0;
+  const n = p.niveles.find(m => Math.abs(m.cota - z) < 1e-6);
+  if (!n || !losasDeNivel(n)) return 0;
+  const A = areaPlanta(p, n) * losasDeNivel(n);
+  return A > 0 ? pesoEntrepisoNivel(p, n, espesorLosaEn(p, z)).total / A : 0;
 }
 /** la D de un nivel */
 export const cargaPermanenteNivel = (p: Proyecto, n: Nivel) => cargaPermanenteEn(p, n.cota);
@@ -87,7 +105,7 @@ export const cargaPermanenteNivel = (p: Proyecto, n: Nivel) => cargaPermanenteEn
  * las cargas verticales de cada muro en el 201)
  */
 export function cargaPermanenteMedia(p: Proyecto): number {
-  if (!p.losaTramos?.length) return datos101De(p).D;
+  if (!p.losaTramos?.length && !hayEntrepiso(p)) return datos101De(p).D;
   let B = 0, L = 0, a = 0, g = 0;
   p.niveles.forEach(n => {
     B = n.B ?? B; L = n.L ?? L;
