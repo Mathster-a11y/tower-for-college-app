@@ -56,7 +56,7 @@ export function controlAlaEfectiva(p: Proyecto, asig: Asignacion): Control | nul
   if (!peor) return null;
   const ok = !excedidos.length;
   return {
-    grupo: 'Rigidez', nombre: 'Ancho de ala efectivo (CIRSOC)', fuente: 'ACI 318-19 18.10.5.2 (CIRSOC 201)',
+    grupo: 'Rigidez', nombre: 'Ancho de ala efectivo (CIRSOC)', fuente: 'ACI 318-19 18.10.5.2 (INPRES-CIRSOC 103-II; el 201-25 no lo trae)',
     criterio: 'vuelo del ala desde la cara del alma ≤ 0,25 · altura total del muro (entre almas, la mitad de la distancia: cuenta entera)',
     planilla: null, guia: peor.vuelo / peor.limite, unidad: 'vuelo / límite', estado: ok ? 'verifica' : 'atención',
     nota: ok

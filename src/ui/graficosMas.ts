@@ -119,7 +119,7 @@ export function graficoAlaEfectiva(p: Proyecto, asig: Asignacion, dir: 'A' | 'B'
     const ficha = document.createElement('div'); ficha.style.cssText = `width:${W}px;max-width:100%`; ficha.append(svg); caja.append(ficha);
   }
   fig.append(caja);
-  fig.append(nota('El ala colabora con el alma solo hasta un ancho efectivo: 0,25 de la altura del muro desde la cara del alma (CIRSOC 201-25, 18.10.5.2). Lo que vuela más allá no debería contarse en el J de la pieza.'));
+  fig.append(nota('El ala colabora con el alma solo hasta un ancho efectivo: 0,25 de la altura del muro desde la cara del alma (ACI 318-19, 18.10.5.2, que adopta el INPRES-CIRSOC 103-II; el CIRSOC 201-25 no da un ancho de ala para tabiques). Lo que vuela más allá no debería contarse en el J de la pieza.'));
   return fig;
 }
 

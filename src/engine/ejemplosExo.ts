@@ -62,6 +62,10 @@ export function ejemploHancock(): Proyecto {
       tipo: 'D', separacion: 0, modulo: 8, anchoVariable: true, cortes, alas: 5,
       // secciones dimensionadas con la app (botón «Dimensionar»): las reales no están en las fuentes
       columna: { b: 1.6, e: 0.1 }, diagonal: { b: 1.4, e: 0.08 }, viga: { b: 0.9, e: 0.04 },
+      // el primer módulo (de PB a 200 ft), más grueso: con «las columnas de PB bajan hasta la platea» las columnas y las
+      // diagonales de abajo pasaban el 301 en un 3 a 7 % (20 de 420 barras)
+      tramos: [{ clase: 'columna', desde: 0, sec: { b: 1.6, e: 0.115 } }, { clase: 'columna', desde: cortes[1], sec: { b: 1.6, e: 0.1 } },
+        { clase: 'diagonal', desde: 0, sec: { b: 1.4, e: 0.09 } }, { clase: 'diagonal', desde: cortes[1], sec: { b: 1.4, e: 0.08 } }],
       losas: { franja: 7, qD: 0.45, qL: 0.25 },
       E: 2.1e7, sigmaAdm: 14000, uniones: { columna: 'rigida', diagonal: 'rigida', viga: 'rigida', base: 'empotrada' },
       notas: [
@@ -72,9 +76,9 @@ export function ejemploHancock(): Proyecto {
         'Un nivel de la app cada 25 ft (≈ 2,2 pisos reales; la planilla admite 49 niveles): el nombre dice qué pisos junta.',
         '24 columnas en el perímetro, 7 por cara (estudio JHU): las 5 intermedias de cada cara perpendicular al viento trabajan con las esquinas como alas del tubo (alas = 5; cota superior, sin «shear lag»). Las intermedias de las caras paralelas no se modelan.',
         'Secciones: las del botón «Dimensionar», con el control del curso y el CIRSOC 301 y las losas apoyadas (columnas de 1,60 m y diagonales de 1,40 m); las reales no están en las fuentes. Medidas del núcleo y viento (V = 48 m/s, exposición de centro de ciudad, con el CIRSOC 102): supuestos.',
-        'Control de orden de magnitud: unas 30 lb/ft² de acero en toda la torre (SOM) sobre 2,8 millones de ft² (CTBUH) son unas 38 000 t, con vigas y losas; el tubo dimensionado de la app, con las losas apoyadas, pesa unas 42 100 t: más que eso (el modelo no tiene «shear lag» ni las columnas intermedias de las caras paralelas, y usa el viento del CIRSOC). Otra fuente de divulgación da 46 000 t cortas de acero en toda la torre.',
+        'Control de orden de magnitud: unas 30 lb/ft² de acero en toda la torre (SOM) sobre 2,8 millones de ft² (CTBUH) son unas 38 000 t, con vigas y losas; el tubo dimensionado de la app, con las losas apoyadas, pesa unas 53 700 t: más que eso (el modelo no tiene «shear lag» ni las columnas intermedias de las caras paralelas, y usa el viento del CIRSOC). Otra fuente de divulgación da 46 000 t cortas de acero en toda la torre.',
         'Las losas apoyan en el exo: una franja de 7 m junto a cada fachada (con el núcleo que lleva la otra mitad del peso, como en el estudio JHU: en la base la mitad de la planta son unos 2030 m², arriba unos 770 m²; 7 m es un término medio), con 0,45 t/m² de peso (losa colaborante con contrapiso, cielorraso e instalaciones) y 0,25 t/m² de sobrecarga de oficinas (unas 50 lb/ft²): supuestos. Entran 1,2 D + 1,6 L y 1,2 D + 0,5 L + 1,6 W.',
-        'Criterio CIRSOC (102-25 y 301/302): la base pide columnas de 1,60 m × 100 mm y diagonales de 1,40 m × 80 mm (las del botón «Dimensionar» con el criterio del curso no alcanzan con el viento del 102-25). Fundación: la torre apoya en caissons hasta la roca; la app no los calcula: la platea los representa con una tensión equivalente de 20 kg/cm² (supuesto).',
+        'Criterio CIRSOC (102-25 y 301/302): la torre pide columnas de 1,60 m × 100 mm y diagonales de 1,40 m × 80 mm, y el primer módulo (de PB a 200 ft) columnas de 115 mm y diagonales de 90 mm (las del botón «Dimensionar» con el criterio del curso no alcanzan con el viento del 102-25). Fundación: la torre apoya en caissons hasta la roca; la app no los calcula: la platea los representa con una tensión equivalente de 20 kg/cm² (supuesto).',
       ],
     },
   };
