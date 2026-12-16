@@ -108,7 +108,7 @@ export function panelVisor(c: H) {
   estilo.cuerpo.append(seg(ESTILOS, cfg.estilo, v => { cfg.estilo = v; cambio(); }));
   // color por dato: cada muro con el tono de un número de la app (una rampa de un solo tono)
   estilo.cuerpo.append(h('p', { class: 'nota' }, 'Color de los muros'),
-    seg(COLORES, cfg.colorPor, v => { cfg.colorPor = v; cambio(); }, 'seg vistas-visor'));
+    seg(COLORES, cfg.colorPor, v => { cfg.colorPor = v; cambio(); }, 'seg vistas-visor dos-col'));
   const dc = datosColor(cfg.colorPor);
   if (typeof dc === 'string') estilo.cuerpo.append(h('p', { class: 'nota aviso-loft' }, dc));
   else if (dc) {

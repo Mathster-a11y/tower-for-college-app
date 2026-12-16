@@ -2588,6 +2588,8 @@ export function montarPlanta(cont: HTMLElement) {
     p0.acciones().forEach(([nom, ti, f]) => { const a = document.createElement('button'); a.type = 'button'; a.textContent = nom; a.title = ti; a.addEventListener('click', () => { vistos.add(p0.id); f(); refrescarPasos(); }); det.append(a); });
     if (k0 < PASOS.length - 1) { const sg = document.createElement('button'); sg.type = 'button'; sg.className = 'primario'; const ns = siguiente(p0.id); sg.textContent = `Siguiente: ${PASOS.find(x => x.id === ns)!.nombre} ›`; sg.addEventListener('click', () => { vistos.add(p0.id); irA(ns); }); det.append(sg); }
     pasos.append(fila, det);
+    // si la fila se desliza de costado (tablet vertical), el paso actual queda a la vista
+    requestAnimationFrame(() => { const act = fila.querySelector<HTMLElement>('.paso.act'); if (act && fila.scrollWidth > fila.clientWidth) fila.scrollLeft = Math.max(0, act.offsetLeft - fila.offsetLeft - 40); });
   }
   cont.appendChild(pasos);
   refrescarPasos();

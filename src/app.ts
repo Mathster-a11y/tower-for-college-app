@@ -59,6 +59,8 @@ export function iniciarApp() {
 // los clics con el mouse no se pierden cuando una carta se rearma al apretar (src/ui/clic.ts)
 instalarClics();
 
+/** tablet vertical o pantalla angosta: el 3D y el avance van abajo y empiezan plegados (si no, le comen la mitad del alto a la planta) */
+const angostaOVertical = () => matchMedia('(max-width: 999px), (max-width: 1280px) and (orientation: portrait)').matches;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let plantillaAbierta: ArrayBuffer | null = null;
 
@@ -249,7 +251,7 @@ function dibujarAvance() {
   const cab = h('h4', { class: 'cab-avance' }, 'Avance de la planilla', bVentana, h('span', { class: 'plegar', 'aria-hidden': 'true' }, '▾'));
   const lista = h('div', { class: 'lista-avance' });
   a.replaceChildren(cab, lista);
-  hacerPlegable(a, cab, 'Avance de la planilla', false);
+  hacerPlegable(a, cab, 'Avance de la planilla', angostaOVertical());
   lista.replaceChildren(...ETAPAS.filter(e => e.id !== 'visor').map(e => {
     const est = e.estado();
     const b = h('button', { type: 'button', 'aria-current': String(e.id === estado.etapa) }, h('span', { class: 'nro' }, e.nro), h('span', { class: 'nom' }, e.nombre), chip(est === 'pendiente' ? 'pendiente' : est, est === 'revisar' && e.id === 'flexion' ? 'armadura' : est));
@@ -1164,7 +1166,7 @@ document.getElementById('arranque')?.remove();
 montarDivisores();
 {
   const b3 = document.querySelector<HTMLElement>('.bloque3d'), cab3 = b3?.querySelector<HTMLElement>('.tira');
-  if (b3 && cab3) { cab3.insertAdjacentHTML('beforeend', '<span class="plegar" aria-hidden="true">▾</span>'); hacerPlegable(b3, cab3, 'Axonometría', false); }
+  if (b3 && cab3) { cab3.insertAdjacentHTML('beforeend', '<span class="plegar" aria-hidden="true">▾</span>'); hacerPlegable(b3, cab3, 'Axonometría', angostaOVertical()); }
 }
 // el 3D del panel derecho se agranda en vertical con un tirador (se recuerda)
 montarTirador3D();

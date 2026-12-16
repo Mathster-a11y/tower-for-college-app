@@ -35,7 +35,7 @@ export function dibujoGuia(f: Funicular, perfil: PerfilTorre[], tam: { ancho?: n
   const ladoMax = Math.max(f.b, ...perfil.map(p => p.lado), 1);
   const H = f.zTop - f.zBase;
   // escala única (es una construcción gráfica: largos verdaderos); el polígono de fuerzas va a la derecha
-  const anchoTorre = ancho * 0.55;
+  const anchoTorre = Math.min(ancho * 0.55, ancho - 170); // a la derecha, lugar para «Polígono de fuerzas»
   const esc = Math.min((anchoTorre - 2 * m) / ladoMax, (alto - 2 * m - 30) / Math.max(H, 1));
   const cx = m + (anchoTorre - 2 * m) / 2 + 6;
   const X = (x: number) => cx + x * esc, Z = (z: number) => alto - m - 22 - (z - f.zBase) * esc;
@@ -138,7 +138,8 @@ export function dibujoPresiones(f: Funicular, tam: { ancho?: number; alto?: numb
 export function dibujoPoligono(c: import('../engine/funicular').Construccion, zBase: number, tam: { ancho?: number; alto?: number } = {}): SVGSVGElement {
   const id = `pf${nId++}`;
   const ancho = Math.max(360, tam.ancho ?? 400), alto = Math.max(380, tam.alto ?? 440), m = 24;
-  const anchoAlz = ancho * 0.59;
+  // a la derecha quedan al menos 170 unidades: «Polígono de fuerzas» y las notas entran sin salirse del dibujo
+  const anchoAlz = Math.min(ancho * 0.59, ancho - 170);
   const n = c.fuerzas.length;
   const svg = el('svg', { viewBox: `0 0 ${ancho} ${alto}`, class: 'funicular', role: 'img', 'aria-label': `Polígono funicular del viento: los lados extremos se cortan a ${fmt(c.zR - zBase)} m sobre la base` }) as SVGSVGElement;
   flecha(svg, `${id}-p`, 'punta-f');
@@ -214,18 +215,18 @@ export function dibujoPoligono(c: import('../engine/funicular').Construccion, zB
   svg.append(el('circle', { cx: Ox, cy: Oy, r: 3.5, class: 'f-punto ok' }));
   svg.append(el('text', { x: Ox + 6, y: Oy + 4, class: 'f-txt f-fuerza' }, 'O (polo)'));
   // notas debajo del polo, cortadas en renglones según el lugar que queda a la derecha (no se salen del dibujo)
-  const porRenglon = Math.max(14, Math.floor((ancho - px - 6) / 6.6));
+  const porRenglon = Math.max(14, Math.floor((ancho - px - 6) / 7));
   let yN = Oy + 28;
   const nota = (t: string, clase = 'f-txt f-nota', salto = 13) => {
     const renglones: string[] = [];
     t.split(' ').forEach(w => { const u = renglones.length - 1; if (u >= 0 && (renglones[u] + ' ' + w).length <= porRenglon) renglones[u] += ' ' + w; else renglones.push(w); });
     renglones.forEach(r => { svg.append(el('text', { x: px, y: yN, class: clase }, r)); yN += salto; });
   };
-  nota(`escala: 1 px = ${fmt(1 / escF, 2)} t`);
+  nota(`escala: 1 px = ${fmt(1 / escF, 2)}\u00a0t`);
   nota('rayo Oc ∥ lado c (misma letra y color)');
   yN += 8;
-  nota(`R: W = ${fmt(c.W, 1)} t`, 'f-txt f-fuerza', 16);
-  nota(`a hw = ${fmt(c.zR - zBase)} m de la base`, 'f-txt', 16);
+  nota(`R: W = ${fmt(c.W, 1)}\u00a0t`, 'f-txt f-fuerza', 16);
+  nota(`a hw = ${fmt(c.zR - zBase)}\u00a0m de la base`, 'f-txt', 16);
   nota('fuerzas de los pisos: sin la franja de PB, que va al terreno');
   activarResaltado(svg);
   return svg;
