@@ -94,7 +94,7 @@ export function montarCartas(cont: HTMLElement, dock: HTMLElement): Cartas {
     }
     const [pl, ab] = bs.children as unknown as HTMLButtonElement[];
     const pleg = e.classList.contains('plegado');
-    pl.textContent = pleg ? '▸' : '▾';
+    pl.textContent = ''; pl.classList.add('plegar-chev'); pl.classList.toggle('cerrado', pleg);
     pl.title = pleg ? 'Desplegar la carta' : 'Plegar la carta (deja libre la planta)';
     pl.setAttribute('aria-label', pl.title); pl.setAttribute('aria-expanded', String(!pleg));
     ab.textContent = abajo ? '⇱' : '⇲';

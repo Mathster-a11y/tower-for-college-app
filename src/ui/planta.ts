@@ -2565,7 +2565,7 @@ export function montarPlanta(cont: HTMLElement) {
     pasos.replaceChildren();
     pasos.classList.toggle('plegada', pasosPlegados);
     const plegar = document.createElement('button'); plegar.type = 'button'; plegar.className = 'pasos-plegar';
-    plegar.textContent = pasosPlegados ? `Pasos ${nHechos}/6 ▾` : '▴'; plegar.title = pasosPlegados ? 'Mostrar los pasos para diseñar la torre' : 'Plegar los pasos';
+    plegar.textContent = pasosPlegados ? `Pasos ${nHechos}/6` : ''; plegar.classList.add('chev'); plegar.classList.toggle('arriba', !pasosPlegados); plegar.classList.toggle('solo', !pasosPlegados); plegar.title = pasosPlegados ? 'Mostrar los pasos para diseñar la torre' : 'Plegar los pasos';
     plegar.setAttribute('aria-expanded', String(!pasosPlegados));
     plegar.addEventListener('click', () => { pasosPlegados = !pasosPlegados; try { localStorage.setItem('torre3d.pasos', pasosPlegados ? '0' : '1'); } catch { /* */ } refrescarPasos(); acomodar(); });
     if (pasosPlegados) { pasos.append(plegar); return; }

@@ -73,7 +73,11 @@ export function graficoAltura(g: GraficoAltura, tam: Tam = {}): HTMLElement {
   // «39° (comedores)» → «39°»: el uso entre paréntesis se saca antes de cortar con «…»
   const corto = (n0: string) => { const n = n0.length > 14 ? n0.replace(/\s*\(.*\)\s*$/, '').trim() || n0 : n0; return n.length > 14 ? n.slice(0, 13).trimEnd() + '…' : n; };
   const largoNom = Math.max(4, ...g.series.flatMap(s => s.puntos.map(p => corto(String(p.nivel ?? '')).length)));
-  const ancho = Math.max(300, tam.ancho ?? 400), alto = Math.max(240, tam.alto ?? 340), mi = Math.min(120, Math.max(56, 14 + largoNom * 6.7)), md = 18, ms = 14, mb = 42;
+  const ancho = Math.max(300, tam.ancho ?? 400), alto = Math.max(240, tam.alto ?? 340), mi = Math.min(120, Math.max(56, 14 + largoNom * 6.7)), ms = 14, mb = 42;
+  // con barras, margen a la derecha para el valor de la barra más larga y el «hw» de las notas de altura (si no, el
+  // valor se escribe encima de las barras)
+  const conBarras = g.series.some(s => s.tipo === 'barras');
+  const md = conBarras ? Math.max(18, 14 + Math.max(...g.series.filter(s => s.tipo === 'barras').flatMap(s => s.puntos.map(p => fmt(Math.abs(p.x), g.decimales ?? 2).length + (p.x < 0 ? 1 : 0)))) * 7, (g.alturas?.length ? 26 : 0)) : 18;
   const fig = document.createElement('figure');
   fig.className = 'diagrama';
   const cap = document.createElement('figcaption');
@@ -101,7 +105,7 @@ export function graficoAltura(g: GraficoAltura, tam: Tam = {}): HTMLElement {
   // lo ya escrito (números del eje, valores de las puntas): los valores de las curvas no se les encima
   const valoresPuestos: { x0: number; x1: number; y: number }[] = [];
   // las notas de altura (W a hw…) se escriben arriba de su línea, sobre la derecha: los valores no se les encima
-  (g.alturas ?? []).forEach(a => { const xe = ancho - md - 2; valoresPuestos.push({ x0: xe - a.texto.length * 6.6, x1: xe, y: Z(a.z) - 5 }); });
+  (conBarras ? [] : g.alturas ?? []).forEach(a => { const xe = ancho - md - 2; valoresPuestos.push({ x0: xe - a.texto.length * 6.6, x1: xe, y: Z(a.z) - 5 }); });
   // grilla y ejes (recesivos)
   tx.forEach(v => {
     svg.append(el('line', { x1: X(v), x2: X(v), y1: ms, y2: alto - mb, class: v === 0 ? 'd-cero' : 'd-grilla' }));
@@ -172,7 +176,8 @@ export function graficoAltura(g: GraficoAltura, tam: Tam = {}): HTMLElement {
       }));
       const X0 = X(ext.x), Y0 = Z(ext.z);
       const cand: [number, number, 'start' | 'end'][] = [[X0 + 8, yv, 'start'], [X0 + 8, Y0 - 8, 'start'], [X0 + 8, Y0 + 16, 'start'], [X0 - 8, Y0 - 8, 'end'], [X0 - 8, Y0 + 16, 'end'], [X0 - 4, Y0 - 22, 'end'], [X0 - 4, Y0 - 34, 'end'], [X0 + 4, Y0 - 22, 'start']];
-      if (aIzq) cand.unshift([X0 - 8, yv, 'end']);
+      // (en una barra, a la izquierda de la punta quedaría encima de la propia barra: va siempre afuera)
+      if (aIzq && s.tipo !== 'barras') cand.unshift([X0 - 8, yv, 'end']);
       // tampoco encima del valor de otra serie (dos curvas con el extremo en el mismo piso)
       const pisa = (x0: number, y: number) => valoresPuestos.some(b => x0 < b.x1 + 4 && x0 + anchoT > b.x0 - 4 && y > b.y - 13 && y - 11 < b.y + 2);
       const ok = ([x, y, a]: [number, number, 'start' | 'end']) => { const x0 = a === 'start' ? x : x - anchoT; return x0 > mi && x0 + anchoT < ancho - 2 && y < alto - mb && y - 11 > 0 && !cruza(x0, y - 11, x0 + anchoT, y + 2) && !pisa(x0, y); };
@@ -189,7 +194,14 @@ export function graficoAltura(g: GraficoAltura, tam: Tam = {}): HTMLElement {
   });
   (g.alturas ?? []).forEach(a => {
     svg.append(el('line', { x1: mi, x2: ancho - md, y1: Z(a.z), y2: Z(a.z), class: 'd-ref' }));
-    svg.append(el('text', { x: ancho - md - 2, y: Z(a.z) - 5, class: 'd-eje d-ref-txt', 'text-anchor': 'end' }, a.texto));
+    if (conBarras) {
+      // con barras la nota taparía las barras: el nombre corto en el margen y la nota entera debajo del título
+      const corta = a.texto.match(/\b(h\w*)\s*=/)?.[1] ?? '';
+      if (corta) svg.append(el('text', { x: ancho - md + 4, y: Z(a.z) + 4, class: 'd-eje d-ref-txt', 'text-anchor': 'start' }, corta));
+      const nota = document.createElement('div'); nota.className = 'leyenda';
+      nota.append(muestra('tinta', a.texto, true));
+      fig.append(nota);   // (el dibujo se agrega al final: la nota queda entre el título y el dibujo)
+    } else svg.append(el('text', { x: ancho - md - 2, y: Z(a.z) - 5, class: 'd-eje d-ref-txt', 'text-anchor': 'end' }, a.texto));
   });
   // capa de lectura: una banda por nivel con todos los valores
   niveles.forEach(([z, n], i) => {

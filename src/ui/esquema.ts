@@ -57,7 +57,7 @@ export function seccionEsquema(): H {
     const abierto = abiertos.has(g.id) || ancestros(p, estado.contexto).some(a => a.id === g.id);
     const ms = murosDe(p, g.id);
     const tipo = g.comp ? `componente ×${copiasDe(p, g.comp).length}` : 'grupo';
-    const tog = h('button', { type: 'button', class: 'esq-abrir', 'aria-label': abierto ? 'Cerrar' : 'Abrir', 'aria-expanded': String(abierto) }, abierto ? '▾' : '▸');
+    const tog = h('button', { type: 'button', class: 'esq-abrir', 'aria-label': abierto ? 'Cerrar' : 'Abrir', 'aria-expanded': String(abierto) });
     tog.addEventListener('click', ev => { ev.stopPropagation(); if (abierto) abiertos.delete(g.id); else abiertos.add(g.id); estado.avisarPanel(); });
     const icono = (on: boolean, si: string, no: string, titulo: string, f: () => void) => {
       const b = h('button', { type: 'button', class: 'esq-icono' + (on ? ' on' : ''), title: titulo, 'aria-pressed': String(on), 'aria-label': titulo }, on ? si : no);
@@ -86,7 +86,7 @@ export function seccionEsquema(): H {
   const sueltos = murosDirectos(p, null);
   if (sueltos.length) {
     const ab = abiertos.has('__sueltos');
-    const tog = h('button', { type: 'button', class: 'esq-abrir', 'aria-label': ab ? 'Cerrar' : 'Abrir', title: ab ? 'Cerrar' : 'Abrir' }, ab ? '▾' : '▸');
+    const tog = h('button', { type: 'button', class: 'esq-abrir', 'aria-label': ab ? 'Cerrar' : 'Abrir', title: ab ? 'Cerrar' : 'Abrir', 'aria-expanded': String(ab) });
     const li = h('li', { class: 'esq-grupo sueltos', style: '--n:0' }, tog, h('span', { class: 'esq-nombre' }, 'Muros sueltos'), h('span', { class: 'esq-tipo' }, `${sueltos.length} muros fuera de grupos`));
     li.addEventListener('click', () => { if (ab) abiertos.delete('__sueltos'); else abiertos.add('__sueltos'); estado.avisarPanel(); });
     arbol.append(li);

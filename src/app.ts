@@ -206,12 +206,12 @@ function dibujarTira(e: Etapa) {
   }
   if (e.id === 'diseno' && !calcAbierto) {
     const res = [METODOS[cfg.metodo]?.corto, cfg.metodo === 'planilla' || cfg.metodo === 'combinado' ? (cfg.version === 'nuevo' ? '2025' : cfg.version === 'corregida' ? '2025 corregida' : 'Anterior') : null, cfg.metodo === 'planilla' || cfg.metodo === 'guia' || cfg.metodo === 'combinado' ? (cfg.armado === 'app' ? 'Armado App' : 'Cátedra') : null].filter(Boolean).join(' · ');
-    const bc = h('button', { type: 'button', class: 'chico b-calculo', 'aria-expanded': 'false', 'data-globo': 'Opciones de cálculo|Método, versión de la planilla y armado de piezas. Mientras se diseña no hace falta tocarlas: quedan como las dejó el docente o el proyecto.' }, `Cálculo: ${res} ▾`);
+    const bc = h('button', { type: 'button', class: 'chico b-calculo chev', 'aria-expanded': 'false', 'data-globo': 'Opciones de cálculo|Método, versión de la planilla y armado de piezas. Mientras se diseña no hace falta tocarlas: quedan como las dejó el docente o el proyecto.' }, `Cálculo: ${res}`);
     bc.addEventListener('click', () => { calcAbierto = true; guardarCalcAbierto(); dibujarTira(e); });
     t.append(bc);
   } else {
     t.append(...calc);
-    if (e.id === 'diseno') { const bx = h('button', { type: 'button', class: 'chico b-calculo', 'aria-expanded': 'true' }, 'Plegar ▴'); bx.addEventListener('click', () => { calcAbierto = false; guardarCalcAbierto(); dibujarTira(e); }); t.append(bx); }
+    if (e.id === 'diseno') { const bx = h('button', { type: 'button', class: 'chico b-calculo chev arriba', 'aria-expanded': 'true' }, 'Plegar'); bx.addEventListener('click', () => { calcAbierto = false; guardarCalcAbierto(); dibujarTira(e); }); t.append(bx); }
   }
   const seg = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Dirección del viento', 'data-globo': 'Viento A y B|El viento A empuja la cara mayor (ancho B) y lo toman los tabiques paralelos (hoja «J Tabiques paralelos»). El viento B empuja la cara menor y lo toman los ortogonales.' });
   (['A', 'B'] as const).forEach(dd => {
@@ -330,7 +330,7 @@ function dibujarEstadoCalculo() {
   el.setAttribute('data-globo', `Estado del cálculo · ${describirConfig(estado.config)}|Cuenta los ${calculados} controles calculados de todas las etapas con el método elegido. Tocá para ver cada uno con qué cambiar y adónde ir. «A revisar» son puntos que verifican pero piden atención: armadura por tracción, edificio flexible o una pregunta abierta para la cátedra.${info ? ` Además hay ${info} control${info > 1 ? 'es' : ''} solo informativo${info > 1 ? 's' : ''} (por ejemplo la tensión en el suelo, que se compara con el estudio de suelos): no entran en «verifican».` : ''}`);
   el.style.cursor = 'pointer';
   el.onclick = () => abrirAvisos(el);
-  if (malos) el.textContent += ' ▾';
+  el.classList.toggle('chev', !!malos);
 }
 /** el desplegable del chip de estado: cada control que no verifica, qué hacer y adónde ir (avisosCalculo.ts) */
 function abrirAvisos(chipEl: HTMLElement) {
