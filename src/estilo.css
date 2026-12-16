@@ -1250,6 +1250,22 @@ button.peligro { color: var(--mal); }
 .planta .hueco-losa.sel polygon { stroke: var(--accent); stroke-width: 2.2; }
 .planta .hueco-txt { font-size: 10px; fill: var(--ink2); }
 .planta .hueco-previa { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-dasharray: 4 3; stroke-width: 1.2; }
+/* entrepiso en la planta (entrepisoPlanta.ts): vigas con línea llena, plana y ábaco con trazos (dentro o bajo la losa),
+   capitel con el contorno de su borde de arriba; ni rojo ni azul (no son tracción ni compresión) */
+.planta .entrepiso-planta { pointer-events: none; }
+.planta .ep-viga { fill: color-mix(in srgb, var(--ink2) 16%, transparent); stroke: var(--ink2); stroke-width: 1.1; }
+.planta .ep-viga.plana { fill: none; stroke-dasharray: 5 3; }
+.planta .ep-viga.invertida { fill: color-mix(in srgb, var(--ink2) 28%, transparent); }
+.planta .ep-viga.previa { fill: color-mix(in srgb, var(--elegido) 18%, transparent); stroke: var(--elegido); stroke-dasharray: 4 3; }
+.planta .ep-abaco { fill: none; stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 6 3; }
+.planta .ep-capitel { fill: none; stroke: var(--ink2); stroke-width: .9; stroke-dasharray: 2 2; }
+.planta .entrepiso-planta .elegido { stroke: var(--elegido); stroke-width: 2.2; }
+.planta .ep-punta { fill: var(--elegido); }
+.planta .ep-txt { font-size: 10.5px; fill: var(--ink2); }
+.planta .entrepiso-planta:not(.activo) .ep-txt { opacity: .75; }
+.entrepiso-panel .ep-acople { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 12.5px; cursor: pointer; }
+.entrepiso-panel .ep-acople input { flex: none; margin: 0; }
+.entrepiso-avisos { margin: 4px 0 2px; padding-left: 16px; color: var(--revisar); font-size: 11.5px; }
 .planta .hueco-losa.art-ascensor polygon, .planta .hueco-losa.art-pleno polygon { fill: var(--lienzo); }
 .planta .hueco-losa .cabina { fill: none; stroke: var(--ink2); stroke-width: 1; }
 .planta .hueco-losa.art-pleno line { stroke-width: .6; }

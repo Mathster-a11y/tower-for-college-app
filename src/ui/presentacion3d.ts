@@ -8,6 +8,8 @@
  *
  * Coordenadas de three: x = x de la planta, y = altura, z = −y de la planta.
  */
+import { esColumna, formaColumna } from '../engine/renumerar';
+import { abacoDe, abacosDe, agrandar, capitelesDe, centroColumna, columnaLlegaA, contornoForma, contornoViga, cotasAbaco, cotasCapitel, cotasViga, enCota, formaAbaco, vigasDe } from '../engine/entrepiso';
 import * as THREE from 'three';
 import { estado } from './estado';
 import { muroEn, presenteEn, type Proyecto } from '../engine/modelo';
@@ -168,6 +170,34 @@ function rellenoAlzado(p: Proyecto, eje: 'x' | 'y', c: number, matMuro: THREE.Ma
       rect(s0, s1, n.cota - e, n.cota, matLosa);
     });
   });
+  // entrepiso (entrepiso.ts): lo que corta el plano de vigas y ábacos (rectángulos) y de capiteles (trapecios: el ancho
+  // cortado abajo y arriba del tronco)
+  if (p.entrepiso) {
+    const v3 = (u: number, z: number) => (eje === 'x' ? [c + 0.012 * adelante, z, -u] : [u, z, -c - 0.012 * adelante]);
+    const trapecio = (b0: number, b1: number, t0: number, t1: number, z0: number, z1: number) => {
+      const pos = [...v3(b0, z0), ...v3(b1, z0), ...v3(t1, z1), ...v3(b0, z0), ...v3(t1, z1), ...v3(t0, z1)];
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+      g.add(new THREE.Mesh(geo, matLosa));
+    };
+    const cols = new Map(p.muros.filter(esColumna).map(m => [m.id, m]));
+    p.niveles.forEach(n => {
+      if (n.sinLosa) return;
+      const z = n.cota, e = espesorLosaEn(p, z), d = { x: n.dx ?? 0, y: n.dy ?? 0 }, mv = (q: { x: number; y: number }) => ({ x: q.x + d.x, y: q.y + d.y });
+      vigasDe(p).forEach(v => { if (!enCota(v, z)) return; const [z0, z1] = cotasViga(v, z, e); cortesRecta(contornoViga(v).map(mv), eje, c).forEach(([s0, s1]) => rect(s0, s1, z0, z1, matLosa)); });
+      abacosDe(p).forEach(ab => {
+        const m = cols.get(ab.columna); if (!m || !enCota(ab, z) || !columnaLlegaA(m, z)) return;
+        const cc = centroColumna(m), [z0, z1] = cotasAbaco(ab, z, e);
+        cortesRecta(contornoForma(formaAbaco(ab, formaColumna(m)), cc.x, cc.y).map(mv), eje, c).forEach(([s0, s1]) => rect(s0, s1, z0, z1, matLosa));
+      });
+      capitelesDe(p).forEach(k => {
+        const m = cols.get(k.columna), fc = m ? formaColumna(m) : null; if (!m || !fc || !enCota(k, z) || !columnaLlegaA(m, z)) return;
+        const cc = centroColumna(m), [z0, z1] = cotasCapitel(k, z, e, abacoDe(p, m.id, z));
+        const ab = cortesRecta(contornoForma(fc, cc.x, cc.y).map(mv), eje, c)[0], ar = cortesRecta(contornoForma(agrandar(fc, k.vuelo), cc.x, cc.y).map(mv), eje, c)[0];
+        if (ab && ar) trapecio(ab[0], ab[1], ar[0], ar[1], z0, z1);
+        else if (ar) trapecio((ar[0] + ar[1]) / 2, (ar[0] + ar[1]) / 2, ar[0], ar[1], z0, z1);    // el plano solo toca el borde de arriba
+      });
+    });
+  }
   return g;
 }
 

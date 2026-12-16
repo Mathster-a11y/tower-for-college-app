@@ -13,6 +13,7 @@ import { discretizarCurva } from '../engine/curvas';
 import type { GuiaRecta } from '../engine/guias';
 import { letraLienzo } from './tipografia';
 import { NOMBRE_TIPO_LOSA, espesorLosaEn, tramoLosaEn } from '../engine/losasTipo';
+import { contornoViga, cotasViga, enCota, nombresEntrepiso, vigasDe } from '../engine/entrepiso';
 
 export type ClaveRef = 'titulo' | 'muros' | 'piezas' | 'niveles' | 'alturas' | 'cotasNivel' | 'alturaTotal' | 'medidas' | 'largos' | 'material' | 'espesores' | 'ejes' | 'orientacion';
 export type Referencias = Partial<Record<ClaveRef, boolean>>;
@@ -319,6 +320,14 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
   if (on('espesores')) {
     const l = losas.find(x => Math.abs(x.n.cota) < 1e-6) ?? losas[0];
     if (l) { const t = tramoLosaEn(p, l.n.cota), tm = texto(`losa ${t ? `${NOMBRE_TIPO_LOSA[t.tipo].toLowerCase()} ` : ''}e ${fmt(espesorLosaEn(p, l.n.cota))}`, h * 0.6, col.tinta, col.fondo); g.add(poner(pl, tm, (sgn > 0 ? Math.max(l.s0, l.s1) : Math.min(l.s0, l.s1)) - sgn * ((tm.userData.ancho as number) / 2 + h * 0.4), l.n.cota + h * 0.6)); }
+    // las vigas que corta el plano en ese nivel: nombre y sección b × h (cm) debajo de cada una
+    if (l) {
+      const nom = nombresEntrepiso(p), e = espesorLosaEn(p, l.n.cota), d = { x: l.n.dx ?? 0, y: l.n.dy ?? 0 };
+      vigasDe(p).filter(v => enCota(v, l.n.cota)).forEach(v => cortes(contornoViga(v).map(q => ({ x: q.x + d.x, y: q.y + d.y })), k.eje, k.pos).slice(0, 1).forEach(([s0, s1]) => {
+        const [z0] = cotasViga(v, l.n.cota, e), tm = texto(`${nom.get(v.id)} ${Math.round(v.ancho * 100)}×${Math.round(v.alto * 100)}`, h * 0.55, col.tinta, col.fondo);
+        g.add(poner(pl, tm, (s0 + s1) / 2, z0 - h * 0.7));
+      }));
+    }
     // el espesor de los muros cortados de canto (angostos): al pie de cada uno
     ms.filter(x => x.s1 - x.s0 < 1.2).forEach(x => g.add(poner(pl, texto(fmt(x.s1 - x.s0), h * 0.55, col.suave, col.fondo), (x.s0 + x.s1) / 2, x.z0 + h * 2.2, Math.PI / 2)));
   }

@@ -35,6 +35,7 @@ import { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './de
 import { aplicarPresentacion, direccionVista, type Presentacion3D } from './presentacion3d';
 import { Caminante } from './recorrido3d';
 import { espesorLosaEn } from '../engine/losasTipo';
+import { mallasEntrepiso } from './entrepiso3d';
 
 const f2z = (z: number) => z.toFixed(2).replace('.', ',');
 /** el corrimiento (dx, dy) a la altura z, lineal entre las cotas de los niveles (la piel entre dos niveles corridos) */
@@ -314,6 +315,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     });
     // ascensores y plenos (artefactos.ts): las aristas del pasadizo de punta a punta y, en el ascensor, la cabina abajo
     if (estado.capas.losas && !roto && !def) agregarArtefactos(top, fondoCota);
+    // vigas, ábacos y capiteles (entrepiso3d.ts): van con las losas
+    if (estado.capas.losas && !roto && !def) mallasEntrepiso(p, 0xcfd3d6, new THREE.Color(css('--ink2', '#5f6b76')).getHex()).forEach(({ obj, nombre }) => { capa(obj, 'Entrepiso', nombre); grupo.add(obj); });
     // barandas en los lados elegidos del borde de cada losa (solo dibujo; sin la deformada, que mueve las losas)
     if (estado.capas.losas && !roto) agregarBarandas();
     // fachada: una superficie que une la carpintería (o, si no hay, la losa) de cada nivel de PB a la azotea; muestra

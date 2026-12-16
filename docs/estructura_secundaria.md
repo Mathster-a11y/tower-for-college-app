@@ -1,5 +1,26 @@
 # Estructura secundaria: exploración (12/12)
 
+## Hecho (16/12): etapas 2, 3 y 4
+
+- **Motor** (`engine/entrepiso.ts`, con pruebas): vigas descolgadas, invertidas y planas; ábacos «igual a la columna» o
+  rectangulares; capiteles con la forma de la columna (cono, pirámide de 4 lados o de n lados con el mismo giro). Cada
+  elemento tiene desde y hasta, como los muros; ábacos y capiteles van donde su columna llega a la losa desde abajo.
+- **Peso:** hormigón de la viga fuera del espesor de la losa (la plana ya está en la losa), ábaco sin la columna y
+  tronco del capitel, sumado a la carga permanente de su nivel (`losasTipo.entrepisoPorM2`). Sin entrepiso no cambia
+  nada; la planilla de la cátedra sigue igual.
+- **Planta** (`ui/entrepisoPlanta.ts`): herramienta «Entrepiso» en Estructura. Una viga son dos toques: la punta se
+  pega al centro de la columna que se toca, o al imán de siempre, y se endereza a menos de 3° de horizontal o vertical.
+  Ábaco y capitel: tocar una columna o «En todas las columnas». Tocar uno hecho lo elige (medidas y niveles en la carta),
+  y Supr lo borra. Avisos: punta sin apoyo, viga plana angosta, capitel más ancho que el ábaco.
+- **3D** (`ui/entrepiso3d.ts`): una malla por clase con sus partes por piso, para SketchUp. En el corte en alzado,
+  vigas y ábacos se rellenan como rectángulos y los capiteles como trapecios. Las referencias del corte rotulan las
+  vigas cortadas: «V1 25×70».
+- **Vigas de acople (opción, método CIRSOC):** una viga en el sentido del viento que une dos tabiques en línea de la
+  misma pieza es una fila de dinteles del método continuo (`acopleCalados.ts`).
+- **Excel y lector:** la fila «Entrepiso» (JSON) de la tabla del proyecto y su validación.
+
+Queda: punzonado y espesores mínimos (verificaciones del 201-25, opcionales) y vigas sobre un camino curvo.
+
 ## Decisiones del usuario (12/12)
 
 - **El peso propio sale del espesor:** γ·e de la losa (con sus nervios y bloques si es nervurada), más vigas, ábacos y
