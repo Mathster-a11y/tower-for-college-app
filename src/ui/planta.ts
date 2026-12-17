@@ -1780,7 +1780,7 @@ export function montarPlanta(cont: HTMLElement) {
   const panelIns = document.createElement('div');
   panelIns.className = 'calco-panel piezas-panel';
   panelIns.hidden = true;
-  cont.appendChild(panelIns);
+  dock.appendChild(panelIns);   // en la columna de cartas, como las demás herramientas (antes flotaba a la derecha)
   // calar: vanos en tabiques y núcleos (puertas con dintel o huecos de toda la altura)
   const bCalar = document.createElement('button');
   bCalar.type = 'button'; bCalar.textContent = 'Calar';
@@ -1799,7 +1799,7 @@ export function montarPlanta(cont: HTMLElement) {
   const panelCal = document.createElement('div');
   panelCal.className = 'calco-panel piezas-panel calar-panel';
   panelCal.hidden = true;
-  cont.appendChild(panelCal);
+  dock.appendChild(panelCal);   // ídem (Calar y Artefactos)
   let calAncho = 0.9, calTipo: 'puerta' | 'ventana' | 'hueco' = 'puerta', calAlto = 2.1, calAntepecho = 0.9;
   /** entrepiso más chico donde está el elemento (para que la abertura deje dintel en todos los pisos) */
   const entrepisoMin = (m: Muro) => {
@@ -2534,15 +2534,23 @@ export function montarPlanta(cont: HTMLElement) {
     el, X: x => ox + x * escala, Y: y => oy - y * escala, aMundo: ev => aMundo(ev), pegar: ev => pegarNodo(ev, new Set()),
     zNivel: () => estado.proyecto.niveles[iNivel]?.cota ?? 0, mensaje, redibujar: () => dibujar(),
   });
-  const bEnt = entP.boton; bEnt.textContent = 'Entrepiso';
-  bEnt.addEventListener('click', () => ponerModo(modo === 'entrepiso' ? 'mover' : 'entrepiso'));
+  const ent = entP;
+  (['viga', 'abaco', 'capitel'] as const).forEach(q => ent.botones[q].addEventListener('click', () => {
+    if (modo === 'entrepiso' && ent.que === q) { ponerModo('mover'); return; }
+    if (modo === 'entrepiso') ent.activar(q); else { ent.activar(q); ponerModo('entrepiso'); }
+  }));
   dock.appendChild(entP.panel);
-  conIcono(bEnt, '<path d="M3 8h18M3 12h18"/><path d="M7 12v5M17 12v5"/><path d="M5 17h4M15 17h4"/>');
-  barra.append(grupoBarra('Elegir', bMover, bLazo), grupoBarra('Forma', bSil, bCarp, bCorte), grupoBarra('Estructura', bDibujar, bArmar, bIns, ...col.botones.slice(0, 1), bCalar, bArt, bEnt), grupoBarra('Dibujo', mas));
+  conIcono(ent.botones.viga, '<path d="M3 9h18M3 13h18"/><path d="M8 13v5h8v-5"/>');
+  conIcono(ent.botones.abaco, '<path d="M10 3v9M14 3v9"/><path d="M5 12h14v4H5z"/><path d="M3 20h18"/>');
+  conIcono(ent.botones.capitel, '<path d="M10 3v8l-5 5M14 3v8l5 5"/><path d="M3 16h18v3H3z"/>');
+  // grupos por lo que se hace: elegir, la forma de la torre, los muros (estructura principal), los huecos de la losa y
+  // de los muros, el entrepiso (estructura secundaria) y las ayudas de dibujo
+  barra.append(grupoBarra('Elegir', bMover, bLazo), grupoBarra('Forma', bSil, bCarp, bCorte), grupoBarra('Muros', bDibujar, bIns, ...col.botones.slice(0, 1), bArmar),
+    grupoBarra('Huecos', bCalar, bArt), grupoBarra('Entrepiso', ent.botones.viga, ent.botones.abaco, ent.botones.capitel), grupoBarra('Dibujo', mas));
   // ---------------------------------------------------------------- tira de pasos: el recorrido de diseño de la torre
   // seis pasos en orden; cada uno abre su herramienta y dice qué sigue. Está hecho lo que ya tiene el proyecto (o lo que
   // se saltó a propósito); se puede plegar
-  type IdPaso = 'pisos' | 'losa' | 'forma' | 'carp' | 'estructura' | 'verificar';
+  type IdPaso = 'pisos' | 'losa' | 'forma' | 'carp' | 'estructura' | 'entrepiso' | 'verificar';
   const vistos = new Set<IdPaso>();
   let pasoAct: IdPaso | null = null;
   let pasosPlegados = (() => { try { return localStorage.getItem('torre3d.pasos') === '0'; } catch { return false; } })();
@@ -2566,6 +2574,14 @@ export function montarPlanta(cont: HTMLElement) {
     { id: 'estructura', nombre: 'Estructura', ayuda: 'Tabiques, núcleos y columnas: dibujalos, insertá piezas tipo o colocalos con la carta; cada muro es una pieza propia; los que trabajan juntos se eligen y se unen con «Unir pieza».',
       hecho: () => estado.proyecto.muros.length > 0,
       acciones: () => [['Dibujar', 'Muros a mano, encadenados', () => bDibujar.click()], ['Insertar…', 'Piezas tipo: núcleos, tubos, columnas', () => bIns.click()], ...(col.botones[0] ? [['Colocar', 'Colocar con números', () => col.botones[0].click()] as [string, string, () => void]] : []), ['Unir pieza', 'Los muros elegidos trabajan juntos en el cálculo', () => bArmar.click()]] },
+    { id: 'entrepiso', nombre: 'Entrepiso', ayuda: 'La estructura secundaria: el tipo y el espesor de las losas, vigas, ábacos y capiteles. Pesan en la carga permanente (CIRSOC y FEM). Si la torre no los lleva, seguí de largo.',
+      hecho: () => { const p = estado.proyecto; return !!p.losaTramos?.length || !!p.entrepiso?.vigas?.length || !!p.entrepiso?.abacos?.length || !!p.entrepiso?.capiteles?.length || vistos.has('entrepiso'); },
+      acciones: () => [
+        ['Sin entrepiso: seguir', 'Losas de 0,20 m sin vigas (la carga D de siempre)', () => { vistos.add('entrepiso'); irA(siguiente('entrepiso')); }],
+        ['Losas: tipo y espesor', 'Maciza, sin vigas, nervurada o colaborante, por tramos de altura (Niveles)', () => clicEn('#subpasos button', 'Niveles')],
+        ['Vigas', 'Descolgadas, invertidas o planas: dos toques', () => entP?.botones.viga.click()],
+        ['Ábacos', 'En las columnas', () => entP?.botones.abaco.click()],
+        ['Capiteles', 'En las columnas, con su forma', () => entP?.botones.capitel.click()]] },
     { id: 'verificar', nombre: 'Verificar', ayuda: 'Los avisos de diseño y las etapas de cálculo (viento, fuerzas, estabilidad…, a la izquierda).',
       hecho: () => estado.proyecto.muros.length > 0 && avisos.length === 0,
       acciones: () => [[avisos.length ? `Ver los ${avisos.length} avisos` : 'Sin avisos ✓', 'Lo que conviene revisar, con un botón para ir a cada uno', () => { if (!avAbierto) bAvisos.click(); }], ['Ir a Viento', 'La etapa 02: el viento sobre la torre', () => clicEn('.etapas button, nav button, .riel button', 'Viento')]] },
@@ -2578,7 +2594,7 @@ export function montarPlanta(cont: HTMLElement) {
     pasos.replaceChildren();
     pasos.classList.toggle('plegada', pasosPlegados);
     const plegar = document.createElement('button'); plegar.type = 'button'; plegar.className = 'pasos-plegar';
-    plegar.textContent = pasosPlegados ? `Pasos ${nHechos}/6` : ''; plegar.classList.add('chev'); plegar.classList.toggle('arriba', !pasosPlegados); plegar.classList.toggle('solo', !pasosPlegados); plegar.title = pasosPlegados ? 'Mostrar los pasos para diseñar la torre' : 'Plegar los pasos';
+    plegar.textContent = pasosPlegados ? `Pasos ${nHechos}/${PASOS.length}` : ''; plegar.classList.add('chev'); plegar.classList.toggle('arriba', !pasosPlegados); plegar.classList.toggle('solo', !pasosPlegados); plegar.title = pasosPlegados ? 'Mostrar los pasos para diseñar la torre' : 'Plegar los pasos';
     plegar.setAttribute('aria-expanded', String(!pasosPlegados));
     plegar.addEventListener('click', () => { pasosPlegados = !pasosPlegados; try { localStorage.setItem('torre3d.pasos', pasosPlegados ? '0' : '1'); } catch { /* */ } refrescarPasos(); acomodar(); });
     if (pasosPlegados) { pasos.append(plegar); return; }

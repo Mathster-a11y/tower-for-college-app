@@ -131,6 +131,25 @@ export function panelVisor(c: H) {
       selectorNivel(cfg.parcial.z1, z => { cfg.parcial.z1 = z; cambio(false); }, 'hasta'));
   }
 
+  // qué se ve: las mismas capas que los botones de abajo de la axonometría (losas, entrepiso, fachada, marcos…)
+  const ve = seccion('Qué se ve');
+  {
+    const pp = estado.proyecto, conCarp = !!pp.paneleria || pp.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3);
+    const conEnt = !!(pp.entrepiso?.vigas?.length || pp.entrepiso?.abacos?.length || pp.entrepiso?.capiteles?.length);
+    type Capa = 'losas' | 'entrepiso' | 'fachada' | 'marcos' | 'fuera' | 'exo' | 'viento';
+    const lista: [Capa, string, string][] = [['losas', 'Losas', 'Las losas (con su espesor) y los ascensores y plenos'],
+      ...(conEnt ? [['entrepiso', 'Entrepiso', 'Vigas, ábacos y capiteles'] as [Capa, string, string]] : []),
+      ['fachada', 'Fachada', 'La piel de la torre con su panelería (apagada: la carpintería en vidrio liviano)'],
+      ...(conCarp ? [['marcos', 'Marcos', 'Los perfiles de la carpintería: montantes, travesaños y parteluces (sin panelería, cada 1,5 m)'] as [Capa, string, string]] : []),
+      ['fuera', 'Fuera del cálculo', 'Los muros que no entran al cálculo'], ...(pp.exo ? [['exo', 'Exoesqueleto', 'Las barras del exo'] as [Capa, string, string]] : []), ['viento', 'Viento', 'La flecha del viento']];
+    const fila = h('div', { class: 'seg vistas-visor dos-col', role: 'group', 'aria-label': 'Capas del 3D' });
+    lista.forEach(([k, t, tit]) => {
+      const b = h('button', { type: 'button', title: tit, 'aria-pressed': String(!!estado.capas[k]) }, t) as HTMLButtonElement;
+      b.addEventListener('click', () => { estado.capas[k] = !estado.capas[k]; b.setAttribute('aria-pressed', String(estado.capas[k])); document.dispatchEvent(new CustomEvent('torre:capas')); estado.avisarSeleccion(); });
+      fila.append(b);
+    });
+    ve.cuerpo.append(fila);
+  }
   const camara = seccion('Cámara');
   camara.cuerpo.append(
     seg([['perspectiva', 'Perspectiva', 'Como la ve el ojo: lo lejano, más chico'], ['paralela', 'Paralela', 'Sin fuga: las medidas paralelas se ven iguales (axonometría, planta y alzados)']] as ['perspectiva' | 'paralela', string, string][],
@@ -258,7 +277,7 @@ export function panelVisor(c: H) {
       h('p', { class: 'nota' }, 'A 1,60 m del piso, como lo ve quien usa la torre. Arrastrá para mirar; W/S o ↑/↓ caminan, A/D de costado, ←/→ (o Q/E) giran, Mayús corre y la rueda avanza o retrocede. En tablet, los botones sobre el 3D. No se atraviesan muros ni columnas ni se cae por los huecos.'));
   }
 
-  c.append(estilo.el, camara.el, corte.el, rec.el, pisos.el, muro.el, vistas.el, imagen.el);
+  c.append(estilo.el, ve.el, camara.el, corte.el, rec.el, pisos.el, muro.el, vistas.el, imagen.el);
 }
 
 const COLORES: [ColorPor, string, string][] = [

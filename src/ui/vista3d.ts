@@ -315,8 +315,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     });
     // ascensores y plenos (artefactos.ts): las aristas del pasadizo de punta a punta y, en el ascensor, la cabina abajo
     if (estado.capas.losas && !roto && !def) agregarArtefactos(top, fondoCota);
-    // vigas, ábacos y capiteles (entrepiso3d.ts): van con las losas
-    if (estado.capas.losas && !roto && !def) mallasEntrepiso(p, 0xcfd3d6, new THREE.Color(css('--ink2', '#5f6b76')).getHex()).forEach(({ obj, nombre }) => { capa(obj, 'Entrepiso', nombre); grupo.add(obj); });
+    // vigas, ábacos y capiteles (entrepiso3d.ts): su propia capa
+    if (estado.capas.entrepiso && !roto && !def) mallasEntrepiso(p, 0xcfd3d6, new THREE.Color(css('--ink2', '#5f6b76')).getHex()).forEach(({ obj, nombre }) => { capa(obj, 'Entrepiso', nombre); grupo.add(obj); });
     // barandas en los lados elegidos del borde de cada losa (solo dibujo; sin la deformada, que mueve las losas)
     if (estado.capas.losas && !roto) agregarBarandas();
     // fachada: una superficie que une la carpintería (o, si no hay, la losa) de cada nivel de PB a la azotea; muestra
@@ -688,10 +688,42 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       bandas.forEach(bd => { anillo(bd.a, bd.z0); anillo(bd.b, bd.z1); });
       lineas(enc, css('--losa', '#0c8a73'), 0.85);
     }
+    /**
+     * marcos: cada montante, travesaño y parteluz es un perfil rectangular de «cara» × «prof», con la cara exterior en
+     * el plano del vidrio y la profundidad hacia adentro (la normal, hacia afuera desde el eje de la torre)
+     */
+    const marcos = (r: ReturnType<typeof calcularPaneleria>, mc: { cara: number; prof: number }) => {
+      const pm: number[] = [], partesM: Parte[] = [];
+      const perfil = (a: { x: number; y: number; z?: number }, b: { x: number; y: number; z?: number }, cara: number) => {
+        const A = new THREE.Vector3(...v3(a)), B = new THREE.Vector3(...v3(b)), d = B.clone().sub(A), L = d.length();
+        if (L < 1e-4) return;
+        d.divideScalar(L);
+        const mid = A.clone().add(B).multiplyScalar(0.5), nh = new THREE.Vector3(mid.x, 0, mid.z);
+        if (nh.lengthSq() < 1e-9) nh.set(0, 0, 1);
+        // la normal (horizontal, hacia afuera) sin la parte a lo largo del perfil; el ancho, perpendicular a las dos
+        const n = nh.normalize().addScaledVector(d, -nh.dot(d)); if (n.lengthSq() < 1e-9) return; n.normalize();
+        const w = new THREE.Vector3().crossVectors(d, n).normalize().multiplyScalar(cara / 2);
+        const fuera = n.clone().multiplyScalar(0.01), dentro = n.clone().multiplyScalar(-(mc.prof - 0.01));
+        const esq = [w.clone().add(fuera), w.clone().negate().add(fuera), w.clone().negate().add(dentro), w.clone().add(dentro)];
+        for (let k = 0; k < 4; k++) {
+          const p0 = A.clone().add(esq[k]), p1 = A.clone().add(esq[(k + 1) % 4]), q0 = B.clone().add(esq[k]), q1 = B.clone().add(esq[(k + 1) % 4]);
+          pm.push(...p0.toArray(), ...p1.toArray(), ...q1.toArray(), ...p0.toArray(), ...q1.toArray(), ...q0.toArray());
+        }
+      };
+      parte(partesM, pm, ['Marcos', 'Montantes'], () => r.montantes.forEach(([a, b]) => perfil(a, b, mc.cara)));
+      parte(partesM, pm, ['Marcos', 'Travesaños'], () => r.travesanos.forEach(([a, b]) => perfil(a, b, mc.cara)));
+      parte(partesM, pm, ['Marcos', 'Parteluces'], () => r.secundarios.forEach(([a, b]) => perfil(a, b, mc.cara * 0.6)));
+      malla(pm, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--marco', '#4b525a')), roughness: 0.45, metalness: 0.6 }), partesM);
+    };
+    // sin panelería propia, los marcos se dibujan con una modulación de vista (paños de 1,5 m, perfil de 5 × 10 cm):
+    // solo para ver la carpintería; no cambia el proyecto
+    const pnVista = p.paneleria && p.paneleria.modulo > 0 ? p.paneleria : { modulo: 1.5, marco: { cara: 0.05, prof: 0.1 } };
+    const mcVista = pnVista.marco && pnVista.marco.cara > 0 && pnVista.marco.prof > 0 ? pnVista.marco : { cara: 0.05, prof: 0.1 };
     if (liviano) {
       const pos: number[] = [], partes: Parte[] = [];
       bandas.forEach(bd => parte(partes, pos, [`Carpintería ${piso(bd.z0)}`], () => { const m = bd.a.length; for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); } }));
       malla(pos, new THREE.MeshStandardMaterial({ color: 0x8fb3cc, transparent: true, opacity: 0.16, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }), partes);
+      if (estado.capas.marcos) marcos(calcularPaneleria(bandas, pnVista), mcVista);
       return;
     }
     if (p.paneleria && p.paneleria.modulo > 0) {
@@ -706,30 +738,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
 
       });
       const mc = p.paneleria.marco;
-      if (mc && mc.cara > 0 && mc.prof > 0) {
-        // marcos: cada montante, travesaño y parteluz es un perfil rectangular de «cara» × «prof», con la cara exterior en
-        // el plano del vidrio y la profundidad hacia adentro (la normal, hacia afuera desde el eje de la torre)
-        const pm: number[] = [], partesM: Parte[] = [];
-        const perfil = (a: { x: number; y: number; z?: number }, b: { x: number; y: number; z?: number }, cara: number) => {
-          const A = new THREE.Vector3(...v3(a)), B = new THREE.Vector3(...v3(b)), d = B.clone().sub(A), L = d.length();
-          if (L < 1e-4) return;
-          d.divideScalar(L);
-          const mid = A.clone().add(B).multiplyScalar(0.5), nh = new THREE.Vector3(mid.x, 0, mid.z);
-          if (nh.lengthSq() < 1e-9) nh.set(0, 0, 1);
-          // la normal (horizontal, hacia afuera) sin la parte a lo largo del perfil; el ancho, perpendicular a las dos
-          const n = nh.normalize().addScaledVector(d, -nh.dot(d)); if (n.lengthSq() < 1e-9) return; n.normalize();
-          const w = new THREE.Vector3().crossVectors(d, n).normalize().multiplyScalar(cara / 2);
-          const fuera = n.clone().multiplyScalar(0.01), dentro = n.clone().multiplyScalar(-(mc.prof - 0.01));
-          const esq = [w.clone().add(fuera), w.clone().negate().add(fuera), w.clone().negate().add(dentro), w.clone().add(dentro)];
-          for (let k = 0; k < 4; k++) {
-            const p0 = A.clone().add(esq[k]), p1 = A.clone().add(esq[(k + 1) % 4]), q0 = B.clone().add(esq[k]), q1 = B.clone().add(esq[(k + 1) % 4]);
-            pm.push(...p0.toArray(), ...p1.toArray(), ...q1.toArray(), ...p0.toArray(), ...q1.toArray(), ...q0.toArray());
-          }
-        };
-        parte(partesM, pm, ['Marcos', 'Montantes'], () => r.montantes.forEach(([a, b]) => perfil(a, b, mc.cara)));
-        parte(partesM, pm, ['Marcos', 'Travesaños'], () => r.travesanos.forEach(([a, b]) => perfil(a, b, mc.cara)));
-        parte(partesM, pm, ['Marcos', 'Parteluces'], () => r.secundarios.forEach(([a, b]) => perfil(a, b, mc.cara * 0.6)));
-        malla(pm, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--marco', '#4b525a')), roughness: 0.45, metalness: 0.6 }), partesM);
+      if (mc && mc.cara > 0 && mc.prof > 0 && estado.capas.marcos) {
+        marcos(r, mc);
       } else {
         r.montantes.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
         // travesaños: en cada losa donde toca la piel, el antepecho, los intermedios y el remate (donde la losa no llega, la piel sigue de largo)
@@ -749,7 +759,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       for (let j = 0; j < m; j += paso) lin.push(...v3(bd.a[j], bd.z0), ...v3(bd.b[j], bd.z1));
     });
     malla(pos, vidrio, partes);
-    lineas(lin, css('--ink2', '#556'), 0.35);
+    if (estado.capas.marcos) marcos(calcularPaneleria(bandas, pnVista), mcVista); else lineas(lin, css('--ink2', '#556'), 0.35);
   }
 
   /** torre sin deformar (trazos), eje del CR deformado y flecha curva del giro en la azotea */

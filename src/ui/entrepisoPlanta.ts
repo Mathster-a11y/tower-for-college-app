@@ -32,7 +32,7 @@ export interface CtxEntrepiso {
   mensaje: (t: string) => void;
   redibujar: () => void;
 }
-type Que = 'viga' | 'abaco' | 'capitel';
+export type Que = 'viga' | 'abaco' | 'capitel';
 
 const f2 = (x: number) => x.toFixed(2).replace('.', ',');
 const mk = <K extends keyof HTMLElementTagNameMap>(t: K, txt = '', cls = '') => { const e = document.createElement(t); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
@@ -45,8 +45,13 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
 
   const panel = mk('div', '', 'calco-panel piezas-panel entrepiso-panel');
   panel.hidden = true;
-  const boton = mk('button'); boton.type = 'button';
-  boton.title = 'Entrepiso: vigas (descolgadas, invertidas o planas), ábacos y capiteles con la forma de la columna. Pesan en la carga permanente; las vigas pueden acoplar tabiques.';
+  // un botón por herramienta, en el grupo «Entrepiso» de la barra (planta.ts decide qué hace el clic)
+  const botones: Record<Que, HTMLButtonElement> = {
+    viga: Object.assign(mk('button', 'Viga'), { type: 'button', title: 'Viga: dos toques (descolgada, invertida o plana). Pesa en la carga permanente y puede acoplar tabiques.' }),
+    abaco: Object.assign(mk('button', 'Ábaco'), { type: 'button', title: 'Ábaco: tocá una columna (igual a la columna o rectangular)' }),
+    capitel: Object.assign(mk('button', 'Capitel'), { type: 'button', title: 'Capitel: tocá una columna (cono, pirámide o polígono, según la columna)' }),
+  };
+  const marcarBotones = () => (Object.keys(botones) as Que[]).forEach(k => botones[k].setAttribute('aria-pressed', String(activo && que === k)));
 
   const ent = (): Entrepiso => estado.proyecto.entrepiso ?? {};
   const cambiar = (f: (e: Entrepiso) => void) => estado.cambiar(p => { const e = (p.entrepiso ??= {}); f(e); });
@@ -71,12 +76,12 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   const distSeg = (q: Punto, a: Punto, b: Punto) => { const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L2)); return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy); };
   const vigaBajo = (q: Punto) => vigasDe(estado.proyecto).filter(v => enCota(v, ctx.zNivel())).find(v => distSeg(q, v.a, v.b) <= v.ancho / 2 + 0.15) ?? null;
 
-  function activar() { activo = true; panel.hidden = false; ini = null; armar(); ctx.redibujar(); }
-  function desactivar() { activo = false; panel.hidden = true; ini = null; cursor = null; sel = null; boton.setAttribute('aria-pressed', 'false'); ctx.redibujar(); }
+  function activar(q?: Que) { if (q && q !== que) { que = q; sel = null; } activo = true; panel.hidden = false; ini = null; armar(); ctx.redibujar(); }
+  function desactivar() { activo = false; panel.hidden = true; ini = null; cursor = null; sel = null; marcarBotones(); ctx.redibujar(); }
 
   // ------------------------------------------------------------------ carta
   function armar() {
-    boton.setAttribute('aria-pressed', String(activo));
+    marcarBotones();
     panel.replaceChildren();
     const p = estado.proyecto, nom = nombresEntrepiso(p);
     panel.append(mk('b', 'Entrepiso'));
@@ -280,7 +285,7 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   }
 
   return {
-    panel, boton, get activo() { return activo; }, activar, desactivar, armar,
+    panel, botones, get activo() { return activo; }, get que() { return que; }, activar, desactivar, armar,
     dibujar, pointerdown, pointermove, tecla,
   };
 }

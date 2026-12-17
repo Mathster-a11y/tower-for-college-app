@@ -262,7 +262,7 @@ function dibujarAvance() {
 function dibujarCapas() {
   const c = $('capas');
   type Interruptor = Exclude<keyof typeof estado.capas, 'casoViento' | 'corteViento'>;
-  const capas: [Interruptor, string, string][] = [['losas', 'Losas', 'var(--ink2)'], ['fachada', 'Fachada', 'var(--dim)'], ['viento', 'Viento', 'var(--carga)'], ['fuera', 'Fuera del cálculo', 'var(--dim)'], ...(estado.proyecto.exo ? [['exo', 'Exoesqueleto', 'var(--r-rototrasl)'] as [Interruptor, string, string]] : []), ['deformada', 'Deformada (exagerada)', 'var(--deformada)'], ...(estado.capas.deformada ? [['espectro', 'Espectro', 'var(--deformada)'] as [Interruptor, string, string]] : [])];
+  const capas: [Interruptor, string, string][] = [['losas', 'Losas', 'var(--ink2)'], ['fachada', 'Fachada', 'var(--dim)'], ...(estado.proyecto.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3) || estado.proyecto.paneleria ? [['marcos', 'Marcos', 'var(--marco, #4b525a)'] as [Interruptor, string, string]] : []), ...(estado.proyecto.entrepiso?.vigas?.length || estado.proyecto.entrepiso?.abacos?.length || estado.proyecto.entrepiso?.capiteles?.length ? [['entrepiso', 'Entrepiso', 'var(--ink2)'] as [Interruptor, string, string]] : []), ['viento', 'Viento', 'var(--carga)'], ['fuera', 'Fuera del cálculo', 'var(--dim)'], ...(estado.proyecto.exo ? [['exo', 'Exoesqueleto', 'var(--r-rototrasl)'] as [Interruptor, string, string]] : []), ['deformada', 'Deformada (exagerada)', 'var(--deformada)'], ...(estado.capas.deformada ? [['espectro', 'Espectro', 'var(--deformada)'] as [Interruptor, string, string]] : [])];
   c.replaceChildren(...capas.map(([k, t, col]) => {
     const b = h('button', { type: 'button', class: 'chip-capa', 'aria-pressed': String(estado.capas[k]) }, h('i', {}), t);
     b.style.setProperty('--c', col);
@@ -364,11 +364,13 @@ function dibujarTodo(porCambio = false) {
   else marcarCentroViejo();
   if (!ahorrar) dibujarAvance();
   dibujarEstadoCalculo();
-  // la capa del exoesqueleto aparece o se va con él
-  const conExo = !!estado.proyecto.exo;
-  if (conExo !== capasConExo) { capasConExo = conExo; dibujarCapas(); }
+  // las capas que dependen del proyecto (exoesqueleto, marcos de la carpintería, entrepiso) aparecen o se van con él
+  const pp = estado.proyecto, firma = `${!!pp.exo}|${!!(pp.paneleria || pp.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3))}|${!!(pp.entrepiso?.vigas?.length || pp.entrepiso?.abacos?.length || pp.entrepiso?.capiteles?.length)}`;
+  if (firma !== firmaCapas) { firmaCapas = firma; dibujarCapas(); }
 }
-let capasConExo = false;
+let firmaCapas = '';
+// la carta de la Vista 3D también prende y apaga capas: los botones de la derecha se ponen al día
+document.addEventListener('torre:capas', () => dibujarCapas());
 
 // ------------------------------------------------------------------ modo de cálculo: en vivo o con botón
 const zonaModo = h('span', { class: 'modo-calculo' });
