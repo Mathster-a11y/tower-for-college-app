@@ -9,6 +9,12 @@
  *
  * Pieles: «circuito» (R3: redondeada, cables curvos, título en L con la salida) y «plano» (R2: rótulo de plano,
  * cables a 45°, puertos en rombo). Los puertos van del punto (sale) al aro (llega), centrados sobre el borde.
+ *
+ * Para enseñar con el esquema:
+ *  - un dato con `valor` se arrastra de costado (o con las flechas del teclado) y quien usa el motor recalcula;
+ *  - mientras tanto, `revelar` muestra los números en lugar de los símbolos en lo que depende de ese dato;
+ *  - al pasar el mouse por un símbolo (marcado con `data-uso`) se iluminan todos sus usos;
+ *  - `ponerEstado` marca una tarjeta que verifica o no verifica (y escribe su chip `.me-estado`).
  */
 import { asignarCapas, claveArista, esPaso, ordenarCapas, posicionTransversal } from './disposicion';
 import { cableCurvo, cablePlano, type Punto, type Puerto } from './cables';
@@ -25,7 +31,20 @@ export interface DefDato {
   /** color de la variable (0 a 7), o nada: gris */
   color?: number | null;
   grupo?: string;
+  /** viene de otro lado (otro capítulo, otra hoja): se ve punteada y no se arrastra */
+  externo?: boolean;
+  /** texto de ayuda (qué es y de dónde sale) */
+  ayuda?: string;
+  /** un dato que se puede cambiar arrastrándolo de costado: 6 px por paso */
+  valor?: ValorDato;
 }
+export interface ValorDato {
+  leer(): number;
+  min: number; max: number; paso: number;
+  /** cambió el valor (fin: se soltó o fue un paso con el teclado) */
+  alCambiar(x: number, fin: boolean): void;
+}
+export type Estado = 'verifica' | 'no-verifica' | null;
 export interface DefTarjeta {
   id: string;
   titulo: string;
@@ -58,6 +77,8 @@ export interface OpcionesEsquema {
   alMover?(pos: Record<string, Punto>): void;
   /** clases propias de quien usa el motor, para el lienzo */
   clase?: string;
+  /** se tocó un nodo (una tarjeta, o un dato sin arrastrarlo); no se avisa mientras se mueve a mano */
+  alTocar?(id: string): void;
   /** cambió el modo o la división de una tarjeta desde su menú */
   alAjustar?(id: string, a: Ajuste): void;
 }
@@ -75,6 +96,12 @@ export interface Esquema {
   redibujar(): void;
   /** vuelve a acomodar todo (cambió el tamaño de las tarjetas) */
   reacomodar(): void;
+  /** lo que depende (directa o indirectamente) de un nodo */
+  dependientes(id: string): Set<string>;
+  /** muestra los números (texto(id)) en lugar de los símbolos marcados con data-uso de esos ids; vacío: todos vuelven */
+  revelar(ids: Set<string>, texto: (id: string) => string): void;
+  /** marca una tarjeta que verifica o no verifica y escribe su chip `.me-estado` (si tiene uno) */
+  ponerEstado(id: string, e: Estado, textos?: { si: string; no: string; nada: string }): void;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -96,9 +123,12 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
   const cl = (c: number | null | undefined) => (c === null || c === undefined ? 'me-gris' : `me-c${c}`);
   datos.forEach(d => {
     const e = document.createElement('div');
-    e.className = `me-nodo me-dato ${cl(d.color)}`; e.dataset.id = d.id;
+    e.className = `me-nodo me-dato ${cl(d.color)}${d.externo ? ' me-externo' : ''}${d.valor && !d.externo ? ' me-arrastrable' : ''}`; e.dataset.id = d.id;
+    if (d.ayuda) e.title = d.ayuda;
     e.append(d.el);
     nodos.set(d.id, e); raiz.append(e);
+    if (d.valor && !d.externo && !op.mover) arrastrable(e, d.id, d.valor);
+    else e.addEventListener('click', () => { if (!op.mover) op.alTocar?.(d.id); });
   });
   const span = (c: string, html?: string) => { const e = document.createElement('span'); e.className = c; if (html !== undefined) e.innerHTML = html; return e; };
   tarjetas.forEach(t => {
@@ -317,6 +347,8 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
   };
   tarjetas.forEach(t => {
     const e = nodos.get(t.id)!;
+    e.addEventListener('click', () => { if (!op.mover) op.alTocar?.(t.id); });
+    e.addEventListener('keydown', ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === e) { ev.preventDefault(); op.alTocar?.(t.id); } });
     e.addEventListener('contextmenu', ev => { ev.preventDefault(); abrirMenu(t.id, ev.clientX, ev.clientY); });
     e.addEventListener('keydown', ev => { if (ev.key === 'ContextMenu' || (ev.shiftKey && ev.key === 'F10')) { ev.preventDefault(); const b = e.getBoundingClientRect(); abrirMenu(t.id, b.left + 16, b.top + 16); } });
   });
@@ -353,6 +385,59 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
     raiz.addEventListener('click', ev => { ev.stopPropagation(); ev.preventDefault(); }, true);
   }
 
+  // ---- un dato que se arrastra de costado (mouse, lápiz o dedo) o con las flechas del teclado
+  function arrastrable(e: HTMLElement, id: string, v: ValorDato) {
+    e.tabIndex = 0;
+    e.setAttribute('role', 'slider');
+    e.setAttribute('aria-valuemin', String(v.min)); e.setAttribute('aria-valuemax', String(v.max));
+    const marcar = () => e.setAttribute('aria-valuenow', String(v.leer()));
+    marcar();
+    const acotar = (x: number) => Math.min(v.max, Math.max(v.min, +x.toFixed(6)));
+    let x0 = 0, v0 = 0, movio = false, pid = -1;
+    e.addEventListener('pointerdown', ev => { if (ev.button !== 0) return; pid = ev.pointerId; x0 = ev.clientX; v0 = v.leer(); movio = false; e.setPointerCapture(pid); e.classList.add('me-arrastrando'); });
+    e.addEventListener('pointermove', ev => {
+      if (ev.pointerId !== pid) return;
+      const pasos = Math.round((ev.clientX - x0) / 6);
+      if (!pasos && !movio) return;
+      movio = true;
+      v.alCambiar(acotar(v0 + pasos * v.paso), false); marcar();
+    });
+    const fin = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return;
+      pid = -1; e.classList.remove('me-arrastrando');
+      if (movio) { v.alCambiar(v.leer(), true); marcar(); } else op.alTocar?.(id);
+    };
+    e.addEventListener('pointerup', fin); e.addEventListener('pointercancel', fin);
+    e.addEventListener('keydown', ev => {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault();
+      v.alCambiar(acotar(v.leer() + (ev.key === 'ArrowRight' ? 1 : -1) * v.paso), true); marcar();
+    });
+  }
+  // ---- un símbolo: al pasar el mouse se iluminan todos sus usos (y la píldora de su dato)
+  raiz.addEventListener('mouseover', ev => {
+    const u = (ev.target as HTMLElement).closest<HTMLElement>('[data-uso], .me-dato');
+    const id = u?.dataset.uso ?? u?.dataset.id ?? null;
+    raiz.querySelectorAll<HTMLElement>('[data-uso]').forEach(x => x.classList.toggle('me-ligado', !!id && x.dataset.uso === id));
+  });
+  raiz.addEventListener('mouseleave', () => raiz.querySelectorAll('.me-ligado').forEach(x => x.classList.remove('me-ligado')));
+  // ---- números en lugar de símbolos
+  const original = new WeakMap<HTMLElement, string>();
+  const revelar = (ids: Set<string>, texto: (id: string) => string) => {
+    raiz.querySelectorAll<HTMLElement>('[data-uso]').forEach(s => {
+      const id = s.dataset.uso!;
+      if (ids.has(id)) { if (!original.has(s)) original.set(s, s.innerHTML); s.textContent = texto(id); s.classList.add('me-revelado'); }
+      else if (original.has(s)) { s.innerHTML = original.get(s)!; original.delete(s); s.classList.remove('me-revelado'); }
+    });
+  };
+  const ponerEstado = (id: string, est: Estado, t = { si: 'verifica', no: 'no verifica', nada: '—' }) => {
+    const e = nodos.get(id);
+    if (!e) return;
+    e.classList.toggle('me-verifica', est === 'verifica'); e.classList.toggle('me-no-verifica', est === 'no-verifica');
+    const chip = e.querySelector<HTMLElement>('.me-estado');
+    if (chip) { chip.className = `me-estado${est === 'no-verifica' ? ' me-no' : est === null ? ' me-nada' : ''}`; chip.textContent = est === null ? t.nada : est === 'verifica' ? t.si : t.no; }
+  };
+
   // ---- ciclo de vida
   const reacomodar = () => { listo = false; requestAnimationFrame(dibujar); };
   const ro = new ResizeObserver(() => requestAnimationFrame(dibujar));
@@ -374,6 +459,9 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
     elegir(id) { elegido = id; nodos.forEach((e, k) => e.classList.toggle('me-elegido', k === id)); enfocar(id); },
     redibujar: () => requestAnimationFrame(dibujar),
     reacomodar,
+    dependientes: id => despues(id),
+    revelar,
+    ponerEstado,
   };
 }
 

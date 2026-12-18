@@ -169,24 +169,25 @@ export function vistaGrafo<D, R>(cap: CapituloGrafo<D, R>, r0: R, al: {
   };
   const ecuacion = (txt: string) => { const e = h('span', { class: 'gr-rhs' }); e.append(dibujarEc(leer(txt), { texto: textoMat, uso })); return e; };
 
-  // ---- píldoras
+  // ---- píldoras: los datos se arrastran de costado (el motor) y lo que viene de otro capítulo queda punteado
   const datos: DefDato[] = pildoras.map(x => {
-    const externo = esNodo(x);
-    const p = h(externo ? 'span' : 'button', { class: `gr-param${externo || (x as ParamGrafo<D>).fijo ? ' fijo' : ''}${externo ? ' externo' : ''}`, 'data-id': x.id, ...(externo ? {} : { type: 'button' }) });
-    p.title = externo ? `${(x as NodoGrafo<R>).titulo} · viene ${/^(de|del)\b/.test((x as NodoGrafo<R>).externo!) ? (x as NodoGrafo<R>).externo : `de: ${(x as NodoGrafo<R>).externo}`}`
-      : `${(x as ParamGrafo<D>).nombre}${(x as ParamGrafo<D>).fuente ? ` · ${(x as ParamGrafo<D>).fuente}` : ''}${(x as ParamGrafo<D>).fijo ? '' : '. Arrastrá de costado para cambiarlo (o con las flechas del teclado).'}`;
+    const externo = esNodo(x), p = x as ParamGrafo<D>;
+    const e = h('span', { class: 'gr-param' });
     const s = h('span', { class: `me-sim gr-sal ${claseColor(color.get(x.id))}` }); s.innerHTML = simbolo(x.sim);
-    p.append(s, h('span', { class: 'gr-igual' }, ' = '), conValor(x.id, h('span', { class: 'gr-num' })));
-    if (externo || (x as ParamGrafo<D>).fijo) p.addEventListener('click', () => al.elegir(al.elegido === x.id ? null : x.id));
-    else arrastrable(p, x as ParamGrafo<D>);
-    return { id: x.id, el: p, color: color.get(x.id) ?? null };
+    e.append(s, h('span', { class: 'gr-igual' }, ' = '), conValor(x.id, h('span', { class: 'gr-num' })));
+    const n = x as NodoGrafo<R>;
+    return {
+      id: x.id, el: e, color: color.get(x.id) ?? null, externo: externo || !!p.fijo,
+      ayuda: externo ? `${n.titulo} · viene ${/^(de|del)\b/.test(n.externo!) ? n.externo : `de: ${n.externo}`}`
+        : `${p.nombre}${p.fuente ? ` · ${p.fuente}` : ''}${p.fijo ? '' : '. Arrastrá de costado para cambiarlo (o con las flechas del teclado).'}`,
+      valor: externo || p.fijo ? undefined : { leer: () => al.valorParam(p.id), min: p.min, max: p.max, paso: p.paso, alCambiar: (v, fin) => al.arrastrar(p.id, v, fin) },
+    };
   });
 
   // ---- tarjetas
-  const salidas = new Map<string, HTMLElement>();
-  const estados = new Map<string, HTMLElement>();
   const tarjetas: DefTarjeta[] = cuentas.map((n, i) => {
-    const sal = h('span', { class: `me-sim gr-sal ${claseColor(color.get(n.id))}` }); sal.innerHTML = simbolo(n.sim); salidas.set(n.id, sal);
+    // el símbolo de la izquierda de la ecuación también se marca: se ilumina con sus usos y muestra su número
+    const sal = h('span', { class: `me-sim gr-sal ${claseColor(color.get(n.id))}`, 'data-uso': n.id }); sal.innerHTML = simbolo(n.sim);
     const ec = h('span', { class: 'gr-ec' }, sal, h('span', { class: 'gr-igual' }, ' = '), ecuacion(n.ec));
     const simRes = h('span', { class: `me-sim ${claseColor(color.get(n.id))}` }); simRes.innerHTML = simbolo(n.sim);
     const res = h('span', { class: 'gr-valor' }, simRes, h('span', { class: 'gr-igual' }, ' = '), conValor(n.id, h('span', { class: 'gr-num' })));
@@ -195,9 +196,7 @@ export function vistaGrafo<D, R>(cap: CapituloGrafo<D, R>, r0: R, al: {
       const c = n.control.cond.trim(), cond = h('span', { class: 'gr-cond' });
       if (!/^[≤≥<>=]/.test(c)) cond.append(h('span', {}, ' · '));
       cond.append(ecuacion(` ${c}`));
-      const est = h('span', { class: 'me-estado' });
-      estados.set(n.id, est);
-      res.append(cond, est);
+      res.append(cond, h('span', { class: 'me-estado' }));
     }
     const clases = [...(n.tension ? [`gr-${n.tension}`] : []), ...(n.control ? ['gr-control'] : [])];
     return {
@@ -211,50 +210,11 @@ export function vistaGrafo<D, R>(cap: CapituloGrafo<D, R>, r0: R, al: {
   const esq = crearEsquema(datos, tarjetas, {
     clase: 'gr-tablero', piel: pref?.piel ?? 'circuito', modo: pref?.modo ?? 'h', division: pref?.division ?? 'barra', porTarjeta: pref?.porTarjeta,
     grupos: cap.sectores, posiciones: al.posiciones, mover: al.mover, alMover: al.alMover, alAjustar: al.alAjustar,
+    alTocar: id => al.elegir(al.elegido === id ? null : id),
   });
-  const raiz = esq.el;
+  cuentas.forEach(n => esq.nodo(n.id)!.setAttribute('role', 'button'));
 
-  // elegir: tocar una tarjeta (o Intro)
-  cuentas.forEach(n => {
-    const t = esq.nodo(n.id)!;
-    t.setAttribute('role', 'button');
-    t.addEventListener('click', () => al.elegir(al.elegido === n.id ? null : n.id));
-    t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); al.elegir(al.elegido === n.id ? null : n.id); } });
-  });
-  // un dato o un resultado: todos los lugares donde se usa se iluminan
-  raiz.addEventListener('mouseover', e => {
-    const u = (e.target as HTMLElement).closest<HTMLElement>('[data-uso], .gr-param');
-    const id = u?.dataset.uso ?? u?.dataset.id ?? null;
-    raiz.querySelectorAll('[data-uso]').forEach(x => x.classList.toggle('ligado', !!id && (x as HTMLElement).dataset.uso === id));
-  });
-
-  // ---- arrastrar un dato (mouse o dedo): 6 px por paso
-  function arrastrable(chip: H, p: ParamGrafo<D>) {
-    let x0 = 0, v0 = 0, movio = false, id = -1;
-    chip.addEventListener('pointerdown', e => { id = e.pointerId; x0 = e.clientX; v0 = al.valorParam(p.id); movio = false; chip.setPointerCapture(id); chip.classList.add('arrastrando'); });
-    chip.addEventListener('pointermove', e => {
-      if (e.pointerId !== id) return;
-      const pasos = Math.round((e.clientX - x0) / 6);
-      if (!pasos && !movio) return;
-      movio = true;
-      al.arrastrar(p.id, Math.min(p.max, Math.max(p.min, +(v0 + pasos * p.paso).toFixed(6))), false);
-    });
-    const fin = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      id = -1; chip.classList.remove('arrastrando');
-      if (movio) al.arrastrar(p.id, al.valorParam(p.id), true);
-      else al.elegir(al.elegido === p.id ? null : p.id);
-    };
-    chip.addEventListener('pointerup', fin);
-    chip.addEventListener('pointercancel', fin);
-    chip.addEventListener('keydown', e => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      al.arrastrar(p.id, Math.min(p.max, Math.max(p.min, +(al.valorParam(p.id) + (e.key === 'ArrowRight' ? 1 : -1) * p.paso).toFixed(6))), true);
-    });
-  }
-
-  // ---- números (y los valores en lugar de los símbolos mientras se arrastra)
+  // ---- números, estado de los controles y los valores en lugar de los símbolos mientras se arrastra
   const textoValor = (id: string): string => {
     const x = porId.get(id);
     if (!x) return '—';
@@ -267,29 +227,14 @@ export function vistaGrafo<D, R>(cap: CapituloGrafo<D, R>, r0: R, al: {
       const x = porId.get(id)!;
       els.forEach(el => el.replaceChildren(textoValor(id), x.unidad ? h('span', { class: 'u' }, ` ${x.unidad}`) : ''));
     });
-    cuentas.forEach(n => {
-      if (!n.control) return;
-      const ok = n.control.ok(r), t = esq.nodo(n.id)!, est = estados.get(n.id)!;
-      t.classList.toggle('verifica', ok === true); t.classList.toggle('no-verifica', ok === false);
-      est.className = `me-estado${ok === false ? ' me-no' : ok === null ? ' me-nada' : ''}`;
-      est.textContent = ok === null ? '—' : ok ? 'verifica' : 'no verifica';
-    });
-    raiz.querySelectorAll<HTMLElement>('[data-uso]').forEach(s => {
-      const id = s.dataset.uso!, x = porId.get(id);
-      if (revelados.has(id)) { s.textContent = textoValor(id); s.classList.add('revelado'); }
-      else if (s.classList.contains('revelado')) { s.innerHTML = x ? simbolo(x.sim) : esc(id); s.classList.remove('revelado'); }
-    });
-    salidas.forEach((s, id) => {
-      const x = porId.get(id)!;
-      if (revelados.has(id)) { s.textContent = textoValor(id); s.classList.add('revelado'); }
-      else if (s.classList.contains('revelado')) { s.innerHTML = simbolo(x.sim); s.classList.remove('revelado'); }
-    });
+    cuentas.forEach(n => { if (n.control) { const ok = n.control.ok(r); esq.ponerEstado(n.id, ok === null ? null : ok ? 'verifica' : 'no-verifica'); } });
+    esq.revelar(revelados, textoValor);
   };
   const elegir = (id: string | null) => esq.elegir(id);
   pintar();
   elegir(al.elegido);
   return {
-    el: raiz,
+    el: esq.el,
     actualizar(nr, rev) { r = nr as R; revelados = rev; pintar(); esq.redibujar(); },
     elegir,
     redibujar: () => esq.redibujar(),

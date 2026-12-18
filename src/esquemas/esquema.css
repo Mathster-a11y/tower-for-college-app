@@ -154,3 +154,15 @@
 .me-seg button + button { border-left: 1px solid var(--me-borde); }
 .me-seg button[aria-pressed="true"] { background: var(--me-tinta); color: var(--me-lienzo); }
 .me-seg button:focus-visible { outline: 2px solid var(--me-p3); outline-offset: -2px; }
+
+/* para enseñar: datos que se arrastran, usos iluminados, números revelados, estado */
+.me-dato.me-arrastrable { cursor: ew-resize; touch-action: none; user-select: none; }
+.me-dato.me-arrastrable:focus-visible { outline: 2px solid var(--me-p3); outline-offset: 3px; }
+.me-dato.me-arrastrando { box-shadow: 0 0 0 2px color-mix(in srgb, var(--me-num) 45%, transparent); }
+.me-dato.me-externo { border-style: dashed; cursor: pointer; }
+.me-circuito .me-dato.me-externo { box-shadow: none; border: 1px dashed var(--me-borde); }
+[data-uso] { border-radius: 3px; transition: background .15s; }
+[data-uso].me-ligado { background: color-mix(in srgb, var(--me-c, var(--me-tinta)) 22%, transparent); }
+[data-uso].me-revelado { font: 500 .62em 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-num); background: color-mix(in srgb, var(--me-num) 12%, transparent); padding: 0 2px; }
+.me-estado.me-nada { background: color-mix(in srgb, var(--me-tinta) 8%, transparent); color: var(--me-tenue); }
+.me-tarjeta.me-no-verifica .me-ec { background: color-mix(in srgb, var(--me-malf) 70%, transparent); }

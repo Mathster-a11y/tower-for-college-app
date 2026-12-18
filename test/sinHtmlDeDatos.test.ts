@@ -32,7 +32,8 @@ const PERMITIDAS: [string, string][] = [
   ['src/ui/grafo.ts', 's.innerHTML = simbolo(x.sim);'],
   ['src/ui/grafo.ts', 'sal.innerHTML = simbolo(n.sim);'],
   ['src/ui/grafo.ts', 'simRes.innerHTML = simbolo(n.sim);'],
-  ['src/ui/grafo.ts', "s.innerHTML = simbolo(x.sim); s.classList.remove('revelado');"],
+  ['src/esquemas/esquema.ts', 's.innerHTML = original.get(s)!;'],   // vuelve el HTML que ya tenía el símbolo
+  ['src/esquemas/esquema.ts', 'if (ids.has(id)) { if (!original.has(s)) original.set(s, s.innerHTML);'],   // solo lo lee para devolverlo después
   // motor de esquemas (src/esquemas): recibe HTML ya armado por grafo.ts con simbolo() y textoMat(), que escapan
   ['src/esquemas/esquema.ts', "const span = (c: string, html?: string) => { const e = document.createElement('span'); e.className = c; if (html !== und"],
   ['src/esquemas/notacion.ts', "if (x.t === 'txt') { const e = span('me-t'); e.innerHTML = d.texto(x.s);"],

@@ -1649,24 +1649,19 @@ rect.fantasma { fill: color-mix(in srgb, var(--elegido) 18%, transparent); strok
 .gr-num .u, .gr-valor .u { color: var(--dim); font-family: var(--fuente); }
 .gr-valor { display: inline-flex; align-items: center; gap: 4px; }
 .gr-cond { font: 13px var(--math); color: var(--ink2); }
-.gr-uso { border-radius: 3px; padding: 0 1px; transition: background .15s; }
-.gr-uso.ligado { background: color-mix(in srgb, var(--elegido) 35%, transparent); }
-.gr-uso.revelado, .gr-sal.revelado { font-family: var(--mono); font-size: 12.5px; font-style: normal; color: var(--num); background: color-mix(in srgb, var(--num) 12%, transparent); }
-.me-estado.me-nada { background: var(--zebra); color: var(--dim); }
+.gr-tablero [data-uso].me-ligado { background: color-mix(in srgb, var(--elegido) 35%, transparent); }
+.gr-tablero [data-uso].me-revelado { font-family: var(--mono); font-size: 12.5px; font-style: normal; }
+.gr-tablero .me-estado.me-nada { background: var(--zebra); color: var(--dim); }
 /* tensiones: la tarjeta lleva su rojo (tracción) o su azul (compresión) en el borde de las entradas */
 .gr-tablero .me-tarjeta.gr-traccion { box-shadow: inset 4px 0 0 var(--traccion), 0 8px 24px var(--me-sombra); }
 .gr-tablero .me-tarjeta.gr-compresion { box-shadow: inset 4px 0 0 var(--compresion), 0 8px 24px var(--me-sombra); }
 .gr-tablero.me-plano .me-tarjeta.gr-traccion { box-shadow: inset 4px 0 0 var(--traccion); }
 .gr-tablero.me-plano .me-tarjeta.gr-compresion { box-shadow: inset 4px 0 0 var(--compresion); }
-.gr-tablero .me-tarjeta.no-verifica .me-ec { background: color-mix(in srgb, var(--mal-fill) 70%, transparent); }
 .gr-tablero .me-tarjeta { cursor: pointer; }
-/* los datos: la píldora del motor es el borde; el botón de adentro es el que se arrastra */
-.gr-param { all: unset; display: inline-flex; align-items: baseline; gap: 2px; cursor: ew-resize; touch-action: none; user-select: none; font: inherit; }
-.gr-param.fijo { cursor: pointer; }
-.gr-param:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
-.me-dato:has(.gr-param.arrastrando) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--num) 45%, transparent); }
-.me-dato:has(.gr-param.externo) { border-style: dashed; }
-.me-circuito .me-dato:has(.gr-param.externo) { background: var(--zebra); }
+/* los datos: el motor los arrastra; adentro, símbolo = valor */
+.gr-param { display: inline-flex; align-items: baseline; gap: 2px; }
+.gr-tablero .me-dato.me-arrastrable:focus-visible { outline-color: var(--accent); }
+.gr-tablero.me-circuito .me-dato.me-externo { background: var(--zebra); }
 .gr-barra { gap: 6px; }
 .gr-marco { overflow-x: auto; padding: 4px 2px 10px; }
 .señalado { animation: senalar 1.6s ease-out 2; }
