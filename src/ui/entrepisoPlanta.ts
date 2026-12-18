@@ -5,6 +5,8 @@
  *  - Viga: dos toques con el imán de siempre (caras y nudos de muros, columnas, ejes y guías); tipo, ancho y alto.
  *  - Ábaco y Capitel: tocar una columna los pone o, si ya tiene, los elige; «En todas las columnas» los pone de una vez.
  *  - Tocar una viga, un ábaco o un capitel ya hecho lo elige: sus medidas y sus niveles se cambian en la carta; Supr lo borra.
+ *  - Viga curva: con la viga elegida, el tirador del medio se arrastra y la curva (un arco por las dos puntas); en la
+ *    carta, «Recta / Curva», la flecha y «Del otro lado».
  *
  * El dibujo sigue la convención de los planos: vigas descolgadas e invertidas con línea llena, plana y ábaco con trazos
  * (quedan dentro o debajo de la losa), capitel con el contorno de su borde de arriba.
@@ -17,7 +19,7 @@ import { presenteEn, rectangulos, type Muro } from '../engine/modelo';
 import { espesorLosaEn } from '../engine/losasTipo';
 import {
   ABACO_POR_DEFECTO, CAPITEL_POR_DEFECTO, NOMBRE_TIPO_VIGA, VIGA_POR_DEFECTO, abacosDe, agrandar, avisosEntrepiso, capitelesDe, centroColumna,
-  columnaLlegaA, contornoForma, contornoViga, enCota, formaAbaco, idNuevo, largoViga, nombresEntrepiso, vigasDe,
+  columnaLlegaA, contornoForma, contornoViga, distanciaViga, enCota, flechaViga, formaAbaco, idNuevo, largoViga, medioViga, nombresEntrepiso, vigasDe,
   type Abaco, type Capitel, type Entrepiso, type Punto, type TipoViga, type Viga,
 } from '../engine/entrepiso';
 
@@ -73,8 +75,19 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
     }
     return { x: +q.x.toFixed(3), y: +q.y.toFixed(3) };
   };
-  const distSeg = (q: Punto, a: Punto, b: Punto) => { const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L2)); return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy); };
-  const vigaBajo = (q: Punto) => vigasDe(estado.proyecto).filter(v => enCota(v, ctx.zNivel())).find(v => distSeg(q, v.a, v.b) <= v.ancho / 2 + 0.15) ?? null;
+  const vigaBajo = (q: Punto) => vigasDe(estado.proyecto).filter(v => enCota(v, ctx.zNivel())).find(v => distanciaViga(q, v) <= v.ancho / 2 + 0.15) ?? null;
+  /** arrastre del tirador de la flecha de la viga elegida: la flecha que se ve mientras se arrastra (se guarda al soltar) */
+  let flechaPrevia: { id: string; flecha: number } | null = null;
+  const conPrevia = (v: Viga): Viga => (flechaPrevia && flechaPrevia.id === v.id ? { ...v, flecha: flechaPrevia.flecha } : v);
+  /** la flecha que da el puntero: su distancia a la cuerda (con signo), con un imán a recta y a medio círculo */
+  const flechaDesde = (v: Viga, q: Punto) => {
+    const dx = v.b.x - v.a.x, dy = v.b.y - v.a.y, c = Math.hypot(dx, dy) || 1;
+    let f = ((q.x - v.a.x - dx / 2) * -dy + (q.y - v.a.y - dy / 2) * dx) / c;
+    if (Math.abs(f) < 0.08) f = 0;
+    if (Math.abs(Math.abs(f) - c / 2) < 0.08) f = Math.sign(f) * c / 2;
+    return +Math.max(-c / 2, Math.min(c / 2, f)).toFixed(3);
+  };
+  const vigaElegida = () => (sel ? vigasDe(estado.proyecto).find(v => v.id === sel) ?? null : null);
 
   function activar(q?: Que) { if (q && q !== que) { que = q; sel = null; } activo = true; panel.hidden = false; ini = null; armar(); ctx.redibujar(); }
   function desactivar() { activo = false; panel.hidden = true; ini = null; cursor = null; sel = null; marcarBotones(); ctx.redibujar(); }
@@ -181,7 +194,15 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
       const v = x as Viga;
       const t = mk('div', '', 'seg seg-chico'); t.setAttribute('role', 'group'); t.setAttribute('aria-label', 'Tipo de viga');
       (['descolgada', 'invertida', 'plana'] as const).forEach(k => { const b = mk('button', NOMBRE_TIPO_VIGA[k]); b.type = 'button'; b.setAttribute('aria-pressed', String(v.tipo === k)); b.addEventListener('click', () => mod<Viga>(o => { o.tipo = k; if (k === 'plana') { o.alto = espesorLosaEn(estado.proyecto, ctx.zNivel()); if (o.ancho < 0.4) o.ancho = VIGA_POR_DEFECTO.plana.ancho; } })); t.append(b); });
-      panel.append(mk('b', `Viga ${nombre} · ${f2(largoViga(v))} m`), t, campo('ancho', v.ancho, a => mod<Viga>(o => { o.ancho = Math.max(0.05, a); })),
+      const fl = flechaViga(v), cuerda = Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y);
+      const forma = mk('div', '', 'seg seg-chico'); forma.setAttribute('role', 'group'); forma.setAttribute('aria-label', 'Recta o curva');
+      ([['recta', 'Recta'], ['curva', 'Curva']] as const).forEach(([k, txt]) => {
+        const b = mk('button', txt); b.type = 'button'; b.setAttribute('aria-pressed', String(k === 'curva' ? !!fl : !fl));
+        b.addEventListener('click', () => mod<Viga>(o => { o.flecha = k === 'recta' ? null : +(fl || cuerda / 8).toFixed(3); })); forma.append(b);
+      });
+      const curva = fl ? [campo('flecha', Math.abs(fl), x => mod<Viga>(o => { o.flecha = Math.min(x, cuerda / 2) * (Math.sign(fl) || 1) || null; }), 'm', `Del medio de la cuerda al medio del arco (hasta ${f2(cuerda / 2)} m: medio círculo). También se arrastra el tirador del medio de la viga.`),
+        Object.assign(mk('button', 'Del otro lado'), { type: 'button', onclick: () => mod<Viga>(o => { o.flecha = -fl; }) })] : [];
+      panel.append(mk('b', `Viga ${nombre} · ${f2(largoViga(v))} m${fl ? ' de arco' : ''}`), t, forma, ...curva, campo('ancho', v.ancho, a => mod<Viga>(o => { o.ancho = Math.max(0.05, a); })),
         ...(v.tipo === 'plana' ? [] : [campo('alto total', v.alto, a => mod<Viga>(o => { o.alto = Math.max(0.05, a); }))]),
         ...niveles(v, (k, z) => mod<Viga>(o => { o[k] = z; })), mk('div', '', 'fila-acciones'));
     } else if ('forma' in x) {
@@ -214,6 +235,25 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
     ev.preventDefault();
     const w = ctx.aMundo(ev), p = estado.proyecto, z = ctx.zNivel();
     if (que === 'viga') {
+      // el tirador de la flecha de la viga elegida
+      const ve = vigaElegida();
+      if (!ini && ve && enCota(ve, z)) {
+        const m = medioViga(ve);
+        if (Math.hypot(ctx.X(w.x) - ctx.X(m.x), ctx.Y(w.y) - ctx.Y(m.y)) <= 14) {
+          flechaPrevia = { id: ve.id, flecha: flechaViga(ve) };
+          const soltar = () => {
+            removeEventListener('pointerup', soltar); removeEventListener('pointercancel', soltar);
+            const fp = flechaPrevia; flechaPrevia = null;
+            if (!fp) return;
+            cambiar(e => { const o = (e.vigas ?? []).find(x => x.id === fp.id); if (o) o.flecha = fp.flecha || null; });
+            const vv = vigasDe(estado.proyecto).find(x => x.id === fp.id);
+            ctx.mensaje(fp.flecha ? `Viga curva: flecha ${f2(Math.abs(fp.flecha))} m, ${vv ? f2(largoViga(vv)) : ''} m de arco.` : 'Viga recta.');
+            armar(); ctx.redibujar();
+          };
+          addEventListener('pointerup', soltar); addEventListener('pointercancel', soltar);
+          ctx.redibujar(); return true;
+        }
+      }
       if (!ini) {
         // tocar una viga ya hecha la elige
         const vb = vigaBajo(w);
@@ -240,6 +280,11 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
     return true;
   }
   function pointermove(ev: PointerEvent): boolean {
+    if (activo && flechaPrevia) {
+      const v = vigasDe(estado.proyecto).find(x => x.id === flechaPrevia!.id);
+      if (v) { flechaPrevia.flecha = flechaDesde(v, ctx.aMundo(ev)); ctx.redibujar(); }
+      return true;
+    }
     if (!activo || que !== 'viga' || !ini) return false;
     cursor = puntaViga(ev, ini); ctx.redibujar(); return true;
   }
@@ -268,13 +313,22 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
       const c = centroColumna(m);
       g.append(el('polygon', { points: pts(contornoForma(agrandar(fc, k.vuelo), c.x, c.y)), class: `ep-capitel${sel === k.id ? ' elegido' : ''}` }));
     });
-    vigasDe(p).forEach(v => {
-      if (!enCota(v, z)) return;
+    vigasDe(p).forEach(v0 => {
+      if (!enCota(v0, z)) return;
+      const v = conPrevia(v0);
       g.append(el('polygon', { points: pts(contornoViga(v)), class: `ep-viga ${v.tipo}${sel === v.id ? ' elegido' : ''}` }));
-      const mx = (v.a.x + v.b.x) / 2, my = (v.a.y + v.b.y) / 2;
-      const t = el('text', { x: X(mx), y: Y(my) - 4, class: 'etiqueta ep-txt', 'text-anchor': 'middle' }, `${nom.get(v.id) ?? ''} ${v.tipo === 'plana' ? 'pl.' : `${Math.round(v.ancho * 100)}×${Math.round(v.alto * 100)}`}`);
+      const { x: mx, y: my } = medioViga(v);
+      const t = el('text', { x: X(mx), y: Y(my) - (activo && sel === v.id ? 12 : 4), class: 'etiqueta ep-txt', 'text-anchor': 'middle' }, `${nom.get(v.id) ?? ''} ${v.tipo === 'plana' ? 'pl.' : `${Math.round(v.ancho * 100)}×${Math.round(v.alto * 100)}`}`);
       t.append(el('title', {}, `Viga ${nom.get(v.id)} ${NOMBRE_TIPO_VIGA[v.tipo].toLowerCase()} de ${f2(v.ancho)} × ${f2(v.alto)} m, ${f2(largoViga(v))} m de largo`));
       g.append(t);
+      // la viga elegida: su cuerda (si es curva) y el tirador para curvarla
+      if (activo && sel === v.id) {
+        if (flechaViga(v)) g.append(el('line', { x1: X(v.a.x), y1: Y(v.a.y), x2: X(v.b.x), y2: Y(v.b.y), class: 'ep-cuerda' }));
+        const tir = el('circle', { cx: X(mx), cy: Y(my), r: 6, class: 'ep-tirador' });
+        tir.append(el('title', {}, 'Arrastrar para curvar la viga (un arco por las dos puntas); de vuelta a la cuerda, queda recta'));
+        g.append(tir);
+        if (flechaPrevia?.id === v.id) g.append(el('text', { x: X(mx) + 10, y: Y(my) - 10, class: 'etiqueta ep-txt' }, flechaPrevia.flecha ? `flecha ${f2(Math.abs(flechaPrevia.flecha))} m · ${f2(largoViga(v))} m` : 'recta'));
+      }
     });
     if (activo && ini && cursor) {
       const vp: Viga = { id: '', a: ini, b: cursor, tipo: tipoViga, ancho: medidas.viga.ancho, alto: medidas.viga.alto };

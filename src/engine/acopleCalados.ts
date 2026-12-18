@@ -80,6 +80,7 @@ export function acopleDePieza(p: Proyecto, muros: Muro[], dir: 'A' | 'B'): Acopl
     const almas = muros.filter(m => tipoDe(m) === 'tabique' && m.dir === dirAlma);
     const dentro = (q: { x: number; y: number }, m: Muro) => rectangulos(m).some(r => Math.abs(q.x - r.x) <= r.ax / 2 + 0.05 && Math.abs(q.y - r.y) <= r.ay / 2 + 0.05);
     for (const v of p.entrepiso.vigas ?? []) {
+      if (v.flecha) continue;   // una viga curva no es un dintel entre dos tabiques en línea
       const enSentido = dir === 'A' ? Math.abs(v.b.x - v.a.x) < 0.05 : Math.abs(v.b.y - v.a.y) < 0.05;
       if (!enSentido) continue;
       const ma = almas.find(m => dentro(v.a, m)), mb = almas.find(m => dentro(v.b, m));

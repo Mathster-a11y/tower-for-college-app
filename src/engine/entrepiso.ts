@@ -29,6 +29,11 @@ export interface Viga {
   tipo: TipoViga;
   /** ancho (b) y alto total (h) de la sección (m); en la viga plana el alto es el de la losa */
   ancho: number; alto: number;
+  /**
+   * viga curva: la flecha del arco (m), la distancia del medio de la cuerda a–b al medio del arco; positiva hacia la
+   * izquierda yendo de a a b. Vacío o 0: recta. Como mucho media cuerda (medio círculo).
+   */
+  flecha?: number | null;
   zDesde?: number | null; zHasta?: number | null;
 }
 export interface Abaco {
@@ -88,11 +93,68 @@ export function cotasViga(v: Viga, z: number, e: number): [number, number] {
   if (v.tipo === 'invertida') return [z - e, z - e + Math.max(v.alto, e)];
   return [z - Math.max(v.alto, e), z];
 }
-export const largoViga = (v: Viga) => Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y);
-/** las cuatro esquinas de la viga en planta (rectángulo de largo × ancho sobre el eje a–b) */
+/** la flecha de la viga, acotada a media cuerda (medio círculo); 0 si es recta */
+export function flechaViga(v: Viga): number {
+  const c = Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y), s = v.flecha ?? 0;
+  if (!isFinite(s) || Math.abs(s) < 1e-4 || c < 1e-9) return 0;
+  return Math.max(-c / 2, Math.min(c / 2, s));
+}
+/** el arco de una viga curva: centro, radio, ángulo inicial y el ángulo que barre (con signo) */
+function arcoViga(v: Viga): { cx: number; cy: number; r: number; a0: number; barre: number } | null {
+  const s = flechaViga(v);
+  if (!s) return null;
+  const dx = v.b.x - v.a.x, dy = v.b.y - v.a.y, c = Math.hypot(dx, dy), h = c / 2;
+  // el centro está sobre la normal a la cuerda por su medio: a (r − |s|) del medio, del lado contrario a la flecha
+  const r = (h * h + s * s) / (2 * Math.abs(s)), nx = -dy / c, ny = dx / c, k = s - Math.sign(s) * r;
+  const cx = v.a.x + dx / 2 + nx * k, cy = v.a.y + dy / 2 + ny * k;
+  const a0 = Math.atan2(v.a.y - cy, v.a.x - cx);
+  let a1 = Math.atan2(v.b.y - cy, v.b.x - cx);
+  // la flecha a la izquierda (s > 0) es un giro horario visto desde arriba (y hacia arriba)
+  if (s > 0) { while (a1 > a0) a1 -= 2 * Math.PI; } else { while (a1 < a0) a1 += 2 * Math.PI; }
+  return { cx, cy, r, a0, barre: a1 - a0 };
+}
+/** el eje de la viga en planta: las dos puntas, o el arco cada «grados» grados si es curva */
+export function ejeViga(v: Viga, grados = 3): Punto[] {
+  const ar = arcoViga(v);
+  if (!ar) return [{ ...v.a }, { ...v.b }];
+  const n = Math.max(2, Math.ceil(Math.abs(ar.barre) / ((grados * Math.PI) / 180)));
+  return Array.from({ length: n + 1 }, (_, i) => i === 0 ? { ...v.a } : i === n ? { ...v.b }
+    : { x: ar.cx + ar.r * Math.cos(ar.a0 + (ar.barre * i) / n), y: ar.cy + ar.r * Math.sin(ar.a0 + (ar.barre * i) / n) });
+}
+/** el medio del eje (para el nombre y el tirador de la flecha) */
+export function medioViga(v: Viga): Punto {
+  const dx = v.b.x - v.a.x, dy = v.b.y - v.a.y, c = Math.hypot(dx, dy) || 1, s = flechaViga(v);
+  return { x: v.a.x + dx / 2 - (dy / c) * s, y: v.a.y + dy / 2 + (dx / c) * s };
+}
+/** el largo del eje: la cuerda si es recta, el arco si es curva */
+export function largoViga(v: Viga): number {
+  const ar = arcoViga(v);
+  return ar ? ar.r * Math.abs(ar.barre) : Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y);
+}
+/**
+ * el contorno de la viga en planta: el borde izquierdo de a a b y el derecho de b a a, a medio ancho del eje.
+ * Recta, son las cuatro esquinas; curva, 2·k puntos (k los del eje), una tira que se triangula de a pares.
+ */
 export function contornoViga(v: Viga): Punto[] {
-  const L = largoViga(v) || 1, ux = (v.b.x - v.a.x) / L, uy = (v.b.y - v.a.y) / L, nx = -uy * v.ancho / 2, ny = ux * v.ancho / 2;
-  return [{ x: v.a.x + nx, y: v.a.y + ny }, { x: v.b.x + nx, y: v.b.y + ny }, { x: v.b.x - nx, y: v.b.y - ny }, { x: v.a.x - nx, y: v.a.y - ny }];
+  const e = ejeViga(v), w = v.ancho / 2, izq: Punto[] = [], der: Punto[] = [], ar = arcoViga(v);
+  // la normal izquierda: en la recta, girando la cuerda; en el arco, radial (hacia afuera si gira en sentido horario)
+  const dx = v.b.x - v.a.x, dy = v.b.y - v.a.y, c = Math.hypot(dx, dy) || 1, sg = Math.sign(flechaViga(v));
+  e.forEach(q => {
+    const nx = (ar ? ((q.x - ar.cx) / ar.r) * sg : -dy / c) * w, ny = (ar ? ((q.y - ar.cy) / ar.r) * sg : dx / c) * w;
+    izq.push({ x: q.x + nx, y: q.y + ny }); der.push({ x: q.x - nx, y: q.y - ny });
+  });
+  return [...izq, ...der.reverse()];
+}
+/** la distancia de un punto al eje de la viga (para elegirla tocándola) */
+export function distanciaViga(q: Punto, v: Viga): number {
+  const e = ejeViga(v);
+  let d = Infinity;
+  for (let i = 0; i + 1 < e.length; i++) {
+    const a = e[i], b = e[i + 1], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L2));
+    d = Math.min(d, Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy));
+  }
+  return d;
 }
 
 /** una forma de columna agrandada «d» de cada lado (el vuelo): la misma forma, con el mismo giro */
@@ -171,7 +233,7 @@ const lectura = (a: Punto, b: Punto) => (Math.abs(a.y - b.y) > 0.05 ? b.y - a.y 
 /** nombres para las referencias y el Excel: V1, V2… (orden de lectura por el medio de la viga), A1…, K1… */
 export function nombresEntrepiso(p: Proyecto): Map<string, string> {
   const r = new Map<string, string>(), cols = columnaPorId(p);
-  const medio = (v: Viga) => ({ x: (v.a.x + v.b.x) / 2, y: (v.a.y + v.b.y) / 2 });
+  const medio = medioViga;
   [...vigasDe(p)].sort((a, b) => lectura(medio(a), medio(b))).forEach((v, i) => r.set(v.id, `V${i + 1}`));
   const enCol = (id: string) => { const m = cols.get(id); return m ? centroColumna(m) : { x: 0, y: 0 }; };
   [...abacosDe(p)].sort((a, b) => lectura(enCol(a.columna), enCol(b.columna))).forEach((a, i) => r.set(a.id, `A${i + 1}`));
@@ -219,7 +281,8 @@ export function entrepisoValido(x: unknown): x is Entrepiso {
   const z = (e: Record<string, unknown>) => (e.zDesde == null || typeof e.zDesde === 'number') && (e.zHasta == null || typeof e.zHasta === 'number');
   const lista = (v: unknown, ok: (e: Record<string, unknown>) => boolean) => v == null || (Array.isArray(v) && v.every(e => o(e) && typeof e.id === 'string' && z(e) && ok(e)));
   if (!o(x)) return false;
-  return lista(x.vigas, e => pt(e.a) && pt(e.b) && ['descolgada', 'invertida', 'plana'].includes(e.tipo as string) && n(e.ancho, 0, 5) && n(e.alto, 0, 5))
+  return lista(x.vigas, e => pt(e.a) && pt(e.b) && ['descolgada', 'invertida', 'plana'].includes(e.tipo as string) && n(e.ancho, 0, 5) && n(e.alto, 0, 5)
+    && (e.flecha == null || (typeof e.flecha === 'number' && isFinite(e.flecha) && Math.abs(e.flecha) < 1000)))
     && lista(x.abacos, e => typeof e.columna === 'string' && ['columna', 'rectangular'].includes(e.forma as string) && n(e.a) && n(e.b) && n(e.espesor, 0, 5))
     && lista(x.capiteles, e => typeof e.columna === 'string' && n(e.alto, 0, 5) && typeof e.vuelo === 'number' && e.vuelo >= 0 && e.vuelo < 10)
     && (x.acoplarVigas == null || typeof x.acoplarVigas === 'boolean');

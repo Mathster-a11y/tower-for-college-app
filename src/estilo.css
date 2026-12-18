@@ -1261,6 +1261,8 @@ button.peligro { color: var(--mal); }
 .planta .ep-capitel { fill: none; stroke: var(--ink2); stroke-width: .9; stroke-dasharray: 2 2; }
 .planta .entrepiso-planta .elegido { stroke: var(--elegido); stroke-width: 2.2; }
 .planta .ep-punta { fill: var(--elegido); }
+.planta .ep-tirador { fill: var(--field, #fff); stroke: var(--elegido); stroke-width: 2; cursor: grab; }
+.planta .ep-cuerda { stroke: var(--elegido); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
 .planta .ep-txt { font-size: 10.5px; fill: var(--ink2); }
 .planta .entrepiso-planta:not(.activo) .ep-txt { opacity: .75; }
 .entrepiso-panel .ep-acople { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 12.5px; cursor: pointer; }

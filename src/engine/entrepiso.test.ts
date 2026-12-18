@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ejemploGuia, losasDeNivel, type Muro } from './modelo';
-import { agrandar, areaForma, avisosEntrepiso, contornoForma, cotasAbaco, cotasCapitel, cotasViga, nombresEntrepiso, pesoEntrepisoNivel, type Viga } from './entrepiso';
+import { ejemploGuia, losasDeNivel, type Muro, type Proyecto } from './modelo';
+import { agrandar, areaForma, avisosEntrepiso, contornoForma, contornoViga, cotasAbaco, cotasCapitel, cotasViga, distanciaViga, ejeViga, entrepisoValido, largoViga, medioViga, nombresEntrepiso, pesoEntrepisoNivel, type Viga } from './entrepiso';
 import { cargaPermanenteEn, cargaPermanenteMedia } from './losasTipo';
 import { formaColumna } from './renumerar';
 import { acopleDePieza } from './acopleCalados';
@@ -87,6 +87,48 @@ describe('entrepiso: vigas, ábacos y capiteles (estructura secundaria, etapas 2
     expect(av.some(t => t.startsWith('V1: una punta no apoya'))).toBe(true);
     expect(av.some(t => t.startsWith('V2: ninguna punta apoya'))).toBe(true);
     expect(av.some(t => t.includes('más ancho que el ábaco'))).toBe(true);
+  });
+});
+
+describe('vigas curvas: un arco por la flecha', () => {
+  const v = (flecha: number | null): Viga => ({ id: 'v1', a: { x: 0, y: 0 }, b: { x: 10, y: 0 }, tipo: 'descolgada', ancho: 0.2, alto: 0.6, flecha });
+  it('recta sin flecha: el eje son las dos puntas y el contorno las cuatro esquinas de antes', () => {
+    expect(ejeViga(v(null))).toEqual([{ x: 0, y: 0 }, { x: 10, y: 0 }]);
+    expect(contornoViga(v(0))).toEqual([{ x: 0, y: 0.1 }, { x: 10, y: 0.1 }, { x: 10, y: -0.1 }, { x: 0, y: -0.1 }]);
+    expect(largoViga(v(null))).toBeCloseTo(10, 9);
+  });
+  it('la flecha pasa por el medio del arco, a la izquierda si es positiva; el largo es el del arco', () => {
+    for (const s of [2, -2, 5]) {
+      const e = ejeViga(v(s)), m = medioViga(v(s));
+      expect(m.x).toBeCloseTo(5, 9); expect(m.y).toBeCloseTo(s, 9);
+      // todos los puntos del eje a la misma distancia del centro y del lado de la flecha
+      const r = (25 + s * s) / (2 * Math.abs(s)), cy = s - Math.sign(s) * r;
+      e.forEach(q => { expect(Math.hypot(q.x - 5, q.y - cy)).toBeCloseTo(r, 9); expect(q.y * Math.sign(s)).toBeGreaterThanOrEqual(-1e-9); });
+      expect(e[0]).toEqual({ x: 0, y: 0 }); expect(e.at(-1)).toEqual({ x: 10, y: 0 });
+      expect(Math.min(...e.map(q => Math.hypot(q.x - m.x, q.y - m.y)))).toBeLessThan(0.3);
+      const barre = 4 * Math.atan(Math.abs(s) / 5);
+      expect(largoViga(v(s))).toBeCloseTo(r * barre, 9);
+    }
+    // medio círculo: flecha = media cuerda → largo π·5
+    expect(largoViga(v(5))).toBeCloseTo(Math.PI * 5, 9);
+    // más que media cuerda se acota
+    expect(largoViga(v(9))).toBeCloseTo(Math.PI * 5, 9);
+  });
+  it('el contorno curvo es una tira de dos bordes a medio ancho, y la viga se elige tocando su arco', () => {
+    const c = contornoViga(v(2)), k = c.length / 2, e = ejeViga(v(2));
+    expect(k).toBe(e.length);
+    const r = 29 / 4, cy = 2 - r;
+    c.slice(0, k).forEach(q => expect(Math.hypot(q.x - 5, q.y - cy)).toBeCloseTo(r + 0.1, 6));
+    c.slice(k).forEach(q => expect(Math.hypot(q.x - 5, q.y - cy)).toBeCloseTo(r - 0.1, 6));
+    expect(distanciaViga({ x: 5, y: 2 }, v(2))).toBeLessThan(0.01);
+    expect(distanciaViga({ x: 5, y: 0 }, v(2))).toBeGreaterThan(1.9);
+  });
+  it('pesa por el largo del arco, y no acopla tabiques', () => {
+    const p = { niveles: [{ nombre: 'P1', cota: 3, h: 3 }], muros: [], entrepiso: { vigas: [v(2)] } } as unknown as Proyecto;
+    const g = pesoEntrepisoNivel(p, p.niveles[0], 0.2);
+    expect(g.vigas).toBeCloseTo(2.4 * 0.2 * 0.4 * largoViga(v(2)), 9);
+    expect(entrepisoValido({ vigas: [v(2)] })).toBe(true);
+    expect(entrepisoValido({ vigas: [{ ...v(2), flecha: 'x' }] })).toBe(false);
   });
 });
 

@@ -19,7 +19,13 @@
   misma pieza es una fila de dinteles del método continuo (`acopleCalados.ts`).
 - **Excel y lector:** la fila «Entrepiso» (JSON) de la tabla del proyecto y su validación.
 
-Queda: punzonado y espesores mínimos (verificaciones del 201-25, opcionales) y vigas sobre un camino curvo.
+- **Vigas curvas (18/12):** la viga guarda una flecha (`flecha`, m, positiva a la izquierda de a→b): el eje es el arco
+  por las dos puntas y el medio del arco (`ejeViga`, cada 3°), el contorno una tira a medio ancho del arco
+  (`contornoViga`), el largo y el peso son los del arco. En la planta, con la viga elegida, el tirador del medio la
+  curva (imán a recta y a medio círculo) y la carta tiene «Recta / Curva», la flecha y «Del otro lado». En el 3D las
+  tapas se arman de a pares de puntos (el arco no es convexo). Una viga curva no entra como viga de acople.
+
+Queda: punzonado y espesores mínimos (verificaciones del 201-25, opcionales).
 
 ## Decisiones del usuario (12/12)
 

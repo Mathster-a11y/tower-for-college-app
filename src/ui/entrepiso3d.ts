@@ -23,7 +23,12 @@ const nuevo = (): Armado => ({ pos: [], lin: [], partes: [] });
  * un tronco entre el contorno «abajo» (en z0) y el contorno «arriba» (en z1), de la misma cantidad de vértices (un
  * prisma si son iguales); contornos convexos (rectángulos, polígonos regulares, círculos)
  */
-function tronco(a: Armado, abajo: Punto[], arriba: Punto[], z0: number, z1: number, d: Punto, ruta: string[]) {
+/**
+ * un tronco entre dos contornos de igual cantidad de vértices. Con «tira», el contorno es el de una viga (curva o
+ * recta): el borde izquierdo y el derecho de vuelta; las tapas se arman de a pares de puntos (el abanico desde un
+ * vértice solo sirve para contornos convexos, y un arco no lo es).
+ */
+function tronco(a: Armado, abajo: Punto[], arriba: Punto[], z0: number, z1: number, d: Punto, ruta: string[], tira = false) {
   const ini = a.pos.length / 3, n = abajo.length;
   const v = (q: Punto, z: number) => [q.x + d.x, z, -(q.y + d.y)];
   // sentido antihorario visto desde arriba (las caras hacia afuera)
@@ -33,7 +38,13 @@ function tronco(a: Armado, abajo: Punto[], arriba: Punto[], z0: number, z1: numb
     const j = (i + 1) % n;
     a.pos.push(...v(A[i], z0), ...v(A[j], z0), ...v(B[j], z1), ...v(A[i], z0), ...v(B[j], z1), ...v(B[i], z1));
   }
-  for (let i = 1; i + 1 < n; i++) {
+  if (tira) {
+    for (let i = 0; i + 1 < n / 2; i++) {
+      const j = n - 1 - i;   // el punto de enfrente
+      a.pos.push(...v(B[i], z1), ...v(B[i + 1], z1), ...v(B[j - 1], z1), ...v(B[i], z1), ...v(B[j - 1], z1), ...v(B[j], z1));   // arriba
+      a.pos.push(...v(A[i], z0), ...v(A[j - 1], z0), ...v(A[i + 1], z0), ...v(A[i], z0), ...v(A[j], z0), ...v(A[j - 1], z0));   // abajo
+    }
+  } else for (let i = 1; i + 1 < n; i++) {
     a.pos.push(...v(B[0], z1), ...v(B[i], z1), ...v(B[i + 1], z1));          // tapa de arriba
     a.pos.push(...v(A[0], z0), ...v(A[i + 1], z0), ...v(A[i], z0));          // tapa de abajo
   }
@@ -41,7 +52,7 @@ function tronco(a: Armado, abajo: Punto[], arriba: Punto[], z0: number, z1: numb
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     a.lin.push(...v(A[i], z0), ...v(A[j], z0), ...v(B[i], z1), ...v(B[j], z1));
-    if (n <= 12) a.lin.push(...v(A[i], z0), ...v(B[i], z1));
+    if (tira ? i === 0 || i === n / 2 - 1 || i === n / 2 || i === n - 1 : n <= 12) a.lin.push(...v(A[i], z0), ...v(B[i], z1));
   }
   a.partes.push({ ruta, ini, fin: a.pos.length / 3 });
 }
@@ -57,7 +68,7 @@ export function mallasEntrepiso(p: Proyecto, colorHormigon: number, colorTinta: 
     vigasDe(p).forEach(v => {
       if (!enCota(v, z)) return;
       const [z0, z1] = cotasViga(v, z, e), c = contornoViga(v);
-      tronco(vigas, c, c, z0, z1, d, ['Entrepiso', 'Vigas', `${nom.get(v.id)} · ${piso}`]);
+      tronco(vigas, c, c, z0, z1, d, ['Entrepiso', 'Vigas', `${nom.get(v.id)} · ${piso}`], true);
     });
     abacosDe(p).forEach(ab => {
       const m = cols.get(ab.columna);
