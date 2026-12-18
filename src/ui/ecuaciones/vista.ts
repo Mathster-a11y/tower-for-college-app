@@ -1,12 +1,14 @@
 /**
  * Etapa «Ecuaciones»: la guía de cálculo de cada método como grafo de fórmulas. En el centro, el tablero del capítulo
- * (cada cuenta una tarjeta, las flechas llevan cada resultado al lugar donde se usa); en el panel, los capítulos, la
+ * (cada cuenta una tarjeta, los cables llevan cada resultado a la entrada de la tarjeta que lo usa); en el panel, los capítulos, la
  * pieza, los datos que se pueden mover y el detalle de la cuenta elegida: qué es, la ecuación con los números, de qué
  * depende, qué la usa y, si es un control, qué hacer cuando no verifica.
  */
 import { estado, fmt } from '../estado';
 import { esc, h, seccion, type H } from '../comp';
 import { dependientes, referencias, simbolo, textoMat, vistaGrafo, type CapituloGrafo, type Grafo, type NodoGrafo, type ParamGrafo, type VistaGrafo } from '../grafo';
+import { barraEsquema } from '../../esquemas';
+import { ajustarTarjeta, guardarPreferencias, preferencias } from './preferencias';
 import { grafoGuia } from './guia';
 import { grafoPlanilla, tablaNivelesPlanilla, type RP } from './planilla';
 import { grafoCirsoc } from './cirsoc';
@@ -89,7 +91,7 @@ function resultado(g: G, metodo: string) {
 export function panelEcuaciones(c: H) {
   const { g, metodo } = grafoActual();
   const cap = capituloActual(g);
-  c.append(h('p', { class: 'nota' }, 'Cada cuenta es una tarjeta. La flecha sale del resultado y cae en el lugar exacto de la ecuación que lo usa; cada resultado tiene su color. Pasá el mouse (o tocá) una tarjeta para ver de dónde viene y a dónde va. Los datos de arriba se arrastran de costado y toda la cadena se recalcula.'));
+  c.append(h('p', { class: 'nota' }, 'Cada cuenta es una tarjeta: entradas, título, ecuación, resultado y salida. Un cable lleva cada resultado (o dato) a la entrada de la tarjeta que lo usa, con el color de esa variable. Pasá el mouse (o tocá) una tarjeta para ver de dónde viene y a dónde va. Los datos son las píldoras: se arrastran de costado y toda la cadena se recalcula. Arriba del esquema se elige la piel (Circuito o Plano técnico), la disposición y cómo se escribe la división; con clic derecho, una tarjeta sola.'));
   // la guía del método, para imprimir o guardar en PDF
   const bGuia = h('button', { type: 'button', class: 'boton primario' }, `Guía del método ${metodo} (imprimir o PDF)`);
   bGuia.addEventListener('click', () => { void abrirGuiaImprimible(metodo); });
@@ -279,9 +281,14 @@ export function centroEcuaciones(c: H) {
     mover: moverBurbujas,
     posiciones: pos,
     alMover: q => guardarPosiciones(metodo, cap.id, q),
+    preferencias: { ...preferencias(), porTarjeta: preferencias().tarjetas[`${metodo}/${cap.id}`] ?? {} },
+    alAjustar: (id, a) => ajustarTarjeta(`${metodo}/${cap.id}`, id, a),
   });
+  // piel, disposición y división de todo el esquema (se recuerdan en este navegador)
+  const barra = barraEsquema(vista.esquema, q => { const p = preferencias(); Object.assign(p, q); guardarPreferencias(); requestAnimationFrame(() => vista?.redibujar()); });
+  barra.classList.add('gr-barra');
   // mover burbujas: los datos quedan bloqueados (no cambian de valor) y cada tarjeta se arrastra a cualquier lugar
-  const bMover = h('button', { type: 'button', class: 'mini', 'aria-pressed': String(moverBurbujas), title: 'Bloquea los valores de los datos y deja arrastrar cada tarjeta y cada dato a cualquier lugar del esquema. Las flechas se redibujan solas. Las posiciones se recuerdan en este navegador.' }, moverBurbujas ? '✓ Moviendo burbujas (los datos están bloqueados)' : 'Mover burbujas');
+  const bMover = h('button', { type: 'button', class: 'mini', 'aria-pressed': String(moverBurbujas), title: 'Bloquea los valores de los datos y deja arrastrar cada tarjeta y cada dato a cualquier lugar del esquema. Los cables se redibujan solos. Las posiciones se recuerdan en este navegador.' }, moverBurbujas ? '✓ Moviendo burbujas (los datos están bloqueados)' : 'Mover burbujas');
   bMover.addEventListener('click', () => { moverBurbujas = !moverBurbujas; estado.avisarPanel(); });
   const bAuto = h('button', { type: 'button', class: 'mini', title: 'Borra las posiciones a mano de este capítulo y vuelve a la posición original (el acomodo automático). Los acomodos guardados no se borran.' }, '↺ Posición original') as HTMLButtonElement;
   bAuto.disabled = !Object.keys(pos).length;
@@ -333,7 +340,7 @@ export function centroEcuaciones(c: H) {
     return b;
   };
   const ley = h('div', { class: 'leyenda gr-leyenda' },
-    h('span', {}, 'Arriba, los datos (se arrastran de costado). Cada flecha lleva un resultado al lugar donde se usa.'),
+    h('span', {}, 'Los datos son las píldoras (se arrastran de costado). Cada cable lleva un resultado o un dato a la entrada de la tarjeta que lo usa, con el color de esa variable. Clic derecho sobre una tarjeta: horizontal o vertical, división apilada o en línea.'),
     h('span', { class: 'gr-ley traccion' }, 'tracción'), h('span', { class: 'gr-ley compresion' }, 'compresión'),
     h('span', { class: 'gr-ley control' }, 'control: verifica o no'));
   // zoom: «ajustar» hace entrar el tablero entero en el ancho (si es más ancho que el centro)
@@ -341,12 +348,13 @@ export function centroEcuaciones(c: H) {
   const salida = h('output', {}, '100 %');
   const poner = (z: number) => { zoom = Math.min(1.4, Math.max(0.4, z)); vista!.el.style.zoom = String(zoom); salida.textContent = `${Math.round(zoom * 100)} %`; vista!.redibujar(); };
   const bz = (t: string, titulo: string, f: () => void) => { const b = h('button', { type: 'button', class: 'mini', title: titulo }, t); b.addEventListener('click', f); return b; };
-  const ajustar = () => { const w = vista!.el.offsetWidth; poner(w > 0 ? Math.min(1, (marco.clientWidth - 8) / w) : 1); };
-  c.append(h('div', { class: 'gr-zoom' }, bz('−', 'Alejar', () => poner((zoom ?? 1) - 0.1)), salida, bz('+', 'Acercar', () => poner((zoom ?? 1) + 0.1)), bz('Ajustar al ancho', 'Que entre todo el esquema', ajustar), h('span', { class: 'espacio' }), bMover, bAuto),
+  const ajustar = (minimo = 0.4) => { const w = vista!.el.offsetWidth; poner(w > 0 ? Math.max(minimo, Math.min(1, (marco.clientWidth - 8) / w)) : 1); };
+  c.append(h('div', { class: 'gr-zoom' }, barra), h('div', { class: 'gr-zoom' }, bz('−', 'Alejar', () => poner((zoom ?? 1) - 0.1)), salida, bz('+', 'Acercar', () => poner((zoom ?? 1) + 0.1)), bz('Ajustar al ancho', 'Que entre todo el esquema', () => ajustar()), h('span', { class: 'espacio' }), bMover, bAuto),
     h('div', { class: 'gr-zoom gr-acomodos' }, sAcomodo, bGuardar, bBorrarAc, h('span', { class: 'espacio' }), h('span', { class: 'nota chica' }, 'Exportar el esquema:'), exportar('png'), exportar('jpeg')),
     ...(moverBurbujas ? [h('p', { class: 'nota chica' }, 'Arrastrá cualquier tarjeta o dato. Los valores no cambian mientras este modo está activo; para volver a moverlos, tocá de nuevo el botón.')] : []), marco, ley);
   // la primera vez, si no entra, se ajusta solo (después de que el tablero se acomoda)
-  if (zoom === null) setTimeout(() => { if (marco.isConnected) ajustar(); }, 120); else poner(zoom);
+  // (sin achicar de más: un esquema muy ancho se recorre de costado)
+  if (zoom === null) setTimeout(() => { if (marco.isConnected) ajustar(0.75); }, 120); else poner(zoom);
 }
 let zoom: number | null = null;
 let moverBurbujas = false;

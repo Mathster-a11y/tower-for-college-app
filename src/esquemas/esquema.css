@@ -1,0 +1,156 @@
+/* motor-esquemas: pieles «circuito» (R3) y «plano» (R2), en modo horizontal y vertical.
+   Los colores son variables: quien usa el motor puede cambiarlas (--me-lienzo, --me-tinta, --me-p0…). */
+:root {
+  --me-lienzo: #ffffff; --me-tinta: #1f2328; --me-borde: #c3cad1; --me-hilo: #e1e5ea; --me-suave: #6b7781; --me-tenue: #8a949e;
+  --me-num: #a55500; --me-ok: #1a7a3a; --me-okf: #eaf6ec; --me-mal: #b3261e; --me-malf: #fbeaea;
+  --me-fondo-circuito: #eef1f4; --me-fondo-plano: #f7f4ec; --me-grilla: #e4e0d6; --me-sombra: rgb(0 0 0 / .08);
+  /* variables: sin rojo ni azul (son tracción y compresión en las apps de estructuras) */
+  --me-p0: #1b8a5a; --me-p1: #b8650a; --me-p2: #7b4fc9; --me-p3: #0f7f86; --me-p4: #8a7400; --me-p5: #b23a8f; --me-p6: #7a5230; --me-p7: #4f7f1d;
+  --me-pg: #7d8790;
+  --me-g0: #1b8a5a; --me-g1: #b8650a; --me-g2: #7b4fc9; --me-g3: #0f7f86; --me-g4: #8a7400; --me-g5: #b23a8f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --me-lienzo: #131c26; --me-tinta: #e6e1dc; --me-borde: #3d4d5e; --me-hilo: #2a3542; --me-suave: #8b99a7; --me-tenue: #7d8b99;
+    --me-num: #ffb547; --me-ok: #5fd47e; --me-okf: #1d3326; --me-mal: #ff8a80; --me-malf: #3a1f1f;
+    --me-fondo-circuito: #0e151d; --me-fondo-plano: #1b1712; --me-grilla: #2a2620; --me-sombra: rgb(0 0 0 / .35);
+    --me-p0: #5fd39a; --me-p1: #f0a050; --me-p2: #b89bff; --me-p3: #5cc9cf; --me-p4: #d9c04f; --me-p5: #ef86cf; --me-p6: #c9a27e; --me-p7: #a6d46a;
+    --me-pg: #93a0ac;
+    --me-g0: #5fd39a; --me-g1: #f0a050; --me-g2: #b89bff; --me-g3: #5cc9cf; --me-g4: #d9c04f; --me-g5: #ef86cf;
+  }
+}
+:root[data-theme="dark"] {
+  --me-lienzo: #131c26; --me-tinta: #e6e1dc; --me-borde: #3d4d5e; --me-hilo: #2a3542; --me-suave: #8b99a7; --me-tenue: #7d8b99;
+  --me-num: #ffb547; --me-ok: #5fd47e; --me-okf: #1d3326; --me-mal: #ff8a80; --me-malf: #3a1f1f;
+  --me-fondo-circuito: #0e151d; --me-fondo-plano: #1b1712; --me-grilla: #2a2620; --me-sombra: rgb(0 0 0 / .35);
+  --me-p0: #5fd39a; --me-p1: #f0a050; --me-p2: #b89bff; --me-p3: #5cc9cf; --me-p4: #d9c04f; --me-p5: #ef86cf; --me-p6: #c9a27e; --me-p7: #a6d46a;
+  --me-pg: #93a0ac;
+  --me-g0: #5fd39a; --me-g1: #f0a050; --me-g2: #b89bff; --me-g3: #5cc9cf; --me-g4: #d9c04f; --me-g5: #ef86cf;
+}
+.me-c0 { --me-c: var(--me-p0); } .me-c1 { --me-c: var(--me-p1); } .me-c2 { --me-c: var(--me-p2); } .me-c3 { --me-c: var(--me-p3); }
+.me-c4 { --me-c: var(--me-p4); } .me-c5 { --me-c: var(--me-p5); } .me-c6 { --me-c: var(--me-p6); } .me-c7 { --me-c: var(--me-p7); }
+.me-gris { --me-c: var(--me-pg); }
+
+/* ---------- lienzo ---------- */
+.me-esquema { position: relative; color: var(--me-tinta); min-width: 100px; min-height: 60px; box-sizing: border-box; }
+.me-esquema *, .me-menu * { box-sizing: border-box; }
+.me-esquema > svg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.me-cables { z-index: 0; }
+.me-grupos { z-index: 0; }
+.me-puertos { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; pointer-events: none; }
+.me-nodo { position: absolute; z-index: 1; width: max-content; }
+.me-esquema.me-circuito { background: var(--me-fondo-circuito); }
+.me-esquema.me-plano { background-color: var(--me-fondo-plano); background-image: linear-gradient(var(--me-grilla) 1px, transparent 1px), linear-gradient(90deg, var(--me-grilla) 1px, transparent 1px); background-size: 24px 24px; }
+
+/* cables y puertos */
+.me-cable { fill: none; stroke: var(--me-c); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: opacity .15s; }
+.me-plano .me-cable { stroke-width: 1.5; }
+.me-pt { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--me-lienzo); border: 2px solid var(--me-c); transition: opacity .15s; }
+.me-pt.me-sale { background: var(--me-c); }
+.me-plano .me-pt { border-radius: 1px; transform: rotate(45deg); width: 10px; height: 10px; margin: -5px 0 0 -5px; }
+
+/* grupos (momentos de un procedimiento) */
+.me-grupo rect { fill: color-mix(in srgb, var(--me-gc) 10%, var(--me-fondo-circuito)); stroke: none; }
+.me-plano .me-grupo rect { fill: color-mix(in srgb, var(--me-gc) 12%, var(--me-fondo-plano)); }
+.me-grupo-nombre { font: 600 11px 'IBM Plex Sans', system-ui, sans-serif; fill: color-mix(in srgb, var(--me-gc) 80%, var(--me-tinta)); }
+.me-g0 { --me-gc: var(--me-g0); } .me-g1 { --me-gc: var(--me-g1); } .me-g2 { --me-gc: var(--me-g2); } .me-g3 { --me-gc: var(--me-g3); } .me-g4 { --me-gc: var(--me-g4); } .me-g5 { --me-gc: var(--me-g5); }
+
+/* foco: lo que no tiene que ver se apaga */
+.me-enfocado .me-nodo:not(.me-activo) { opacity: .28; }
+.me-enfocado .me-cable:not(.me-activo) { opacity: .12; }
+.me-enfocado .me-cable.me-activo { stroke-width: 2.4; }
+.me-tarjeta.me-elegido { outline: 2.5px solid var(--me-c, var(--me-tinta)); outline-offset: 4px; }
+.me-tarjeta:focus-visible { outline: 2.5px solid var(--me-tinta); outline-offset: 4px; }
+
+/* ---------- símbolos y ecuación ---------- */
+.me-ec { font: 21px/1.2 'STIX Two Text', 'STIX Two Math', 'Cambria Math', serif; display: flex; align-items: center; justify-content: center; white-space: pre; }
+.me-t { white-space: pre; }
+.me-ec > * { flex: none; }
+.me-in, .me-out, .me-sim { color: var(--me-c); font-family: 'STIX Two Text', 'Cambria Math', serif; font-style: italic; font-weight: 700; white-space: nowrap; }
+.me-fr { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.15; margin: 0 .1em; }
+.me-num { border-bottom: 1.5px solid currentColor; padding: 0 .2em .1em; }
+.me-den { padding: .1em .2em 0; }
+/* bloques (no flex): así los exponentes suben */
+.me-num, .me-den { display: block; text-align: center; white-space: pre; }
+/* en línea: a / b, con paréntesis si hacen falta */
+.me-div-linea .me-fr { display: inline; margin: 0; }
+.me-div-linea .me-num, .me-div-linea .me-den { display: inline; }
+.me-div-linea .me-num { border: 0; padding: 0; }
+.me-div-linea .me-den { padding: 0; }
+.me-div-linea .me-den::before { content: '/'; font-style: normal; margin: 0 .15em; }
+.me-div-linea .me-num[data-par]::before, .me-div-linea .me-den[data-par]::after { font-style: normal; }
+.me-div-linea .me-num[data-par]::before { content: '('; }
+.me-div-linea .me-num[data-par]::after { content: ')'; font-style: normal; }
+.me-div-linea .me-den[data-par]::before { content: '/ ('; }
+.me-div-linea .me-den[data-par]::after { content: ')'; }
+
+/* ---------- tarjeta: estructura de los dos modos ---------- */
+.me-tarjeta { display: grid; background: var(--me-lienzo); cursor: default; }
+.me-tit span { white-space: nowrap; }
+.me-ent { display: flex; gap: 12px; font-size: 14px; }
+.me-ent.me-vacia { min-width: 10px; }
+.me-res { display: flex; gap: 7px; align-items: center; font: 13px 'IBM Plex Sans', system-ui, sans-serif; white-space: nowrap; color: var(--me-suave); }
+.me-sal { display: flex; align-items: center; justify-content: center; font-size: 19px; }
+.me-tarjeta[data-modo="h"] { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ent tit tit" "ent ec sal" "ent res sal"; }
+.me-tarjeta[data-modo="h"] .me-ent { grid-area: ent; flex-direction: column; justify-content: center; gap: 9px; }
+.me-tarjeta[data-modo="h"] .me-tit { grid-area: tit; } .me-tarjeta[data-modo="h"] .me-ec { grid-area: ec; }
+.me-tarjeta[data-modo="h"] .me-res { grid-area: res; } .me-tarjeta[data-modo="h"] .me-sal { grid-area: sal; }
+.me-tarjeta[data-modo="v"] { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tit ent" "tit ec" "tit res"; }
+.me-tarjeta[data-modo="v"] .me-tit { grid-area: tit; display: flex; align-items: center; justify-content: center; }
+.me-tarjeta[data-modo="v"] .me-tit span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: normal; max-inline-size: 130px; text-align: center; line-height: 1.25; display: inline-block; }
+.me-tarjeta[data-modo="v"] .me-ent { grid-area: ent; } .me-tarjeta[data-modo="v"] .me-ec { grid-area: ec; } .me-tarjeta[data-modo="v"] .me-res { grid-area: res; }
+.me-tarjeta[data-modo="v"] .me-sal { display: none; }
+
+/* datos: píldoras afuera de las tarjetas */
+.me-dato { display: inline-flex; align-items: center; gap: 6px; font: 15px 'STIX Two Text', serif; white-space: nowrap; background: var(--me-lienzo); color: var(--me-tinta); }
+
+/* ---------- circuito (R3) ---------- */
+.me-circuito .me-dato { border-radius: 999px; padding: 4px 13px; box-shadow: 0 1px 0 var(--me-borde), 0 4px 12px var(--me-sombra); }
+.me-circuito .me-tarjeta { border-radius: 20px; box-shadow: 0 1px 0 var(--me-borde), 0 8px 24px var(--me-sombra); }
+.me-circuito .me-tit span { font: 600 12px 'IBM Plex Sans', system-ui, sans-serif; color: var(--me-tinta); opacity: .85; }
+.me-circuito .me-ec { padding: 12px 18px 8px; }
+.me-circuito .me-res { padding: 2px 16px 12px; }
+.me-circuito .me-tarjeta[data-modo="h"] { overflow: hidden; }
+/* el título forma una L con la salida: el degradé nace en blanco y llega al color del resultado */
+.me-circuito .me-tarjeta[data-modo="h"] .me-tit { display: flex; align-items: center; padding: 8px 18px; background: linear-gradient(90deg, var(--me-lienzo), color-mix(in srgb, var(--me-c) 22%, var(--me-lienzo))); }
+.me-circuito .me-tarjeta[data-modo="h"] .me-sal { padding: 0 14px; background: color-mix(in srgb, var(--me-c) 22%, var(--me-lienzo)); }
+.me-circuito .me-tarjeta[data-modo="h"] .me-ent { padding: 14px 10px 14px 14px; border-right: 1px dashed var(--me-borde); margin-block: 10px; }
+.me-circuito .me-tarjeta[data-modo="v"] { overflow: hidden; }
+.me-circuito .me-tarjeta[data-modo="v"] .me-tit { min-width: 26px; padding: 8px 5px; background: linear-gradient(180deg, color-mix(in srgb, var(--me-c) 22%, var(--me-lienzo)), color-mix(in srgb, var(--me-c) 8%, var(--me-lienzo))); }
+.me-circuito .me-tarjeta[data-modo="v"] .me-ent { padding: 9px 16px 0; font-size: 12.5px; }
+
+/* ---------- plano técnico (R2) ---------- */
+.me-plano .me-dato { border: 1px solid var(--me-tinta); padding: 3px 9px; }
+.me-plano .me-tarjeta { border: 1.5px solid var(--me-tinta); outline: 1px solid var(--me-tinta); outline-offset: 3px; }
+.me-plano .me-tarjeta.me-elegido { outline: 2.5px solid var(--me-c, var(--me-tinta)); outline-offset: 4px; }
+.me-plano .me-tit span { font: 600 10.5px 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: .05em; text-transform: uppercase; color: var(--me-tinta); }
+.me-plano .me-ec { padding: 14px 18px; }
+.me-plano .me-res { padding: 6px 12px; border-top: 1px solid var(--me-tinta); }
+.me-plano .me-tarjeta[data-modo="h"] .me-tit { padding: 6px 12px; border-bottom: 1px solid var(--me-tinta); display: flex; justify-content: space-between; gap: 16px; }
+.me-plano .me-tarjeta[data-modo="h"] .me-tit::after { content: attr(data-cod); font: 500 10px 'IBM Plex Mono', monospace; color: var(--me-tenue); }
+.me-plano .me-tarjeta[data-modo="h"] .me-ent { padding: 8px 12px; border-right: 1.5px solid var(--me-tinta); }
+.me-plano .me-tarjeta[data-modo="h"] .me-sal { padding: 0 12px; border-left: 1.5px solid var(--me-tinta); background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--me-tinta) 8%, transparent) 5px 6px); }
+.me-plano .me-tarjeta[data-modo="v"] .me-tit { min-width: 24px; padding: 8px 4px; border-right: 1.5px solid var(--me-tinta); }
+.me-plano .me-tarjeta[data-modo="v"] .me-ent { padding: 6px 12px; border-bottom: 1px solid var(--me-tinta); font-size: 12.5px; }
+
+/* estado del resultado */
+.me-estado { font: 500 11px 'IBM Plex Mono', ui-monospace, monospace; border-radius: 999px; padding: 1px 8px; background: var(--me-okf); color: var(--me-ok); }
+.me-estado.me-no { background: var(--me-malf); color: var(--me-mal); }
+.me-plano .me-estado { border-radius: 0; background: none; border: 1px solid currentColor; padding: 0 6px; text-transform: uppercase; letter-spacing: .05em; font-size: 10px; }
+
+/* mover a mano */
+.me-moviendo .me-nodo { cursor: grab; }
+.me-moviendo .me-nodo.me-arrastrando { cursor: grabbing; z-index: 5; }
+
+/* menú de cada tarjeta */
+.me-menu { position: fixed; z-index: 1000; background: var(--me-lienzo); color: var(--me-tinta); border: 1px solid var(--me-borde); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .2); padding: 4px; min-width: 200px; }
+.me-menu button { display: block; width: 100%; text-align: left; font: 14px 'IBM Plex Sans', system-ui, sans-serif; background: none; border: 0; color: inherit; padding: 8px 10px; min-height: 36px; border-radius: 7px; cursor: pointer; }
+.me-menu button:hover, .me-menu button:focus-visible { background: color-mix(in srgb, var(--me-tinta) 9%, transparent); outline: 0; }
+
+/* barra general */
+.me-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.me-seg { display: inline-flex; border: 1px solid var(--me-borde); border-radius: 8px; overflow: hidden; background: var(--me-lienzo); }
+.me-seg button { font: 600 12.5px 'IBM Plex Sans', system-ui, sans-serif; border: 0; background: none; color: var(--me-tinta); padding: 5px 11px; min-height: 32px; cursor: pointer; }
+.me-seg button + button { border-left: 1px solid var(--me-borde); }
+.me-seg button[aria-pressed="true"] { background: var(--me-tinta); color: var(--me-lienzo); }
+.me-seg button:focus-visible { outline: 2px solid var(--me-p3); outline-offset: -2px; }

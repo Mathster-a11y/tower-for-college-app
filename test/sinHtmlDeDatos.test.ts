@@ -29,10 +29,13 @@ const PERMITIDAS: [string, string][] = [
   // Ecuaciones: símbolos con simbolo()/textoMat() (mat, v y esc), ecuaciones con conSimbolos/conNumeros (textoMat y
   // números), títulos y unidades con esc(); los nombres de piezas del proyecto solo entran por esas funciones
   ['src/ui/grafo.ts', 's.innerHTML = x ? simbolo(x.sim) : esc(id);'],
-  ['src/ui/grafo.ts', 'sp.innerHTML = textoMat(t);'],
-  ['src/ui/grafo.ts', 's.innerHTML = simbolo(p.sim);'],
+  ['src/ui/grafo.ts', 's.innerHTML = simbolo(x.sim);'],
   ['src/ui/grafo.ts', 'sal.innerHTML = simbolo(n.sim);'],
-  ['src/ui/grafo.ts', "sp.innerHTML = simbolo(n.sim) + ' ';"],
+  ['src/ui/grafo.ts', 'simRes.innerHTML = simbolo(n.sim);'],
+  ['src/ui/grafo.ts', "s.innerHTML = simbolo(x.sim); s.classList.remove('revelado');"],
+  // motor de esquemas (src/esquemas): recibe HTML ya armado por grafo.ts con simbolo() y textoMat(), que escapan
+  ['src/esquemas/esquema.ts', "const span = (c: string, html?: string) => { const e = document.createElement('span'); e.className = c; if (html !== und"],
+  ['src/esquemas/notacion.ts', "if (x.t === 'txt') { const e = span('me-t'); e.innerHTML = d.texto(x.s);"],
   ['src/ui/ecuaciones/glosario.ts', 'td.innerHTML = simbolo(s);'],   // símbolos de los grafos (texto de la app, simbolo() escapa)
   ['src/ui/ecuaciones/vista.ts', 'nom.innerHTML = `${simbolo(p.sim)} · ${esc(p.nombre)}`;'],
   ['src/ui/ecuaciones/vista.ts', 'titulo.innerHTML = `${simbolo((n ?? p)!.sim)} · ${esc(n ? n.titulo : p!.nombre)}`;'],
