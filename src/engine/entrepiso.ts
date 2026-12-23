@@ -21,6 +21,9 @@ import { losasDeNivel, type Muro, type Nivel, type Proyecto } from './modelo';
 import { esColumna, formaColumna, type FormaColumna } from './renumerar';
 
 export type TipoViga = 'descolgada' | 'invertida' | 'plana';
+/** qué es la línea dibujada: el eje de la viga, o una de sus caras (la viga queda a la izquierda o a la derecha yendo de a a b) */
+export type JustifViga = 'eje' | 'izq' | 'der';
+export const NOMBRE_JUSTIF: Record<JustifViga, string> = { eje: 'Eje', izq: 'A la izquierda', der: 'A la derecha' };
 export interface Punto { x: number; y: number }
 export interface Viga {
   id: string;
@@ -34,6 +37,8 @@ export interface Viga {
    * izquierda yendo de a a b. Vacío o 0: recta. Como mucho media cuerda (medio círculo).
    */
   flecha?: number | null;
+  /** justificación: la línea dibujada es el eje (vacío) o una cara, con la viga a la izquierda o a la derecha */
+  justif?: JustifViga | null;
   zDesde?: number | null; zHasta?: number | null;
 }
 export interface Abaco {
@@ -136,15 +141,35 @@ export function largoViga(v: Viga): number {
  * Recta, son las cuatro esquinas; curva, 2·k puntos (k los del eje), una tira que se triangula de a pares.
  */
 export function contornoViga(v: Viga): Punto[] {
-  const e = ejeViga(v), w = v.ancho / 2, izq: Punto[] = [], der: Punto[] = [], ar = arcoViga(v);
+  // cuánto sale la viga hacia cada lado de la línea dibujada, según su justificación
+  const wi = v.justif === 'izq' ? v.ancho : v.justif === 'der' ? 0 : v.ancho / 2, wd = v.ancho - wi;
+  const e = ejeViga(v), izq: Punto[] = [], der: Punto[] = [], ar = arcoViga(v);
   // la normal izquierda: en la recta, girando la cuerda; en el arco, radial (hacia afuera si gira en sentido horario)
   const dx = v.b.x - v.a.x, dy = v.b.y - v.a.y, c = Math.hypot(dx, dy) || 1, sg = Math.sign(flechaViga(v));
   e.forEach(q => {
-    const nx = (ar ? ((q.x - ar.cx) / ar.r) * sg : -dy / c) * w, ny = (ar ? ((q.y - ar.cy) / ar.r) * sg : dx / c) * w;
-    izq.push({ x: q.x + nx, y: q.y + ny }); der.push({ x: q.x - nx, y: q.y - ny });
+    const nx = ar ? ((q.x - ar.cx) / ar.r) * sg : -dy / c, ny = ar ? ((q.y - ar.cy) / ar.r) * sg : dx / c;
+    izq.push({ x: q.x + nx * wi, y: q.y + ny * wi }); der.push({ x: q.x - nx * wd, y: q.y - ny * wd });
   });
   return [...izq, ...der.reverse()];
 }
+/**
+ * vigas de borde (zuncho perimetral) de una losa: una por lado del contorno, recta o en arco (los arcos de la
+ * silueta llevan su flecha), con la cara de afuera al ras del borde. Los tramos de Bézier van rectos (de punta a punta).
+ */
+export function vigasDeBorde(silueta: { x: number; y: number; b?: number }[], ancho: number, alto: number, tipo: TipoViga): Omit<Viga, 'id'>[] {
+  const n = silueta.length;
+  if (n < 3) return [];
+  // sentido del contorno: antihorario (área > 0) deja el interior a la izquierda de cada lado
+  const area = silueta.reduce((s, p, i) => { const q = silueta[(i + 1) % n]; return s + p.x * q.y - q.x * p.y; }, 0) / 2;
+  const adentro: JustifViga = area >= 0 ? 'izq' : 'der';
+  return silueta.map((p, i) => {
+    const q = silueta[(i + 1) % n], c = Math.hypot(q.x - p.x, q.y - p.y);
+    // bulge = tan(θ/4) con giro antihorario positivo: la flecha mide c/2·bulge y va hacia la derecha de p→q
+    const flecha = p.b ? +(-(c / 2) * p.b).toFixed(4) : null;
+    return { a: { x: +p.x.toFixed(4), y: +p.y.toFixed(4) }, b: { x: +q.x.toFixed(4), y: +q.y.toFixed(4) }, tipo, ancho, alto, flecha, justif: adentro };
+  }).filter(v => Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y) > 0.05);
+}
+
 /** la distancia de un punto al eje de la viga (para elegirla tocándola) */
 export function distanciaViga(q: Punto, v: Viga): number {
   const e = ejeViga(v);
@@ -249,7 +274,10 @@ export function avisosEntrepiso(p: Proyecto, rects: Rect[], espesor: (z: number)
   const av: string[] = [], nom = nombresEntrepiso(p), cols = columnaPorId(p);
   vigasDe(p).forEach(v => {
     const n = nom.get(v.id) ?? v.id;
-    const sueltas = [v.a, v.b].filter(q => !puntaApoyada(q, rects)).length;
+    // apoya en un muro, en una columna o en otra viga (viga sobre viga) del mismo nivel
+    const otras = vigasDe(p).filter(o => o.id !== v.id && (o.zDesde ?? -Infinity) <= (v.zHasta ?? Infinity) && (v.zDesde ?? -Infinity) <= (o.zHasta ?? Infinity));
+    const enViga = (q: Punto) => otras.some(o => distanciaViga(q, o) <= o.ancho + 0.05);
+    const sueltas = [v.a, v.b].filter(q => !puntaApoyada(q, rects) && !enViga(q)).length;
     if (sueltas) av.push(`${n}: ${sueltas === 2 ? 'ninguna punta apoya' : 'una punta no apoya'} en un muro o una columna.`);
     if (v.tipo === 'plana') { const e = espesor(nivelesDe(p, v)[0]?.cota ?? 0); if (v.ancho < e) av.push(`${n}: viga plana más angosta que el espesor de la losa (${e.toFixed(2)} m).`); }
   });
@@ -282,7 +310,8 @@ export function entrepisoValido(x: unknown): x is Entrepiso {
   const lista = (v: unknown, ok: (e: Record<string, unknown>) => boolean) => v == null || (Array.isArray(v) && v.every(e => o(e) && typeof e.id === 'string' && z(e) && ok(e)));
   if (!o(x)) return false;
   return lista(x.vigas, e => pt(e.a) && pt(e.b) && ['descolgada', 'invertida', 'plana'].includes(e.tipo as string) && n(e.ancho, 0, 5) && n(e.alto, 0, 5)
-    && (e.flecha == null || (typeof e.flecha === 'number' && isFinite(e.flecha) && Math.abs(e.flecha) < 1000)))
+    && (e.flecha == null || (typeof e.flecha === 'number' && isFinite(e.flecha) && Math.abs(e.flecha) < 1000))
+    && (e.justif == null || ['eje', 'izq', 'der'].includes(e.justif as string)))
     && lista(x.abacos, e => typeof e.columna === 'string' && ['columna', 'rectangular'].includes(e.forma as string) && n(e.a) && n(e.b) && n(e.espesor, 0, 5))
     && lista(x.capiteles, e => typeof e.columna === 'string' && n(e.alto, 0, 5) && typeof e.vuelo === 'number' && e.vuelo >= 0 && e.vuelo < 10)
     && (x.acoplarVigas == null || typeof x.acoplarVigas === 'boolean');

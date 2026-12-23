@@ -1263,6 +1263,10 @@ button.peligro { color: var(--mal); }
 .planta .ep-punta { fill: var(--elegido); }
 .planta .ep-tirador { fill: var(--field, #fff); stroke: var(--elegido); stroke-width: 2; cursor: grab; }
 .planta .ep-cuerda { stroke: var(--elegido); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7; }
+.planta .ep-punta-tir { fill: var(--field, #fff); stroke: var(--elegido); stroke-width: 2; cursor: move; }
+.entrepiso-panel .ep-sub { display: block; font: 600 11.5px var(--fuente); color: var(--ink2); margin: 8px 0 2px; }
+.entrepiso-panel .ep-puntas { display: grid; grid-template-columns: auto auto; gap: 2px 8px; }
+.entrepiso-panel .losas-tramos .fila-acciones { flex-wrap: wrap; }
 .planta .ep-txt { font-size: 10.5px; fill: var(--ink2); }
 .planta .entrepiso-planta:not(.activo) .ep-txt { opacity: .75; }
 .entrepiso-panel .ep-acople { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; font-size: 12.5px; cursor: pointer; }
@@ -2326,7 +2330,9 @@ body.presentando .pres-barra:hover, body.presentando .pres-barra:focus-within { 
 .herr-planta .ic-herr { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* si no entra en una línea: solo los íconos (el nombre sigue en el globo de cada botón) */
 .herr-planta.compacta .herr-grupo-bot > button .tx, .herr-planta.compacta .herr-grupo-bot > .menu-mas > button .tx { display: none; }
-.herr-planta.compacta .herr-grupo-bot > button, .herr-planta.compacta .herr-grupo-bot > .menu-mas > button { min-height: 32px; min-width: 34px; padding: 3px 6px; }
+.herr-planta.compacta .herr-grupo-bot > button, .herr-planta.compacta .herr-grupo-bot > .menu-mas > button { min-height: 32px; min-width: 32px; padding: 3px 4px; }
+.herr-planta.compacta .herr-grupo { padding: 0 2px; }
+.herr-planta.compacta .herr-grupo-rot { padding-left: 4px; letter-spacing: .05em; }
 @media (pointer: coarse) { .herr-planta .herr-grupo-bot > button, .herr-planta .herr-grupo-bot > .menu-mas > button { min-height: 36px; } }
 
 /* túnel 2D: la altura del corte al lado del dibujo (el alzado de la torre y un deslizador vertical) */
@@ -2379,6 +2385,7 @@ input.altura-vertical { writing-mode: vertical-lr; direction: rtl; width: 22px; 
 .herr-grupo { padding: 0 4px; }
 .herr-grupo-bot { gap: 3px; }
 .herr-planta .herr-grupo-bot > button, .herr-planta .herr-grupo-bot > .menu-mas > button { min-width: 44px; padding: 4px 5px 3px; font-size: 10.5px; }
+.herr-planta.compacta .herr-grupo-bot { gap: 2px; }
 
 /* ---- revisión estética (propuestas 1, 2, 3 y 5) ---- */
 /* 1 · cabecera en un renglón: el aviso de los controles junto al nombre del proyecto */

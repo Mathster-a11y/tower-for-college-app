@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ejemploGuia, losasDeNivel, type Muro, type Proyecto } from './modelo';
-import { agrandar, areaForma, avisosEntrepiso, contornoForma, contornoViga, cotasAbaco, cotasCapitel, cotasViga, distanciaViga, ejeViga, entrepisoValido, largoViga, medioViga, nombresEntrepiso, pesoEntrepisoNivel, type Viga } from './entrepiso';
+import { agrandar, areaForma, avisosEntrepiso, contornoForma, contornoViga, cotasAbaco, cotasCapitel, cotasViga, distanciaViga, ejeViga, entrepisoValido, largoViga, medioViga, nombresEntrepiso, pesoEntrepisoNivel, vigasDeBorde, type Viga } from './entrepiso';
 import { cargaPermanenteEn, cargaPermanenteMedia } from './losasTipo';
 import { formaColumna } from './renumerar';
 import { acopleDePieza } from './acopleCalados';
@@ -129,6 +129,35 @@ describe('vigas curvas: un arco por la flecha', () => {
     expect(g.vigas).toBeCloseTo(2.4 * 0.2 * 0.4 * largoViga(v(2)), 9);
     expect(entrepisoValido({ vigas: [v(2)] })).toBe(true);
     expect(entrepisoValido({ vigas: [{ ...v(2), flecha: 'x' }] })).toBe(false);
+  });
+});
+
+describe('justificación y vigas de borde', () => {
+  const v = (justif: 'eje' | 'izq' | 'der' | null, flecha: number | null = null): Viga => ({ id: 'v1', a: { x: 0, y: 0 }, b: { x: 10, y: 0 }, tipo: 'descolgada', ancho: 0.3, alto: 0.6, flecha, justif });
+  it('la línea dibujada es el eje o una cara: la viga queda a la izquierda o a la derecha', () => {
+    const ys = (j: 'eje' | 'izq' | 'der' | null) => contornoViga(v(j)).map(q => +q.y.toFixed(6) + 0);
+    expect(ys(null)).toEqual([0.15, 0.15, -0.15, -0.15]);
+    expect(ys('izq')).toEqual([0.3, 0.3, 0, 0]);
+    expect(ys('der')).toEqual([0, 0, -0.3, -0.3]);
+    // curva: el borde de la línea dibujada queda sobre el arco
+    const r = (25 + 4) / 4, cy = 2 - r, c = contornoViga(v('izq', 2)), k = c.length / 2;
+    c.slice(k).forEach(q => expect(Math.hypot(q.x - 5, q.y - cy)).toBeCloseTo(r, 6));
+    c.slice(0, k).forEach(q => expect(Math.hypot(q.x - 5, q.y - cy)).toBeCloseTo(r + 0.3, 6));
+    expect(entrepisoValido({ vigas: [v('izq')] })).toBe(true);
+    expect(entrepisoValido({ vigas: [{ ...v('izq'), justif: 'arriba' }] })).toBe(false);
+  });
+  it('vigas de borde: una por lado, hacia adentro, y los arcos con su flecha', () => {
+    // un cuadrado de 10 antihorario con el lado de arriba en arco hacia afuera (medio círculo: bulge 1)
+    const sil = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10, b: 1 }, { x: 0, y: 10 }];
+    const vs = vigasDeBorde(sil, 0.2, 0.5, 'descolgada');
+    expect(vs).toHaveLength(4);
+    expect(vs.every(x => x.justif === 'izq')).toBe(true);
+    // el arco de (10,10) a (0,10) es antihorario: sale hacia arriba (afuera), a la derecha de su sentido
+    const arco = vs[2];
+    expect(medioViga({ id: '', ...arco }).y).toBeCloseTo(15, 6);
+    expect(largoViga({ id: '', ...arco })).toBeCloseTo(Math.PI * 5, 6);
+    // el mismo contorno en sentido horario: la viga queda a la derecha
+    expect(vigasDeBorde([...sil].reverse().map(p => ({ x: p.x, y: p.y })), 0.2, 0.5, 'descolgada')[0].justif).toBe('der');
   });
 });
 

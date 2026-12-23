@@ -467,7 +467,7 @@ export function montarPlanta(cont: HTMLElement) {
   indic.append(indicTxt, indicX);
   let conIndic = (() => { try { return localStorage.getItem('torre3d.indicaciones') !== '0'; } catch { return true; } })();
   const INDIC: Record<'mover' | 'dibujar' | 'calibrar' | 'silueta' | 'insertar' | 'calar' | 'lazo' | 'colocar' | 'entrepiso', string> = {
-    entrepiso: 'Entrepiso: una viga son dos toques (se pegan a muros, columnas, ejes y guías); el ábaco y el capitel van en la columna que tocás. Tocá uno hecho para cambiarlo · Supr lo borra · Esc sale.',
+    entrepiso: 'Entrepiso: viga recta en dos toques o en arco en tres (J cambia la justificación); ábaco y capitel en la columna que tocás; «Tipo de losa» para la losa y las vigas de borde. Tocá uno hecho para elegirlo y arrastrá sus puntas o su medio · Supr lo borra · Esc sale.',
     mover: 'Mover: tocá un muro para elegirlo y arrastralo (flechas: 5 cm). Arrastrá el fondo para correr la vista; rueda o pellizco para el zoom; Mayúsculas + arrastrar elige varios.',
     lazo: 'Lazo: dibujá un lazo alrededor de lo que querés elegir (entra todo muro con el centro adentro). Mayúsculas suma, Alt saca, Supr borra lo elegido.',
     dibujar: 'Dibujar muros: tocá el inicio y el fin; sale horizontal o vertical y se pega a otros muros. Sigue encadenado: escribí el largo y Enter, o Esc para terminar.',
@@ -2535,18 +2535,20 @@ export function montarPlanta(cont: HTMLElement) {
     zNivel: () => estado.proyecto.niveles[iNivel]?.cota ?? 0, mensaje, redibujar: () => dibujar(),
   });
   const ent = entP;
-  (['viga', 'abaco', 'capitel'] as const).forEach(q => ent.botones[q].addEventListener('click', () => {
+  (['losa', 'viga', 'abaco', 'capitel'] as const).forEach(q => ent.botones[q].addEventListener('click', () => {
     if (modo === 'entrepiso' && ent.que === q) { ponerModo('mover'); return; }
     if (modo === 'entrepiso') ent.activar(q); else { ent.activar(q); ponerModo('entrepiso'); }
   }));
   dock.appendChild(entP.panel);
-  conIcono(ent.botones.viga, '<path d="M3 9h18M3 13h18"/><path d="M8 13v5h8v-5"/>');
-  conIcono(ent.botones.abaco, '<path d="M10 3v9M14 3v9"/><path d="M5 12h14v4H5z"/><path d="M3 20h18"/>');
-  conIcono(ent.botones.capitel, '<path d="M10 3v8l-5 5M14 3v8l5 5"/><path d="M3 16h18v3H3z"/>');
+  // íconos en corte: la losa arriba y lo que cuelga debajo (viga, ábaco y capitel sobre la columna que baja)
+  conIcono(ent.botones.losa, '<path d="M3 8h18v4H3z"/><path d="M7 12v2M12 12v2M17 12v2"/><path d="M3 18h18"/>');
+  conIcono(ent.botones.viga, '<path d="M3 5h18v4H3z"/><path d="M8 9v6h8V9"/>');
+  conIcono(ent.botones.abaco, '<path d="M3 4h18v3H3z"/><path d="M6 7h12v3H6z"/><path d="M10 10v11M14 10v11"/>');
+  conIcono(ent.botones.capitel, '<path d="M3 4h18v3H3z"/><path d="M5 7l5 5v9M19 7l-5 5v9"/>');
   // grupos por lo que se hace: elegir, la forma de la torre, los muros (estructura principal), los huecos de la losa y
   // de los muros, el entrepiso (estructura secundaria) y las ayudas de dibujo
   barra.append(grupoBarra('Elegir', bMover, bLazo), grupoBarra('Forma', bSil, bCarp, bCorte), grupoBarra('Muros', bDibujar, bIns, ...col.botones.slice(0, 1), bArmar),
-    grupoBarra('Huecos', bCalar, bArt), grupoBarra('Entrepiso', ent.botones.viga, ent.botones.abaco, ent.botones.capitel), grupoBarra('Dibujo', mas));
+    grupoBarra('Huecos', bCalar, bArt), grupoBarra('Entrepiso', ent.botones.losa, ent.botones.viga, ent.botones.abaco, ent.botones.capitel), grupoBarra('Dibujo', mas));
   // ---------------------------------------------------------------- tira de pasos: el recorrido de diseño de la torre
   // seis pasos en orden; cada uno abre su herramienta y dice qué sigue. Está hecho lo que ya tiene el proyecto (o lo que
   // se saltó a propósito); se puede plegar
@@ -2578,7 +2580,7 @@ export function montarPlanta(cont: HTMLElement) {
       hecho: () => { const p = estado.proyecto; return !!p.losaTramos?.length || !!p.entrepiso?.vigas?.length || !!p.entrepiso?.abacos?.length || !!p.entrepiso?.capiteles?.length || vistos.has('entrepiso'); },
       acciones: () => [
         ['Sin entrepiso: seguir', 'Losas de 0,20 m sin vigas (la carga D de siempre)', () => { vistos.add('entrepiso'); irA(siguiente('entrepiso')); }],
-        ['Losas: tipo y espesor', 'Maciza, sin vigas, nervurada o colaborante, por tramos de altura (Niveles)', () => clicEn('#subpasos button', 'Niveles')],
+        ['Losas: tipo y espesor', 'Maciza, sin vigas, nervurada, casetonada, viguetas o colaborante, por tramos de altura, y vigas de borde', () => entP?.botones.losa.click()],
         ['Vigas', 'Descolgadas, invertidas o planas: dos toques', () => entP?.botones.viga.click()],
         ['Ábacos', 'En las columnas', () => entP?.botones.abaco.click()],
         ['Capiteles', 'En las columnas, con su forma', () => entP?.botones.capitel.click()]] },
@@ -2997,6 +2999,14 @@ export function montarPlanta(cont: HTMLElement) {
   // se podían tocar: un clic en el fondo a menos de 9 px de uno se le pasa al más cercano (no se agrandan las figuras,
   // así los tabiques que se tocan en una esquina no se roban el clic)
   const CERCA_PX = 9;
+  // «Elegir»: tocar una viga, un ábaco o un capitel (fuera de los muros) lo elige y abre la herramienta del entrepiso
+  svg.addEventListener('pointerdown', ev => {
+    if (modo !== 'mover' || ev.button > 0 || col.herramientaActiva() || ev.shiftKey) return;
+    if ((ev.target as Element).closest?.('[data-muro], .nodos, .dock-planta')) return;
+    if (!entP?.tocarDesdeElegir(ev)) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    ponerModo('entrepiso');
+  }, true);
   svg.addEventListener('pointerdown', ev => {
     if (modo !== 'mover' || ev.button > 0 || !ev.isTrusted || col.herramientaActiva()) return;
     if ((ev.target as Element).closest?.('[data-muro], .nodos, .carpinteria.editando, .dock-planta')) return;

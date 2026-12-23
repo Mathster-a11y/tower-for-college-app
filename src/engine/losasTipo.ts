@@ -23,6 +23,8 @@ export interface Nervurada {
   capa: number; b: number; s: number;
   /** qué llena los huecos entre nervios: casetón perdido de EPS, bloque cerámico o nada (casetón recuperable) */
   relleno: RellenoNervurada;
+  /** sistema constructivo: viguetas pretensadas con bloques (los nervios son las viguetas); vacío = nervios hormigonados en obra */
+  sistema?: 'viguetas' | null;
 }
 export interface TramoLosa { desde: number; tipo: TipoLosa; espesor: number; nervurada?: Nervurada | null }
 
@@ -30,6 +32,14 @@ export const PESO_HORMIGON = 2.4;                 // t/m³
 /** peso aparente del relleno (t/m³ del hueco que ocupa): EPS ≈ 20 kg/m³, bloque cerámico aligerante ≈ 0,8 t/m³ (supuesto) */
 export const PESO_RELLENO: Record<RellenoNervurada, number> = { eps: 0.02, ceramico: 0.8, vacio: 0 };
 export const NOMBRE_TIPO_LOSA: Record<TipoLosa, string> = { maciza: 'Maciza', sinVigas: 'Sin vigas', nervurada: 'Nervurada', colaborante: 'Colaborante' };
+/** el nombre de la losa de un tramo, con su variante: maciza, sin vigas, nervurada, casetonada, de viguetas o colaborante */
+export function nombreLosa(t: TramoLosa): string {
+  if (t.tipo !== 'nervurada') return NOMBRE_TIPO_LOSA[t.tipo];
+  if (t.nervurada?.sistema === 'viguetas') return 'Viguetas pretensadas';
+  return t.nervurada?.direccion === 'dos' || !t.nervurada ? 'Casetonada' : 'Nervurada';
+}
+/** viguetas pretensadas cada 50 cm con bloque cerámico de 12 cm y capa de 5 cm (valores habituales; se cambian en la carta) */
+export const VIGUETAS_POR_DEFECTO: Nervurada = { direccion: 'A', capa: 0.05, b: 0.12, s: 0.5, relleno: 'ceramico', sistema: 'viguetas' };
 export const NOMBRE_RELLENO: Record<RellenoNervurada, string> = { eps: 'casetón de EPS', ceramico: 'bloque cerámico', vacio: 'sin relleno' };
 /** cargas permanentes además del peso propio de la losa (t/m²): contrapiso, solado, cielorraso, tabiquería liviana */
 export const D_ADICIONAL_POR_DEFECTO = 0.22;

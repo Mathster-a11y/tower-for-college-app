@@ -25,6 +25,18 @@
   curva (imán a recta y a medio círculo) y la carta tiene «Recta / Curva», la flecha y «Del otro lado». En el 3D las
   tapas se arman de a pares de puntos (el arco no es convexo). Una viga curva no entra como viga de acople.
 
+- **Revisión de las herramientas (23/12):**
+  - íconos de ábaco y capitel al derecho (la losa arriba, lo que cuelga debajo y la columna que baja);
+  - herramienta nueva «Tipo de losa» en el grupo Entrepiso: los tramos de losa (los mismos de Niveles) con seis
+    variantes (maciza continua, sin vigas, nervurada en una dirección, casetonada, viguetas pretensadas con bloques
+    y colaborante) y las vigas de borde del nivel (`vigasDeBorde`: una por lado, en arco donde el borde es arco, con la
+    cara de afuera al ras);
+  - viga: justificación (eje o una cara, `justif`; J la cambia), dibujo en arco en tres toques, y en la viga elegida
+    Recta/Curva, flecha, radio, del otro lado y las coordenadas de las puntas; en la planta se arrastran las puntas,
+    el medio (la curva) y el cuerpo (la mueve);
+  - selección: tocar una viga, un ábaco o un capitel lo elige desde cualquier herramienta del grupo y desde «Elegir»;
+  - una viga que llega a otra viga cuenta como apoyada (aviso de apoyo).
+
 Queda: punzonado y espesores mínimos (verificaciones del 201-25, opcionales).
 
 ## Decisiones del usuario (12/12)
