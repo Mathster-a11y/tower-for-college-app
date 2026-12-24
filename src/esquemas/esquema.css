@@ -91,11 +91,11 @@
 .me-ent.me-vacia { min-width: 10px; }
 .me-res { display: flex; gap: 7px; align-items: center; font: 13px 'IBM Plex Sans', system-ui, sans-serif; white-space: nowrap; color: var(--me-suave); }
 .me-sal { display: flex; align-items: center; justify-content: center; font-size: 19px; }
-.me-tarjeta[data-modo="h"] { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ent tit tit" "ent ec sal" "ent res sal"; }
+.me-tarjeta[data-modo="h"] { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "ent tit tit" "ent ec sal" "ent des sal" "ent res sal"; }
 .me-tarjeta[data-modo="h"] .me-ent { grid-area: ent; flex-direction: column; justify-content: center; gap: 9px; }
 .me-tarjeta[data-modo="h"] .me-tit { grid-area: tit; } .me-tarjeta[data-modo="h"] .me-ec { grid-area: ec; }
 .me-tarjeta[data-modo="h"] .me-res { grid-area: res; } .me-tarjeta[data-modo="h"] .me-sal { grid-area: sal; }
-.me-tarjeta[data-modo="v"] { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tit ent" "tit ec" "tit res"; }
+.me-tarjeta[data-modo="v"] { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tit ent" "tit ec" "tit des" "tit res"; }
 .me-tarjeta[data-modo="v"] .me-tit { grid-area: tit; display: flex; align-items: center; justify-content: center; }
 .me-tarjeta[data-modo="v"] .me-tit span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: normal; max-inline-size: 130px; text-align: center; line-height: 1.25; display: inline-block; }
 .me-tarjeta[data-modo="v"] .me-ent { grid-area: ent; } .me-tarjeta[data-modo="v"] .me-ec { grid-area: ec; } .me-tarjeta[data-modo="v"] .me-res { grid-area: res; }
@@ -166,3 +166,12 @@
 [data-uso].me-revelado { font: 500 .62em 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-num); background: color-mix(in srgb, var(--me-num) 12%, transparent); padding: 0 2px; }
 .me-estado.me-nada { background: color-mix(in srgb, var(--me-tinta) 8%, transparent); color: var(--me-tenue); }
 .me-tarjeta.me-no-verifica .me-ec { background: color-mix(in srgb, var(--me-malf) 70%, transparent); }
+
+/* ---------- el cálculo desplegado: la ecuación con los números puestos ---------- */
+.me-des { grid-area: des; display: none; }
+.me-tarjeta.me-desplegado .me-des:not(:empty) { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; white-space: pre; font: 17px/1.25 'STIX Two Text', 'Cambria Math', serif; padding: 2px 18px 10px; }
+.me-numero { font: 500 .78em 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-num); }
+.me-resultado { font: 600 .82em 'IBM Plex Mono', ui-monospace, monospace; color: var(--me-c, var(--me-tinta)); }
+.me-des .me-num, .me-des .me-den { white-space: pre; }
+.me-plano .me-tarjeta.me-desplegado .me-des:not(:empty) { border-top: 1px dashed var(--me-tinta); padding-top: 8px; }
+.me-circuito .me-tarjeta.me-desplegado .me-des:not(:empty) { border-top: 1px dashed var(--me-borde); margin: 0 12px; padding-top: 8px; }

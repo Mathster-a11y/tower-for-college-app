@@ -14,7 +14,7 @@ export function preferencias(): Pref {
   let o: Partial<Pref> = {};
   try { const t = localStorage.getItem(CLAVE_PREF); o = t ? JSON.parse(t) : {}; } catch { o = {}; }
   prefMem = {
-    piel: o.piel === 'plano' ? 'plano' : 'circuito', modo: o.modo === 'v' ? 'v' : 'h', division: o.division === 'linea' ? 'linea' : 'barra',
+    piel: o.piel === 'plano' ? 'plano' : 'circuito', modo: o.modo === 'v' ? 'v' : 'h', division: o.division === 'linea' ? 'linea' : 'barra', desplegar: o.desplegar === true,
     tarjetas: o.tarjetas && typeof o.tarjetas === 'object' ? o.tarjetas : {},
   };
   return prefMem;
@@ -30,5 +30,5 @@ export function ajustarTarjeta(clave: string, id: string, a: Ajuste) {
 /** lo que recibe vistaGrafo para un capítulo */
 export const preferenciasDe = (metodo: string, capitulo: string): PreferenciasEsquema => {
   const p = preferencias();
-  return { piel: p.piel, modo: p.modo, division: p.division, porTarjeta: p.tarjetas[`${metodo}/${capitulo}`] ?? {} };
+  return { piel: p.piel, modo: p.modo, division: p.division, desplegar: p.desplegar, porTarjeta: p.tarjetas[`${metodo}/${capitulo}`] ?? {} };
 };

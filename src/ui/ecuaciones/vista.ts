@@ -91,7 +91,7 @@ function resultado(g: G, metodo: string) {
 export function panelEcuaciones(c: H) {
   const { g, metodo } = grafoActual();
   const cap = capituloActual(g);
-  c.append(h('p', { class: 'nota' }, 'Cada cuenta es una tarjeta: entradas, título, ecuación, resultado y salida. Un cable lleva cada resultado (o dato) a la entrada de la tarjeta que lo usa, con el color de esa variable. Pasá el mouse (o tocá) una tarjeta para ver de dónde viene y a dónde va. Los datos son las píldoras: se arrastran de costado y toda la cadena se recalcula. Arriba del esquema se elige la piel (Circuito o Plano técnico), la disposición y cómo se escribe la división; con clic derecho, una tarjeta sola.'));
+  c.append(h('p', { class: 'nota' }, 'Cada cuenta es una tarjeta: entradas, título, ecuación, resultado y salida. Un cable lleva cada resultado (o dato) a la entrada de la tarjeta que lo usa, con el color de esa variable. Pasá el mouse (o tocá) una tarjeta para ver de dónde viene y a dónde va. Los datos son las píldoras: se arrastran de costado y toda la cadena se recalcula. Arriba del esquema se elige la piel (Circuito o Plano técnico), la disposición, cómo se escribe la división y «Con los números», que despliega en cada tarjeta la ecuación con los números puestos; con clic derecho, una tarjeta sola.'));
   // la guía del método, para imprimir o guardar en PDF
   const bGuia = h('button', { type: 'button', class: 'boton primario' }, `Guía del método ${metodo} (imprimir o PDF)`);
   bGuia.addEventListener('click', () => { void abrirGuiaImprimible(metodo); });

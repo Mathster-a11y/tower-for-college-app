@@ -14,7 +14,7 @@
  */
 import { fmt } from './estado';
 import { esc, h, mat, v, type H } from './comp';
-import { claseColor, colorear, crearEsquema, dibujar as dibujarEc, leer, type Ajuste, type DefDato, type DefTarjeta, type Division, type Esquema, type Modo, type Piel } from '../esquemas';
+import { claseColor, colorear, crearEsquema, dibujar as dibujarEc, leer, lineaDesarrollo, type Ajuste, type DefDato, type DefTarjeta, type Division, type Esquema, type Modo, type Piel } from '../esquemas';
 import '../esquemas/esquema.css';
 
 // ---------------------------------------------------------------------------------------------- tipos
@@ -123,7 +123,7 @@ export interface VistaGrafo {
   esquema: Esquema;
 }
 /** cómo se ve el esquema: lo general y lo de cada tarjeta */
-export interface PreferenciasEsquema { piel: Piel; modo: Modo; division: Division; porTarjeta?: Record<string, Ajuste> }
+export interface PreferenciasEsquema { piel: Piel; modo: Modo; division: Division; desplegar?: boolean; porTarjeta?: Record<string, Ajuste> }
 
 /**
  * Arma el esquema de un capítulo. «al» avisa cuando se elige una tarjeta, se arrastra un dato o se cambia una tarjeta.
@@ -184,6 +184,13 @@ export function vistaGrafo<D, R>(cap: CapituloGrafo<D, R>, r0: R, al: {
     };
   });
 
+  /** el número de un dato o de un resultado, escrito como en la app */
+  const textoValor = (id: string): string => {
+    const x = porId.get(id);
+    if (!x) return '—';
+    if (esNodo(x)) return formato(x.valor(r), x.dec);
+    return formato(al.valorParam(id), (x as ParamGrafo<D>).dec);
+  };
   // ---- tarjetas
   const tarjetas: DefTarjeta[] = cuentas.map((n, i) => {
     // el símbolo de la izquierda de la ecuación también se marca: se ilumina con sus usos y muestra su número
@@ -203,24 +210,20 @@ export function vistaGrafo<D, R>(cap: CapituloGrafo<D, R>, r0: R, al: {
       id: n.id, titulo: n.titulo, codigo: `C-${String(i + 1).padStart(2, '0')}`,
       entradas: usos.get(n.id)!.map(id => ({ id, html: simbolo(porId.get(id)!.sim) })),
       ecuacion: ec, resultado: res, salida: simbolo(n.sim), color: color.get(n.id) ?? null, grupo: n.sector, clases, capaMinima: n.fila,
+      // el cálculo desplegado: la misma ecuación con los números de ahora y el resultado
+      desarrollo: referencias(n.ec).length ? () => lineaDesarrollo(n.ec, textoValor, `${textoValor(n.id)}${n.unidad ? ` ${n.unidad}` : ''}`, { texto: textoMat }) : undefined,
     };
   });
   // los datos van con quien los usa: el motor lo resuelve (un dato que usan cuentas de grupos distintos queda afuera)
   const pref = al.preferencias;
   const esq = crearEsquema(datos, tarjetas, {
-    clase: 'gr-tablero', piel: pref?.piel ?? 'circuito', modo: pref?.modo ?? 'h', division: pref?.division ?? 'barra', porTarjeta: pref?.porTarjeta,
+    clase: 'gr-tablero', piel: pref?.piel ?? 'circuito', modo: pref?.modo ?? 'h', division: pref?.division ?? 'barra', desplegar: !!pref?.desplegar, porTarjeta: pref?.porTarjeta,
     grupos: cap.sectores, posiciones: al.posiciones, mover: al.mover, alMover: al.alMover, alAjustar: al.alAjustar,
     alTocar: id => al.elegir(al.elegido === id ? null : id),
   });
   cuentas.forEach(n => esq.nodo(n.id)!.setAttribute('role', 'button'));
 
   // ---- números, estado de los controles y los valores en lugar de los símbolos mientras se arrastra
-  const textoValor = (id: string): string => {
-    const x = porId.get(id);
-    if (!x) return '—';
-    if (esNodo(x)) return formato(x.valor(r), x.dec);
-    return formato(al.valorParam(id), (x as ParamGrafo<D>).dec);
-  };
   let revelados = new Set<string>();
   const pintar = () => {
     valores.forEach((els, id) => {

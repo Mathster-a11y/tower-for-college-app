@@ -164,3 +164,19 @@ export function dibujar(items: Item[], d: Dibujo, doc: Document = document): Doc
 
 /** los ids que usa un texto, en el orden en que aparecen */
 export const usos = (texto: string) => [...new Set([...texto.matchAll(/\[([A-Za-z][A-Za-z0-9_]*)\]/g)].map(m => m[1]))];
+
+/**
+ * el cálculo desplegado de una ecuación: «= (la ecuación con los números puestos) = resultado». `numero` da el
+ * número de cada uso, ya escrito (con su coma); un número negativo va entre paréntesis.
+ */
+export function lineaDesarrollo(texto: string, numero: (id: string) => string, resultado: string, d: { texto(s: string): string }, doc: Document = document): DocumentFragment {
+  const f = doc.createDocumentFragment();
+  const t = (s: string, c = 'me-t') => { const e = doc.createElement('span'); e.className = c; e.textContent = s; return e; };
+  f.append(t(' = '));
+  f.append(dibujar(leer(texto), {
+    texto: d.texto,
+    uso: id => { let n = numero(id); if (/^[-−]/.test(n)) n = `(${n})`; return t(n, 'me-numero'); },
+  }, doc));
+  f.append(t(' = '), t(resultado, 'me-resultado'));
+  return f;
+}

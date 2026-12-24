@@ -60,12 +60,19 @@ export interface DefTarjeta {
   clases?: string[];
   /** código del rótulo (piel plano), por ejemplo «EC-02» */
   codigo?: string;
+  /**
+   * el cálculo desplegado: la ecuación con los números puestos y el resultado (ver `lineaDesarrollo`). Se arma cada
+   * vez que se muestra o que cambian los números (`redibujar`).
+   */
+  desarrollo?: () => Node | null;
   /** capa mínima (0 = la primera) */
   capaMinima?: number;
 }
-export interface Ajuste { modo?: Modo; division?: Division }
+export interface Ajuste { modo?: Modo; division?: Division; desplegado?: boolean }
 export interface OpcionesEsquema {
   piel?: Piel; modo?: Modo; division?: Division;
+  /** todas las tarjetas con el cálculo desplegado */
+  desplegar?: boolean;
   /** ajustes de cada tarjeta (lo que difiere del general) */
   porTarjeta?: Record<string, Ajuste>;
   /** los grupos en orden (su color de fondo y su nombre) */
@@ -85,8 +92,10 @@ export interface OpcionesEsquema {
 export interface Esquema {
   el: HTMLElement;
   nodo(id: string): HTMLElement | undefined;
-  readonly piel: Piel; readonly modo: Modo; readonly division: Division;
+  readonly piel: Piel; readonly modo: Modo; readonly division: Division; readonly desplegado: boolean;
   ponerPiel(p: Piel): void;
+  /** despliega (o pliega) el cálculo de todas las tarjetas que lo tienen */
+  ponerDesplegado(b: boolean): void;
   ponerModo(m: Modo): void;
   ponerDivision(d: Division): void;
   ajustarTarjeta(id: string, a: Ajuste | null): void;
@@ -108,7 +117,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const PASO = 10;
 
 export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: OpcionesEsquema = {}): Esquema {
-  let piel: Piel = op.piel ?? 'circuito', modo: Modo = op.modo ?? 'h', division: Division = op.division ?? 'barra';
+  let piel: Piel = op.piel ?? 'circuito', modo: Modo = op.modo ?? 'h', division: Division = op.division ?? 'barra', desplegar = !!op.desplegar;
   const ajustes = new Map<string, Ajuste>(Object.entries(op.porTarjeta ?? {}));
   const raiz = document.createElement('div');
   const svgGrupos = document.createElementNS(NS, 'svg'), svgCables = document.createElementNS(NS, 'svg');
@@ -143,8 +152,9 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
     const ec = document.createElement('div'); ec.className = 'me-ec'; ec.append(t.ecuacion);
     const res = document.createElement('div'); res.className = 'me-res'; res.append(t.resultado);
     const sal = document.createElement('div'); sal.className = 'me-sal'; sal.append(span(`me-out ${cl(t.color)}`, t.salida));
+    const des = document.createElement('div'); des.className = 'me-des';
     if (!t.entradas.length) ent.classList.add('me-vacia');
-    e.append(tit, ent, ec, res, sal);
+    e.append(tit, ent, ec, des, res, sal);
     nodos.set(t.id, e); raiz.append(e);
   });
   raiz.append(capaPuertos);
@@ -165,9 +175,18 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
 
   const modoDe = (id: string): Modo => (defT.has(id) ? ajustes.get(id)?.modo ?? modo : modo);
   const divDe = (id: string): Division => ajustes.get(id)?.division ?? division;
+  const desDe = (id: string): boolean => !!defT.get(id)?.desarrollo && (ajustes.get(id)?.desplegado ?? desplegar);
+  /** el cálculo desplegado de las tarjetas abiertas, con los números de ahora */
+  const llenarDesarrollos = () => tarjetas.forEach(t => {
+    const d = nodos.get(t.id)!.querySelector<HTMLElement>('.me-des')!;
+    if (!desDe(t.id)) { if (d.firstChild) d.replaceChildren(); return; }
+    const c = t.desarrollo!();
+    if (c) d.replaceChildren(c); else d.replaceChildren();
+  });
   const aplicarClases = () => {
     raiz.className = `${op.clase ? `${op.clase} ` : ''}me-esquema me-${piel} me-m${modo}${op.mover ? ' me-moviendo' : ''}`;
-    tarjetas.forEach(t => { const e = nodos.get(t.id)!; e.dataset.modo = modoDe(t.id); e.classList.toggle('me-div-linea', divDe(t.id) === 'linea'); });
+    tarjetas.forEach(t => { const e = nodos.get(t.id)!; e.dataset.modo = modoDe(t.id); e.classList.toggle('me-div-linea', divDe(t.id) === 'linea'); e.classList.toggle('me-desplegado', desDe(t.id)); });
+    llenarDesarrollos();
   };
   aplicarClases();
 
@@ -329,6 +348,7 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
     const item = (txt: string, f: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.textContent = txt; b.addEventListener('click', () => { cerrarMenu(); f(); }); menu!.append(b); };
     item(m === 'h' ? 'Pasar a vertical' : 'Pasar a horizontal', () => ajustar(id, { modo: m === 'h' ? 'v' : 'h' }));
     item(dv === 'barra' ? 'División en línea (a / b)' : 'División en barra', () => ajustar(id, { division: dv === 'barra' ? 'linea' : 'barra' }));
+    if (defT.get(id)?.desarrollo) item(desDe(id) ? 'Plegar el cálculo' : 'Desplegar el cálculo', () => ajustar(id, { desplegado: !desDe(id) }));
     if (ajustes.has(id)) item('Como las demás', () => ajustar(id, null));
     document.body.append(menu);
     const w = menu.offsetWidth, h = menu.offsetHeight;
@@ -340,6 +360,7 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
     const nuevo = a ? { ...prev, ...a } : {};
     if (nuevo.modo === modo) delete nuevo.modo;
     if (nuevo.division === division) delete nuevo.division;
+    if (nuevo.desplegado === desplegar) delete nuevo.desplegado;
     if (Object.keys(nuevo).length) ajustes.set(id, nuevo); else ajustes.delete(id);
     aplicarClases();
     op.alAjustar?.(id, ajustes.get(id) ?? {});
@@ -450,14 +471,15 @@ export function crearEsquema(datos: DefDato[], tarjetas: DefTarjeta[], op: Opcio
   return {
     el: raiz,
     nodo: id => nodos.get(id),
-    get piel() { return piel; }, get modo() { return modo; }, get division() { return division; },
+    get piel() { return piel; }, get modo() { return modo; }, get division() { return division; }, get desplegado() { return desplegar; },
+    ponerDesplegado(b) { desplegar = b; ajustes.forEach((a, id) => { if (a.desplegado === b) { delete a.desplegado; if (!Object.keys(a).length) ajustes.delete(id); } }); aplicarClases(); reacomodar(); },
     ponerPiel(p) { piel = p; aplicarClases(); reacomodar(); },
     ponerModo(m) { modo = m; ajustes.forEach((a, id) => { if (a.modo === m) { delete a.modo; if (!Object.keys(a).length) ajustes.delete(id); } }); aplicarClases(); reacomodar(); },
     ponerDivision(d) { division = d; ajustes.forEach((a, id) => { if (a.division === d) { delete a.division; if (!Object.keys(a).length) ajustes.delete(id); } }); aplicarClases(); reacomodar(); },
     ajustarTarjeta: (id, a) => ajustar(id, a),
     enfocar,
     elegir(id) { elegido = id; nodos.forEach((e, k) => e.classList.toggle('me-elegido', k === id)); enfocar(id); },
-    redibujar: () => requestAnimationFrame(dibujar),
+    redibujar: () => { llenarDesarrollos(); requestAnimationFrame(dibujar); },
     reacomodar,
     dependientes: id => despues(id),
     revelar,
@@ -473,7 +495,7 @@ export { claveArista };
  * la barra general del esquema, para poner en el borde de su lienzo: piel, disposición y división.
  * `alCambiar` avisa lo elegido (para recordarlo).
  */
-export function barraEsquema(esq: Esquema, alCambiar?: (q: { piel: Piel; modo: Modo; division: Division }) => void): HTMLElement {
+export function barraEsquema(esq: Esquema, alCambiar?: (q: { piel: Piel; modo: Modo; division: Division; desplegar: boolean }) => void): HTMLElement {
   const b = document.createElement('div');
   b.className = 'me-barra';
   const grupo = <T extends string>(nombre: string, ops: [T, string, string][], actual: () => T, poner: (v: T) => void) => {
@@ -481,7 +503,7 @@ export function barraEsquema(esq: Esquema, alCambiar?: (q: { piel: Piel; modo: M
     const marcar = () => g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === actual())));
     ops.forEach(([v, txt, tit]) => {
       const x = document.createElement('button'); x.type = 'button'; x.dataset.v = v; x.textContent = txt; x.title = tit;
-      x.addEventListener('click', () => { poner(v); marcar(); alCambiar?.({ piel: esq.piel, modo: esq.modo, division: esq.division }); });
+      x.addEventListener('click', () => { poner(v); marcar(); alCambiar?.({ piel: esq.piel, modo: esq.modo, division: esq.division, desplegar: esq.desplegado }); });
       g.append(x);
     });
     marcar();
@@ -491,6 +513,7 @@ export function barraEsquema(esq: Esquema, alCambiar?: (q: { piel: Piel; modo: M
     grupo<Piel>('Piel', [['circuito', 'Circuito', 'Tarjetas redondeadas y cables curvos'], ['plano', 'Plano técnico', 'Rótulo de plano, cables a 45° y puertos en rombo']], () => esq.piel, v => esq.ponerPiel(v)),
     grupo<Modo>('Disposición', [['h', 'Horizontal', 'El cálculo corre de izquierda a derecha; entradas a la izquierda de cada tarjeta'], ['v', 'Vertical', 'El cálculo corre de arriba hacia abajo; entradas arriba de cada tarjeta']], () => esq.modo, v => esq.ponerModo(v)),
     grupo<Division>('División', [['barra', 'a/b apilada', 'La división con barra horizontal'], ['linea', 'a / b', 'La división en línea']], () => esq.division, v => esq.ponerDivision(v)),
+    grupo<'no' | 'si'>('Cálculo', [['no', 'Ecuación', 'Cada tarjeta muestra la ecuación y el resultado'], ['si', 'Con los números', 'Cada tarjeta despliega el cálculo: la ecuación con los números puestos y el resultado']], () => (esq.desplegado ? 'si' : 'no'), v => esq.ponerDesplegado(v === 'si')),
   );
   return b;
 }
