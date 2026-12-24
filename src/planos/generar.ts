@@ -653,6 +653,78 @@ export function interrumpir(d: Dibujo, zA: number, zB: number): Dibujo {
   return { ...d, entidades: out, sub: `${d.sub ?? ''} · pisos tipo interrumpidos entre ${fm(zA)} y ${fm(zB)} m` };
 }
 
+// ------------------------------------------------------------------ ampliaciones (un tramo de un corte o vista a escala mayor)
+/** el dibujo recortado entre las alturas y0 e y1 (m), con una línea de quiebre donde se corta: una vista o un corte parcial */
+export function tramoDe(d: Dibujo, y0: number, y1: number, titulo: string): Dibujo {
+  const c = cajaDibujo(d), dentro2 = (y: number) => y >= y0 - 1e-6 && y <= y1 + 1e-6, out: Entidad[] = [];
+  const recorta = (a: P, b: P): [P, P] | null => {
+    const lo = Math.max(y0, Math.min(a.y, b.y)), hi = Math.min(y1, Math.max(a.y, b.y));
+    if (hi < lo - 1e-9) return null;
+    if (Math.abs(b.y - a.y) < 1e-9) return dentro2(a.y) ? [a, b] : null;
+    const t = (y: number) => (y - a.y) / (b.y - a.y);
+    return [{ x: a.x + (b.x - a.x) * t(lo), y: lo }, { x: a.x + (b.x - a.x) * t(hi), y: hi }];
+  };
+  d.entidades.forEach(e => {
+    if (e.t === 'linea') { const r = recorta(e.a, e.b); if (r) out.push({ ...e, a: r[0], b: r[1] }); }
+    else if (e.t === 'poli') { for (let k = 0; k + 1 < e.pts.length + (e.cerrada ? 1 : 0); k++) { const r = recorta(e.pts[k], e.pts[(k + 1) % e.pts.length]); if (r) out.push({ t: 'linea', a: r[0], b: r[1], capa: e.capa, ...(e.color ? { color: e.color } : {}) }); } }
+    else if (e.t === 'area') {
+      const r = interPol([e.pts.map(q => [q.x, q.y] as [number, number]), ...(e.huecos ?? []).map(h => h.map(q => [q.x, q.y] as [number, number]))], [[[c.x0 - 1, y0], [c.x1 + 1, y0], [c.x1 + 1, y1], [c.x0 - 1, y1]]]);
+      (r ?? []).forEach(poly => out.push({ ...e, pts: poly[0].slice(0, -1).map(([x, y]) => ({ x, y })), huecos: poly.slice(1).map(h => h.slice(0, -1).map(([x, y]) => ({ x, y }))) }));
+    } else if (e.t === 'cota') { if (dentro2(e.a.y) && dentro2(e.b.y)) out.push(e); }
+    else if (e.t === 'imagen') { /* no */ }
+    else { const q = e.t === 'circulo' ? e.c : e.p; if (dentro2(q.y)) out.push(e); }
+  });
+  const mm = (d.escala ?? 100) / 1000, quiebre = (y: number) => { const xm = (c.x0 + c.x1) / 2, a = 3 * mm; out.push({ t: 'poli', pts: [{ x: c.x0, y }, { x: xm - a, y }, { x: xm - a / 2, y: y + a }, { x: xm + a / 2, y: y - a }, { x: xm + a, y }, { x: c.x1, y }], cerrada: false, capa: 'vista' }); };
+  if (y1 < c.y1 - 1e-6) quiebre(y1); if (y0 > c.y0 + 1e-6) quiebre(y0);
+  // (sin la línea de apoyo si el tramo no llega al suelo: si no, se alinearía con algo que no está)
+  return { ...d, titulo, entidades: out, clase: 'ampliacion' as Dibujo['clase'], ...(y0 > c.y0 + 1e-6 ? { ref: undefined } : {}) };
+}
+/** las alturas del basamento (de abajo hasta 3 pisos sobre PB) y del coronamiento (los 3 últimos pisos y lo de arriba) */
+export function tramosTorre(p: Proyecto): { basamento: [number, number]; coronamiento: [number, number] } {
+  const cs = nivelesOrden(p).map(x => x.n.cota).filter(z => z >= -1e-6), top = zTope(p);
+  const z3 = cs[Math.min(3, cs.length - 1)] ?? 10, zc = cs[Math.max(0, cs.length - 4)] ?? top - 10;
+  return { basamento: [-1e9, z3 + 1.2], coronamiento: [zc - 1.2, 1e9] };
+}
+
+/** la envolvente convexa de unos puntos (cadena monótona) */
+function envolvente(ps: P[]): P[] {
+  const q = [...ps].sort((a, b) => a.x - b.x || a.y - b.y), cr = (o: P, a: P, b: P) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo: P[] = [], hi: P[] = [];
+  q.forEach(p => { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); });
+  [...q].reverse().forEach(p => { while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); });
+  return [...lo.slice(0, -1), ...hi.slice(0, -1)];
+}
+
+// ------------------------------------------------------------------ implantación
+/** la implantación: la torre en su contexto (vecinos con su altura), la vereda, la línea municipal y la calle de referencia */
+export function implantacion(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
+  const esc = o.escala ?? 500, mm = esc / 1000, E: Ents = [];
+  const iPB = p.niveles.findIndex(n => Math.abs(n.cota) < 1e-6), iB = iPB >= 0 ? iPB : nivelesOrden(p)[0].i;
+  const pb = puntosSilueta(plantaDeNivel(p, iB).silueta, 4), top = zTope(p), iT = p.niveles.findIndex(n => n.cota === top), techo = puntosSilueta(plantaDeNivel(p, iT).silueta, 4);
+  const xs = pb.map(q => q.x), ys = pb.map(q => q.y), ySur = Math.min(...ys);
+  // la calle (al sur, de referencia) y la vereda
+  const x0 = Math.min(...xs) - 25, x1 = Math.max(...xs) + 25;
+  E.push({ t: 'linea', a: { x: x0, y: ySur - 3 - 0.15 }, b: { x: x1, y: ySur - 3 - 0.15 }, capa: 'vista' }, { t: 'linea', a: { x: x0, y: ySur - 3 - 12 }, b: { x: x1, y: ySur - 3 - 12 }, capa: 'vista' }, { t: 'linea', a: { x: x0, y: ySur - 9 }, b: { x: x1, y: ySur - 9 }, capa: 'ejes' }, { t: 'texto', p: { x: x0 + 3, y: ySur - 8.2 }, s: 'CALLE (de referencia)', alto: 2.5, capa: 'textos', fondo: true });
+  E.push({ t: 'linea', a: { x: x0, y: ySur - 3 }, b: { x: x1, y: ySur - 3 }, capa: 'ejes' }, { t: 'texto', p: { x: x0 + 1, y: ySur - 3 + 1.2 * mm }, s: 'L.M.', alto: 2.5, capa: 'textos', negrita: true });
+  // los vecinos con su altura
+  (p.contexto?.edificios ?? []).forEach(v => { if (v.v.length < 3) return; const c = v.v.reduce((s2, q) => ({ x: s2.x + q.x / v.v.length, y: s2.y + q.y / v.v.length }), { x: 0, y: 0 }); E.push({ t: 'area', pts: v.v, relleno: 'claro', capa: 'vista' }, { t: 'texto', p: { x: c.x, y: c.y - 1 * mm }, s: `${v.nombre || 'Lindero'} · ${fm(Math.max(v.altura, ...(v.retiros ?? []).map(r => r.altura)))} m`, alto: 2.2, capa: 'textos', ancla: 'medio', fondo: true }); });
+  // la torre: la huella de PB rayada y el techo en trazos, con su altura
+  E.push({ t: 'area', pts: pb, relleno: 'estructura', capa: 'corte' }, { t: 'poli', pts: techo, cerrada: true, capa: 'oculto' });
+  const cx = xs.reduce((a, b) => a + b, 0) / xs.length, cy = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const pisos = nivelesOrden(p).filter(x => x.n.cota > 0).reduce((s2, x) => s2 + Math.max(1, x.n.pisos ?? 1), 0);
+  E.push({ t: 'texto', p: { x: cx, y: cy + 1 * mm }, s: 'TORRE', alto: 3, capa: 'textos', ancla: 'medio', negrita: true, fondo: true }, { t: 'texto', p: { x: cx, y: cy - 3.5 * mm }, s: `PB + ${pisos} · ${fm(top)} m`, alto: 2.2, capa: 'textos', ancla: 'medio', fondo: true });
+  // la sombra de la torre al mediodía del invierno (sol al norte, a 32° de altura en Buenos Aires): referencia de asoleamiento
+  const largoSombra = top / Math.tan((32 * Math.PI) / 180);
+  // (se dibuja hasta 60 m: una torre alta la tira mucho más lejos, y lo dice el texto)
+  const sDib = Math.min(largoSombra, 60);
+  E.unshift({ t: 'area', pts: envolvente([...pb, ...pb.map(q => ({ x: q.x, y: q.y - sDib }))]), relleno: 'claro', capa: 'lejos', borde: false });
+  E.push({ t: 'texto', p: { x: cx, y: Math.min(...ys) - sDib + 2 }, s: `sombra al mediodía del 21 de junio: ${fm(largoSombra)} m${largoSombra > sDib ? ' (dibujada hasta 60 m)' : ''}`, alto: 2, capa: 'textos', ancla: 'medio', fondo: true });
+  const c0 = cajaDibujo({ titulo: '', entidades: E, escala: esc });
+  E.push({ t: 'cota', a: { x: Math.min(...xs), y: ySur }, b: { x: Math.max(...xs), y: ySur }, d: -6 * mm, capa: 'cotas' });
+  void c0;
+  return { titulo: 'Implantación', sub: 'La torre en su contexto: huella de PB, techo en trazos, linderos con su altura y la sombra de invierno', entidades: E, escala: esc, norte: 90, clase: 'implantacion' as Dibujo['clase'] };
+}
+
 // ------------------------------------------------------------------ quinta fachada y cimientos
 /** una flecha de pendiente de a hacia b con su porcentaje */
 function flechaPendiente(a: P, b: P, mm: number, texto: string): Ents {
@@ -761,6 +833,10 @@ export interface PedidoPlanos {
   interrumpir?: boolean;
   /** qué vistas (vacío: las cuatro) */
   lados?: Lado[] | null;
+  /** la implantación (la torre en su contexto) */
+  implantacion?: boolean;
+  /** vistas y cortes parciales del basamento y del coronamiento, a escala mayor */
+  ampliaciones?: boolean;
   /** ajustes de cada dibujo, por su título de siempre: sacarlo, otro título, otra escala */
   ajustes?: Record<string, AjusteDibujo> | null;
 }
@@ -774,6 +850,13 @@ export function dibujosPedidos(p: Proyecto, q: PedidoPlanos, exo?: BarraExo[] | 
   const tr = q.interrumpir ? tramoInterrumpido(p) : null, corta = (d: Dibujo) => (tr ? interrumpir(d, tr.zA, tr.zB) : d);
   if (q.cortes) cs.forEach(k => out.push({ clase: 'corte', hacer: esc => corta(corteArq(p, k.eje, k.c, `Corte ${k.letra}-${k.letra}`, o(esc))) }));
   if (q.vistas) (q.lados?.length ? q.lados : (['sur', 'norte', 'este', 'oeste'] as Lado[])).forEach(l => out.push({ clase: 'corte', hacer: esc => corta(vistaArq(p, l, o(esc))) }));
+  if (q.implantacion) out.push({ clase: 'implantacion', hacer: esc => implantacion(p, o(esc)) });
+  if (q.ampliaciones) {
+    const t = tramosTorre(p), l0 = (q.lados?.length ? q.lados[0] : 'sur') as Lado, k0 = cs[0];
+    out.push({ clase: 'ampliacion1', hacer: esc => tramoDe(vistaArq(p, l0, o(esc)), t.basamento[0], t.basamento[1], `${NOMBRE_LADO[l0].split(' (')[0]} · basamento`) });
+    out.push({ clase: 'ampliacion2', hacer: esc => tramoDe(vistaArq(p, l0, o(esc)), t.coronamiento[0], t.coronamiento[1], `${NOMBRE_LADO[l0].split(' (')[0]} · coronamiento`) });
+    if (k0) out.push({ clase: 'ampliacion3', hacer: esc => tramoDe(corteArq(p, k0.eje, k0.c, `Corte ${k0.letra}-${k0.letra}`, o(esc)), t.basamento[0], t.basamento[1], `Corte ${k0.letra}-${k0.letra} · basamento`) });
+  }
   if (q.fachada) {
     out.push({ clase: 'detalle', hacer: esc => corteFachada(p, { escala: esc }) });
     (['umbral', 'dintel', 'parapeto'] as const).forEach(cual => out.push({ clase: 'ampliado', hacer: esc => corteFachada(p, { escala: esc, ampliado: cual }) }));
@@ -790,8 +873,8 @@ export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo)
   const porClase = new Map<string, number>();
   [...new Set(ds.map(x => x.clase))].forEach(cl => {
     const xs = ds.filter(x => x.clase === cl);
-    if (q.escala && cl !== 'detalle' && cl !== 'ampliado') { porClase.set(cl, q.escala); return; }
-    const serie = cl === 'detalle' ? ESCALAS.filter(e => e >= 20 && e <= 50) : cl === 'ampliado' ? [5, 10] : ESCALAS.filter(e => e >= 50);
+    if (q.escala && !['detalle', 'ampliado', 'implantacion'].includes(cl) && !cl.startsWith('ampliacion')) { porClase.set(cl, q.escala); return; }
+    const serie = cl === 'detalle' ? ESCALAS.filter(e => e >= 20 && e <= 50) : cl === 'ampliado' ? [5, 10] : cl.startsWith('ampliacion') ? [50, 100, 200] : cl === 'implantacion' ? [500, 1000, 2000] : ESCALAS.filter(e => e >= 50);
     const e = serie.find(e => xs.every(x => escalaDe(x.hacer(e)) <= e)) ?? serie[serie.length - 1];
     porClase.set(cl, e);
   });

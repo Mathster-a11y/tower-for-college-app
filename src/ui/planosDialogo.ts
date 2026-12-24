@@ -12,7 +12,7 @@ import { estado } from './estado';
 import { juegoAEscala, gruposDePlantas, murosCortados, cortesConLetra, datosObra, ejesDe, type PedidoPlanos, type Lado, type AjusteDibujo } from '../planos/generar';
 import type { Dibujo } from '../planos/dibujo';
 import { NOMBRE_SISTEMA3D, COLOR_SISTEMA, type Cuadrante, type ModoRelleno3D } from '../planos/lineas3d';
-import { escalaEnHoja, armarLaminas, type Formato, type Pieza, type ModoRotulo, type Hoja } from '../planos/lamina';
+import { escalaEnHoja, escalaEnHojaAuto, girada, armarLaminas, type Formato, type Pieza, type ModoRotulo, type Hoja, type Orientacion } from '../planos/lamina';
 import { plantaExo, alzadoExo, corteExo, nudoYTabla, type BarraExo } from '../planos/exoPlano';
 import { pdfDeHojas } from '../planos/pdf';
 import { dxfDeDibujos, dxfDeHojas } from '../planos/dxf';
@@ -21,10 +21,10 @@ import { ESCALAS } from '../planos/dibujo';
 
 const CLAVE = 'torre3d.planos';
 type Pref = PedidoPlanos & {
-  formato: Formato; rotulo?: ModoRotulo; autor: string; curso?: string; revision?: string; caratula?: boolean; exoLaminas?: boolean;
+  formato: Formato; rotulo?: ModoRotulo; orientacion?: Orientacion; tipoJuego?: string; autor: string; curso?: string; revision?: string; caratula?: boolean; exoLaminas?: boolean;
   axo?: boolean; aerea?: boolean; peaton?: boolean; plantaPersp?: boolean; sistemas?: boolean; sombras?: boolean; proyeccion?: 'iso' | 'dimetrica'; cuadrante?: Cuadrante; nivelPersp?: number; modo3D?: ModoRelleno3D;
 };
-const PREF_INICIAL: Pref = { plantas: true, cortes: true, vistas: true, quinta: true, cimientos: true, fachada: false, formato: 'A3', escala: null, autor: '', caratula: true, exoLaminas: true, interrumpir: false, modo3D: 'lineas', rotulo: 'abajo' };
+const PREF_INICIAL: Pref = { orientacion: 'auto', implantacion: true, ampliaciones: true, plantas: true, cortes: true, vistas: true, quinta: true, cimientos: true, fachada: false, formato: 'A3', escala: null, autor: '', caratula: true, exoLaminas: true, interrumpir: false, modo3D: 'lineas', rotulo: 'abajo' };
 const leer = (): Pref => { try { const x = JSON.parse(localStorage.getItem(CLAVE) ?? 'null'); if (x) return { ...PREF_INICIAL, ...x }; } catch { /* sin almacenamiento */ } return { ...PREF_INICIAL }; };
 const guardar = (p: Pref) => { try { localStorage.setItem(CLAVE, JSON.stringify(p)); } catch { /* sin almacenamiento */ } };
 
@@ -66,6 +66,19 @@ export function abrirPlanos() {
   };
   const seccion = (titulo: string, abierta: boolean, ...hijos: Node[]) => { const s = el('details', { className: 'pe-seccion' }); s.open = abierta; s.append(el('summary', { textContent: titulo }), ...hijos); return s; };
 
+  // ---- el tipo de juego: lo que se dibuja y cómo, según para qué es la documentación
+  const JUEGOS: Record<string, { nombre: string; ayuda: string; p: Partial<Pref> }> = {
+    presentacion: { nombre: 'Presentación', ayuda: 'Anteproyecto o entrega de taller: la idea completa en pocas láminas (implantación, plantas, cortes y dos vistas en poché, axonometría por sistemas con sombras, perspectivas)', p: { lados: ['sur', 'este'], implantacion: true, plantas: true, cimientos: false, quinta: true, cortes: true, vistas: true, ampliaciones: false, fachada: false, axo: true, aerea: true, peaton: true, plantaPersp: false, sistemas: true, modo3D: 'sistemas', sombras: true, relleno: 'macizo', interrumpir: false, escala: null, caratula: true } },
+    proyecto: { nombre: 'Proyecto', ayuda: 'Documentación general: implantación, todas las plantas acotadas, cimientos, techos, cortes y vistas completos, ampliaciones del basamento y del coronamiento, axonometría en líneas', p: { lados: null, implantacion: true, plantas: true, cimientos: true, quinta: true, cortes: true, vistas: true, ampliaciones: true, fachada: false, axo: true, aerea: false, peaton: false, plantaPersp: false, sistemas: false, modo3D: 'lineas', sombras: false, relleno: 'rayado', interrumpir: true, escala: null, caratula: true } },
+    ejecutivo: { nombre: 'Ejecutivo', ayuda: 'Documentación de obra: lo del proyecto más el corte de fachada con sus detalles a 1:5 y el análisis del exoesqueleto', p: { lados: null, implantacion: true, plantas: true, cimientos: true, quinta: true, cortes: true, vistas: true, ampliaciones: true, fachada: true, exoLaminas: true, axo: true, aerea: false, peaton: false, plantaPersp: true, sistemas: false, modo3D: 'lineas', sombras: false, relleno: 'rayado', interrumpir: true, escala: null, caratula: true } },
+    municipal: { nombre: 'Municipal', ayuda: 'Permiso de obra: implantación, plantas, techos, cortes y fachadas a 1:100 con superficies (sin 3D ni detalles; verificá lo que pide tu municipio)', p: { lados: null, implantacion: true, plantas: true, cimientos: false, quinta: true, cortes: true, vistas: true, ampliaciones: false, fachada: false, exoLaminas: false, axo: false, aerea: false, peaton: false, plantaPersp: false, sistemas: false, modo3D: 'lineas', sombras: false, relleno: 'rayado', interrumpir: false, escala: 100, caratula: true } },
+  };
+  const juegoBox = el('div', { className: 'pe-juegos' });
+  juegoBox.append(el('span', { className: 'nota-chica', textContent: 'Tipo de juego: ' }), segmentado<string>('tipo de juego', Object.entries(JUEGOS).map(([k, j]) => [k, j.nombre, j.ayuda] as [string, string, string]), pref.tipoJuego ?? '', k => {
+    Object.assign(pref, JUEGOS[k].p, { tipoJuego: k }); guardar(pref); d.close(); d.remove(); abrirPlanos();
+  }), nota('Cada tipo deja tildadas las piezas, las escalas y el estilo que corresponden; después se puede cambiar todo.'));
+  cuerpo.append(juegoBox);
+
   // ---- 1 · dibujos
   const nPl = gruposDePlantas(p).length;
   const cortesBox = el('div', { className: 'pe-cortes' });
@@ -94,11 +107,13 @@ export function abrirPlanos() {
     ladosBox.append(el('label', { className: 'campo-esq' }, i, ` ${l}`));
   });
   const s1 = seccion('1 · Dibujos', true,
+    tilde('implantacion', 'Implantación', 'la torre en su contexto (1:500): linderos con su altura, vereda, línea municipal y la sombra de invierno'),
     tilde('plantas', 'Plantas por nivel', `${nPl} (los niveles iguales van juntos como planta tipo), cortadas a 1,20 m, con superficie`),
     tilde('cimientos', 'Planta de cimientos', 'la platea con el arranque de muros y columnas'),
     tilde('quinta', 'Quinta fachada', 'la planta de techos, con pendientes, embudos y terrazas'),
     tilde('cortes', 'Cortes generales', 'los de la lista, con niveles y cotas'), cortesBox,
     tilde('vistas', 'Vistas', 'las fachadas con su carpintería, sombras y escala humana'), ladosBox,
+    tilde('ampliaciones', 'Ampliaciones', 'vista y corte parciales del basamento y del coronamiento a 1:100 o 1:200, para leer los detalles de la torre'),
     tilde('fachada', 'Corte de fachada con detalle constructivo', 'arranque, piso tipo y coronamiento a 1:20 o 1:25, y los detalles de umbral, dintel y parapeto a 1:5'),
     ...(p.exo ? [tilde('exoLaminas', 'Exoesqueleto: análisis completo', 'planta, cuatro alzados, esfuerzos (rojo tracción, azul compresión), corte, axonometría y nudos con la tabla de barras', true)] : []));
 
@@ -142,6 +157,7 @@ export function abrirPlanos() {
   rev.addEventListener('input', () => { pref.revision = rev.value; cambio(); });
   const s4 = seccion('4 · Hoja y rótulo', false,
     el('div', { className: 'pe-fila' }, lab0('hoja', hoja)),
+    segmentado<Orientacion>('orientación', [['auto', 'Automática', 'Cada grupo de láminas como le conviene: lo alto (cortes y vistas de una torre) en vertical, las plantas apaisadas'], ['horizontal', 'Apaisada', 'Todas las láminas apaisadas'], ['vertical', 'Vertical', 'Todas las láminas en vertical']], pref.orientacion ?? 'auto', v => { pref.orientacion = v; cambio(); }),
     segmentado<ModoRotulo>('rótulo', [['abajo', 'Abajo a la derecha', 'IRAM 4508: 185 × 50 mm en la esquina'], ['columna', 'En columna', 'Una franja a la derecha de toda la altura: deja libre la fila de abajo (conviene en A3)']], pref.rotulo ?? 'abajo', v => { pref.rotulo = v; cambio(); }),
     tilde('caratula', 'Carátula con el índice y los datos de la obra', 'con la axonometría si se pide', true),
     el('div', { className: 'pe-fila' }, lab0('dibujó', autor), lab0('materia', curso), lab0('rev.', rev)));
@@ -189,9 +205,11 @@ export function abrirPlanos() {
   };
 
   // ---- armar el juego
+  /** la escala que entra en la hoja (en la mejor orientación, si es automática) */
+  const escalaHoja = (dd: Dibujo) => (pref.orientacion === 'auto' ? escalaEnHojaAuto(dd, pref.formato, pref.rotulo) : escalaEnHoja(dd, pref.orientacion === 'vertical' ? girada(pref.formato) : pref.formato, pref.rotulo));
   /** la primera escala de la serie a la que el dibujo, armado a esa escala, entra en la hoja */
   const aEscala = (hacer: (e: number) => Dibujo, serie = ESCALAS.filter(e => e >= 50)): Pieza => {
-    const e = serie.find(e => escalaEnHoja(hacer(e), pref.formato, pref.rotulo) <= e) ?? serie[serie.length - 1];
+    const e = serie.find(e => escalaHoja(hacer(e)) <= e) ?? serie[serie.length - 1];
     return { dibujo: hacer(e), escala: e };
   };
   const armar = async (): Promise<{ piezas: (Pieza & { clave?: string })[]; portada: Pieza | null } | null> => {
@@ -201,7 +219,7 @@ export function abrirPlanos() {
     const raiz = modelo3DVisible();
     // el exo sale del 3D que se está viendo (con la capa del exo prendida)
     const exo: BarraExo[] | null = p.exo && raiz ? L.barrasDel3D(raiz) : null;
-    const js: (Pieza & { clave?: string })[] = juegoAEscala(p, pref, dd => escalaEnHoja(dd, pref.formato, pref.rotulo), exo);
+    const js: (Pieza & { clave?: string })[] = juegoAEscala(p, pref, dd => escalaHoja(dd), exo);
     let portada: Pieza | null = null;
     const pide3D = pref.axo || pref.aerea || pref.peaton || pref.plantaPersp || (p.exo && pref.exoLaminas !== false);
     const avisos: string[] = [];
@@ -215,7 +233,7 @@ export function abrirPlanos() {
     if (raiz) {
       const caja = L.cajaEdificio(raiz), c = pref.cuadrante ?? 'SO', nomC = { SO: 'sudoeste', SE: 'sudeste', NE: 'noreste', NO: 'noroeste' }[c], modo = pref.modo3D ?? 'lineas', sombras = !!pref.sombras, pr = pref.proyeccion ?? 'iso', nomPr = pr === 'iso' ? 'Isométrica' : 'Dimétrica';
       const leyenda = (capas: string[]) => (modo === 'sistemas' ? ` · ${capas.filter(k => NOMBRE_SISTEMA3D[k]).map(k => NOMBRE_SISTEMA3D[k]).join(', ')}` : '');
-      if (pref.axo) { const dd = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(caja, c, pr), titulo: 'Axonometría', sub: `${nomPr} desde el ${nomC}${leyenda(Object.keys(NOMBRE_SISTEMA3D))}`, modo, sombras }); portada = sumar({ dibujo: dd, escala: escalaEnHoja(dd, pref.formato, pref.rotulo) }); }
+      if (pref.axo) { const dd = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(caja, c, pr), titulo: 'Axonometría', sub: `${nomPr} desde el ${nomC}${leyenda(Object.keys(NOMBRE_SISTEMA3D))}`, modo, sombras }); portada = sumar({ dibujo: dd, escala: escalaHoja(dd) }); }
       if (pref.aerea) sumar({ dibujo: L.dibujoLineas(raiz, { camara: L.camaraAerea(caja, c), titulo: 'Perspectiva aérea', sub: `Desde el ${nomC}`, extras: L.veredaPara(caja, 6), recuadro: true, modo, sombras }), escala: 0 });
       if (pref.peaton) sumar({ dibujo: L.dibujoLineas(raiz, { camara: L.camaraPeaton(caja, c), titulo: 'Perspectiva de planta baja', sub: 'Desde la vereda, con el ojo a 1,60 m', extras: L.veredaPara(caja), recuadro: true, modo, sombras }), escala: 0 });
       if (pref.plantaPersp) {
@@ -232,7 +250,7 @@ export function abrirPlanos() {
       if (pref.sistemas) {
         const grupos: [string, string[]][] = [['Estructura de hormigón', ['Muros']], ['Losas y entrepiso', ['Losas', 'Entrepiso']], ['Fachada', ['Fachada', 'Barandas', 'Techo']], ...(p.exo ? [['Exoesqueleto', ['Exoesqueleto']] as [string, string[]]] : [])];
         const cam = L.camaraAxonometrica(caja, c, pr), ds = grupos.map(([t, cs]) => L.dibujoLineas(raiz, { camara: cam, titulo: `Sistema · ${t}`, sub: `${nomPr} desde el ${nomC}`, capas: new Set(cs), modo: modo === 'lineas' ? 'sistemas' : modo, sombras }));
-        const e0 = Math.max(...ds.map(dd => escalaEnHoja(dd, pref.formato, pref.rotulo))), eS = ESCALAS.find(x => x >= e0 * 2) ?? e0;
+        const e0 = Math.max(...ds.map(dd => escalaHoja(dd))), eS = ESCALAS.find(x => x >= e0 * 2) ?? e0;
         ds.forEach(dd => sumar({ dibujo: dd, escala: eS }));
         void COLOR_SISTEMA;
       }
@@ -253,7 +271,7 @@ export function abrirPlanos() {
     return { piezas: js, portada };
   };
   const fecha = new Date().toLocaleDateString('es-AR');
-  const hojasDe = (r: { piezas: Pieza[]; portada: Pieza | null }) => armarLaminas(r.piezas, pref.formato, { obra: p.nombre, autor: pref.autor || p.alumno || '', fecha, curso: pref.curso || undefined, revision: pref.revision || '0' }, { caratula: pref.caratula !== false, portada: r.portada, rotulo: pref.rotulo, datosObra: datosObra(p) });
+  const hojasDe = (r: { piezas: Pieza[]; portada: Pieza | null }) => armarLaminas(r.piezas, pref.formato, { obra: p.nombre, autor: pref.autor || p.alumno || '', fecha, curso: pref.curso || undefined, revision: pref.revision || '0' }, { caratula: pref.caratula !== false, portada: r.portada, rotulo: pref.rotulo, datosObra: datosObra(p), orientacion: pref.orientacion ?? 'auto' });
   const ver = async () => {
     const r = await armar(); if (!r) return;
     ultimas = r; hojas = hojasDe(r); sucio = false; bVer.classList.remove('primario');

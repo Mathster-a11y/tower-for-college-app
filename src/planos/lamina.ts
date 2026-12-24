@@ -14,8 +14,13 @@ export type Prim =
   | { t: 'imagen'; p0: P; p1: P; jpeg: string; ancho: number; alto: number };
 
 export interface Hoja { ancho: number; alto: number; prims: Prim[]; nombre: string }
-export type Formato = 'A1' | 'A3';
-export const FORMATOS: Record<Formato, { ancho: number; alto: number }> = { A1: { ancho: 841, alto: 594 }, A3: { ancho: 420, alto: 297 } };
+/** las hojas: A1 y A3 apaisadas y en vertical («v»); las verticales sirven para lo alto y angosto (cortes y vistas de una torre) */
+export type Formato = 'A1' | 'A3' | 'A1v' | 'A3v';
+export const FORMATOS: Record<Formato, { ancho: number; alto: number }> = { A1: { ancho: 841, alto: 594 }, A3: { ancho: 420, alto: 297 }, A1v: { ancho: 594, alto: 841 }, A3v: { ancho: 297, alto: 420 } };
+/** la otra orientación de la misma hoja */
+export const girada = (f: Formato): Formato => (f.endsWith('v') ? (f.slice(0, 2) as Formato) : (`${f}v` as Formato));
+/** cómo se orientan las láminas: todas apaisadas, todas verticales o cada grupo como le conviene */
+export type Orientacion = 'horizontal' | 'vertical' | 'auto';
 
 export interface DatosRotulo {
   obra: string; autor: string; curso?: string; fecha: string;
@@ -188,7 +193,9 @@ export type ModoRotulo = 'abajo' | 'columna';
 export interface OpcionesLamina { formato: Formato; escala?: number | null; rotulo?: ModoRotulo }
 const COL_W = 64;
 /** el alto mínimo de los textos según la hoja (en A1 se plotea y se mira de más lejos) */
-export const minTexto = (f: Formato) => (f === 'A1' ? 2.5 : 1.8);
+export const minTexto = (f: Formato) => (f.startsWith('A1') ? 2.5 : 1.8);
+/** la escala que entra en la mejor de las dos orientaciones */
+export const escalaEnHojaAuto = (d: Dibujo, f: Formato, rot: ModoRotulo = 'abajo') => Math.min(escalaEnHoja(d, f, rot), escalaEnHoja(d, girada(f), rot));
 const MARGEN = { izq: 25, der: 10, arr: 10, aba: 10 }, ROT_W = 185, ROT_H = 50, TITULO_H = 16;
 /** la escala (de la serie) con la que el dibujo entra en la hoja, en el mejor lugar */
 export function escalaEnHoja(d: Dibujo, formato: Formato, rot: ModoRotulo = 'abajo'): number {
@@ -254,7 +261,9 @@ export interface Pieza { dibujo: Dibujo; escala: number }
 /** qué dibujos comparten lámina y con qué código: plantas · cimientos y techos · cortes · vistas · detalle · 3D · exo */
 export function grupoDe(d: Dibujo): { clave: string; codigo: string; nombre: string } {
   switch (d.clase) {
+    case 'implantacion': return { clave: 'IM', codigo: 'IM', nombre: 'Implantación' };
     case 'planta': return { clave: 'PL', codigo: 'PL', nombre: 'Plantas' };
+    case 'ampliacion': return { clave: 'AM', codigo: 'AM', nombre: 'Ampliaciones' };
     case 'cimientos': case 'techos': return { clave: 'TC', codigo: 'TC', nombre: 'Cimientos y quinta fachada' };
     case 'corte': return { clave: 'CO', codigo: 'CO', nombre: 'Cortes' };
     case 'vista': return { clave: 'VI', codigo: 'VI', nombre: 'Vistas' };
@@ -324,18 +333,25 @@ export interface LaminaArmada { hoja: Hoja; codigo: string; contenido: string; e
  * Todas las láminas: carátula con el índice (si se pide) y los grupos en orden. Las perspectivas van solas, a toda la
  * hoja. «portada»: un dibujo para la carátula (la axonometría), opcional.
  */
-export function armarLaminas(piezas: Pieza[], formato: Formato, r: Omit<DatosRotulo, 'n' | 'de'>, op: { caratula?: boolean; portada?: Pieza | null; rotulo?: ModoRotulo; datosObra?: string[] } = {}): Hoja[] {
+export function armarLaminas(piezas: Pieza[], formato: Formato, r: Omit<DatosRotulo, 'n' | 'de'>, op: { caratula?: boolean; portada?: Pieza | null; rotulo?: ModoRotulo; datosObra?: string[]; orientacion?: Orientacion } = {}): Hoja[] {
   const rm = op.rotulo ?? 'abajo';
-  const F = FORMATOS[formato];
   const grupos = new Map<string, Pieza[]>();
   piezas.forEach(pz => { const g = grupoDe(pz.dibujo).clave; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g)!.push(pz); });
-  const armadas: { cs: Colocado[] | null; solo?: Pieza; codigo: string }[] = [];
-  grupos.forEach((ps, clave) => {
+  const armadas: { cs: Colocado[] | null; solo?: Pieza; codigo: string; f?: Formato }[] = [];
+  // de lo general a lo particular: implantación, plantas, techos y cimientos, cortes, vistas, ampliaciones, detalle, 3D, exo
+  const ORDEN = ['IM', 'PL', 'TC', 'CO', 'VI', 'AM', 'DE', '3D', 'EX'];
+  [...grupos.entries()].sort((a, b) => ORDEN.indexOf(a[0]) - ORDEN.indexOf(b[0])).forEach(([clave, ps]) => {
     let k = 0;
     const cod = () => `${clave}-${String(++k).padStart(2, '0')}`;
     const sueltas = ps.filter(p => p.dibujo.sinEscala), juntas = ps.filter(p => !p.dibujo.sinEscala);
-    repartir(juntas, formato, rm).forEach(cs => armadas.push({ cs, codigo: cod() }));
-    sueltas.forEach(p => armadas.push({ cs: null, solo: p, codigo: cod() }));
+    // la orientación del grupo: la pedida o, en automático, la que no se pasa de la hoja y usa menos láminas
+    const base = formato.slice(0, 2) as Formato, h = base, v = girada(base);
+    const opciones = op.orientacion === 'vertical' ? [v] : op.orientacion === 'auto' ? [h, v] : [h];
+    const prueba = opciones.map(f => { const hs = repartir(juntas, f, rm), F2 = FORMATOS[f]; const pasa = hs.flat().filter(c => c.y + c.h > F2.alto - MARGEN.arr + 1 || c.x + c.w > F2.ancho - MARGEN.der + 1).length; return { f, hs, costo: pasa * 100 + hs.length }; });
+    const mejor = prueba.reduce((m, x) => (x.costo < m.costo ? x : m));
+    mejor.hs.forEach(cs => armadas.push({ cs, codigo: cod(), f: mejor.f }));
+    // una perspectiva sola: en la orientación de su imagen (alta, vertical)
+    sueltas.forEach(p => { const c = cajaDibujo(p.dibujo), alta = (c.y1 - c.y0) > (c.x1 - c.x0) * 1.15; armadas.push({ cs: null, solo: p, codigo: cod(), f: op.orientacion === 'auto' ? (alta ? girada(formato.slice(0, 2) as Formato) : (formato.slice(0, 2) as Formato)) : op.orientacion === 'vertical' ? girada(formato.slice(0, 2) as Formato) : (formato.slice(0, 2) as Formato) }); });
   });
   const total = armadas.length + (op.caratula ? 1 : 0);
   const hojas: Hoja[] = [];
@@ -345,18 +361,19 @@ export function armarLaminas(piezas: Pieza[], formato: Formato, r: Omit<DatosRot
   if (op.caratula) hojas.push(caratula(formato, r, indice, op.portada ?? null, total, rm, op.datosObra ?? []));
   armadas.forEach((a, i) => {
     const n = i + 1 + (op.caratula ? 1 : 0), datos = { ...r, codigo: a.codigo, n, de: total };
-    if (!a.cs) { hojas.push(lamina(a.solo!.dibujo, { formato, escala: a.solo!.dibujo.sinEscala ? null : a.solo!.escala, rotulo: rm }, datos)); return; }
-    const prims: Prim[] = [marcoHoja(F)];
+    const fH = a.f ?? formato, FH = FORMATOS[fH];
+    if (!a.cs) { hojas.push(lamina(a.solo!.dibujo, { formato: fH, escala: a.solo!.dibujo.sinEscala ? null : a.solo!.escala, rotulo: rm }, datos)); return; }
+    const prims: Prim[] = [marcoHoja(FH)];
     a.cs.forEach(c => {
       const k = 1000 / c.pz.escala, wd = (c.c.x1 - c.c.x0) * k;
       const ox = c.x + Math.max(0, (c.w - wd) / 2);
-      prims.push(...aPapel(c.pz.dibujo, c.pz.escala, ox, c.y, c.c.x0, c.c.y0, minTexto(formato)));
+      prims.push(...aPapel(c.pz.dibujo, c.pz.escala, ox, c.y, c.c.x0, c.c.y0, minTexto(fH)));
       prims.push(...tituloDibujo(c.pz.dibujo, c.pz.escala, ox, c.y - 9));
     });
     const escalas = [...new Set(a.cs.map(c => c.pz.escala))];
     const esc = escalas.length === 1 ? `1:${escalas[0]}` : 'INDICADAS';
-    prims.push(...(rm === 'columna' ? rotuloColumna(F, datos, nombrePlano(a.cs), esc) : rotulo(F.ancho - MARGEN.der, MARGEN.aba, datos, nombrePlano(a.cs), esc)));
-    hojas.push({ ancho: F.ancho, alto: F.alto, prims, nombre: nombrePlano(a.cs) });
+    prims.push(...(rm === 'columna' ? rotuloColumna(FH, datos, nombrePlano(a.cs), esc) : rotulo(FH.ancho - MARGEN.der, MARGEN.aba, datos, nombrePlano(a.cs), esc)));
+    hojas.push({ ancho: FH.ancho, alto: FH.alto, prims, nombre: nombrePlano(a.cs) });
   });
   return hojas;
 }

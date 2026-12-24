@@ -96,6 +96,8 @@ export interface OpcionesLineas {
   capas?: Set<string>;
   /** mallas que se agregan al dibujo (la vereda y el piso de una perspectiva de planta baja) */
   extras?: THREE.Object3D[];
+  /** líneas finas (las vistas 3D, por defecto): aristas a 0,13 mm y silueta a 0,25 mm, más finas que en los planos */
+  fino?: boolean;
   /** marco alrededor de la imagen (las perspectivas, que se cortan en el borde) */
   recuadro?: boolean;
   /** cómo se rellenan las caras: solo líneas (blanco y negro), sombreado en grises, por sistemas o con los colores del 3D */
@@ -112,7 +114,10 @@ export interface OpcionesLineas {
 
 /** el dibujo de líneas sin ocultas del edificio que cuelga de «raiz», visto desde la cámara */
 export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
-  const W = o.ancho ?? 2400, H = o.alto ?? 1800, cam = o.camara;
+  const cam = o.camara;
+  // el búfer con la misma proporción que la vista (una torre alta, una imagen alta): el lado largo de 2600 px
+  const oc0 = cam as THREE.OrthographicCamera, asp = oc0.isOrthographicCamera ? (oc0.right - oc0.left) / (oc0.top - oc0.bottom) : (cam as THREE.PerspectiveCamera).aspect || 4 / 3;
+  const W = o.ancho ?? Math.round(asp >= 1 ? 2600 : 2600 * asp), H = o.alto ?? Math.round(asp >= 1 ? 2600 / asp : 2600);
   cam.updateMatrixWorld(true); (cam as THREE.PerspectiveCamera).updateProjectionMatrix();
   const tmp = new THREE.Group();
   (o.extras ?? []).forEach(x => { x.traverse(q => { q.userData.capa = 'Extra'; }); tmp.add(x); });
@@ -149,7 +154,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
     if ((pa.z < 0 || pa.z > 1) && (pb.z < 0 || pb.z > 1)) return;
     const L = Math.hypot(pb.x - pa.x, pb.y - pa.y), n = Math.max(1, Math.ceil(L / 1.5));
     let tramo: P[] = [];
-    const cerrar = () => { if (tramo.length >= 2) E.push({ t: 'poli', pts: tramo, cerrada: false, capa: silueta ? 'contorno' : 'vista' }); tramo = []; };
+    const fino = o.fino !== false, cerrar = () => { if (tramo.length >= 2) E.push({ t: 'poli', pts: tramo, cerrada: false, capa: silueta ? (fino ? 'vista' : 'contorno') : (fino ? 'lejos' : 'vista') }); tramo = []; };
     for (let k = 0; k <= n; k++) {
       const p = proy(a.clone().lerp(b, k / n));
       const xi = Math.round(p.x), yi = Math.round(p.y);
@@ -205,14 +210,26 @@ export function camaraAxonometrica(caja: THREE.Box3, cu: Cuadrante, tipo: 'iso' 
   const d = new THREE.Vector3(sx, tipo === 'dimetrica' ? 0.52 : Math.SQRT2 * Math.tan(Math.atan(1 / Math.SQRT2)), sz).normalize();
   const cam = new THREE.OrthographicCamera(-R, R, R * 0.75, -R * 0.75, 0.1, R * 8);
   cam.position.copy(c).addScaledVector(d, R * 3); cam.up.set(0, 1, 0); cam.lookAt(c);
+  encuadrar(cam, caja);
   return cam;
+}
+/** el marco de una cámara ortogonal justo a lo que ocupa la caja en la vista (con un 4 % de aire): nada se corta */
+export function encuadrar(cam: THREE.OrthographicCamera, caja: THREE.Box3, aire = 0.04) {
+  cam.updateMatrixWorld(true);
+  const inv = cam.matrixWorldInverse, xs: number[] = [], ys: number[] = [];
+  for (const x of [caja.min.x, caja.max.x]) for (const y of [caja.min.y, caja.max.y]) for (const z of [caja.min.z, caja.max.z]) { const q = new THREE.Vector3(x, y, z).applyMatrix4(inv); xs.push(q.x); ys.push(q.y); }
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), mx = (x1 - x0) * aire, my = (y1 - y0) * aire;
+  cam.left = x0 - mx; cam.right = x1 + mx; cam.bottom = y0 - my; cam.top = y1 + my; cam.zoom = 1;
+  cam.updateProjectionMatrix();
 }
 /** perspectiva aérea: de un cuadrante, a 28° de altura, que entra la torre entera */
 export function camaraAerea(caja: THREE.Box3, cu: Cuadrante): THREE.PerspectiveCamera {
   const c = caja.getCenter(new THREE.Vector3()), s = caja.getSize(new THREE.Vector3());
   const sx = cu === 'SE' || cu === 'NE' ? 1 : -1, sz = cu === 'SO' || cu === 'SE' ? 1 : -1;
-  const cam = new THREE.PerspectiveCamera(30, 4 / 3, 1, 5000);
-  const dist = (Math.max(s.y, Math.hypot(s.x, s.z)) / 2) / Math.tan((15 * Math.PI) / 180) * 1.15;
+  // (la proporción de la imagen, la de la torre vista: alta y angosta para una torre)
+  const asp = Math.max(0.42, Math.min(1.5, (Math.hypot(s.x, s.z) * 1.25) / (s.y * 0.95 + Math.hypot(s.x, s.z) * 0.45)));
+  const cam = new THREE.PerspectiveCamera(30, asp, 1, 5000);
+  const dist = (Math.max(s.y * 0.95 + Math.hypot(s.x, s.z) * 0.45, Math.hypot(s.x, s.z) / asp) / 2) / Math.tan((15 * Math.PI) / 180) * 1.12;
   const el = (28 * Math.PI) / 180, h = Math.cos(el);
   cam.position.set(c.x + (sx * h * dist) / Math.SQRT2, c.y + Math.sin(el) * dist, c.z + (sz * h * dist) / Math.SQRT2);
   cam.lookAt(c);
