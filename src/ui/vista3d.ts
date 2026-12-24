@@ -18,7 +18,7 @@ import { suavizar } from './suave3d';
 import { bloqueHastaPiel, cortarEnBloques, cortarEnLosas, dentroPoligono, distanciaBorde, type Bloque, type LosaCorte } from '../engine/cortePiel';
 import { limpiar, triangular } from '../engine/interseccion';
 import { medir } from './medidor';
-import { ALTO_BARANDA, COLOR_ACABADO, ESPESOR_ANTEPECHO, tramosBaranda } from '../engine/barandas';
+import { ALTO_BARANDA, antepecho, COLOR_ACABADO, ESPESOR_ANTEPECHO, tramosBaranda } from '../engine/barandas';
 import { circuloFino, discretizarCurva } from '../engine/curvas';
 import { prepararSecciones } from '../engine/loft';
 import { bandasFachada, calcularPaneleria, COLOR_MARCO, COLOR_VIDRIO, type MarcoCarpinteria } from '../engine/carpinteria';
@@ -645,18 +645,19 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
             if (j === 0 || (j === seq.length - 1 && !t.cerrado)) barra(pm, P(seq[j], h0), P(seq[j], h1), r * 1.2);
           }
         };
-        for (let j = 0; j + 1 < seq.length; j++) {
-          const a = seq[j], b = seq[j + 1];
-          if (tipo === 'hormigon') {
-            // antepecho macizo: la cara de afuera al ras del borde de la losa, «espesor» hacia adentro, con su tapa
-            const e = n.barandas!.espesor ?? ESPESOR_ANTEPECHO, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
-            const ix = (-sg * dy / L) * (e - 0.04), iy = (sg * dx / L) * (e - 0.04);
-            const a2 = { x: a.x + ix, y: a.y + iy }, b2 = { x: b.x + ix, y: b.y + iy };
+        if (tipo === 'hormigon') {
+          // antepecho macizo, una sola pieza: la cara de afuera casi al ras del borde de la losa (con las esquinas
+          // salientes redondeadas o en chanfle), la de adentro «espesor» hacia adentro en inglete, la tapa y las cabezas
+          const e = n.barandas!.espesor ?? ESPESOR_ANTEPECHO, { fuera, dentro } = antepecho(adentro, t.cerrado, Math.max(0.03, e - 0.04), sg, n.barandas!.esquina ?? 'redonda');
+          const m2 = fuera.length, hasta = t.cerrado ? m2 : m2 - 1;
+          for (let j = 0; j < hasta; j++) {
+            const k2 = (j + 1) % m2, a = fuera[j], b = fuera[k2], a2 = dentro[j], b2 = dentro[k2];
             cuad(ph, P(a, 0), P(b, 0), P(b, H), P(a, H)); cuad(ph, P(b2, 0), P(a2, 0), P(a2, H), P(b2, H)); cuad(ph, P(a, H), P(b, H), P(b2, H), P(a2, H));
-            if (!t.cerrado && j === 0) cuad(ph, P(a2, 0), P(a, 0), P(a, H), P(a2, H));
-            if (!t.cerrado && j === seq.length - 2) cuad(ph, P(b, 0), P(b2, 0), P(b2, H), P(b, H));
-            continue;
           }
+          if (!t.cerrado) { cuad(ph, P(dentro[0], 0), P(fuera[0], 0), P(fuera[0], H), P(dentro[0], H)); cuad(ph, P(fuera[m2 - 1], 0), P(dentro[m2 - 1], 0), P(dentro[m2 - 1], H), P(fuera[m2 - 1], H)); }
+        }
+        for (let j = 0; tipo !== 'hormigon' && j + 1 < seq.length; j++) {
+          const a = seq[j], b = seq[j + 1];
           barra(pm, P(a, H), P(b, H), 0.025);                                    // pasamanos
           if (tipo === 'metalica') [0.45 * H, 0.1].forEach(h => barra(pm, P(a, h), P(b, h), 0.012));
           else if (tipo === 'barrotes') barra(pm, P(a, 0.08), P(b, 0.08), 0.015);

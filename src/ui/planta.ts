@@ -3,7 +3,7 @@ import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/abert
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
-import { ACABADOS, ALTO_BARANDA, alternarLado, barandaEnTodo, copiarBarandasARango, ESPESOR_ANTEPECHO, ladoMasCercano, largoBarandas, NOMBRE_ACABADO, NOMBRE_BARANDA, puntosDeLado, TIPOS_BARANDA, tramosBaranda, type AcabadoMetal, type TipoBaranda } from '../engine/barandas';
+import { ACABADOS, ALTO_BARANDA, alternarLado, barandaEnTodo, copiarBarandasARango, ESPESOR_ANTEPECHO, ladoMasCercano, largoBarandas, NOMBRE_ACABADO, NOMBRE_BARANDA, NOMBRE_ESQUINA, puntosDeLado, TIPOS_BARANDA, tramosBaranda, type AcabadoMetal, type EsquinaAntepecho, type TipoBaranda } from '../engine/barandas';
 import { medir } from './medidor';
 import { copiarLosaARango, fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { alinear90, enderezarSilueta } from '../engine/ortogonal';
@@ -1393,6 +1393,11 @@ export function montarPlanta(cont: HTMLElement) {
         esp.setAttribute('aria-label', 'Espesor del antepecho (m)'); esp.style.width = '5em';
         esp.addEventListener('change', () => { const v = +esp.value; if (v > 0 && v <= 0.6) estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.espesor = v; }); });
         fila.append(Object.assign(document.createElement('span'), { textContent: 'espesor' }), esp, Object.assign(document.createElement('span'), { textContent: 'm' }));
+        const eq = document.createElement('select'); eq.setAttribute('aria-label', 'Esquinas del antepecho');
+        (Object.keys(NOMBRE_ESQUINA) as EsquinaAntepecho[]).forEach(q => eq.append(new Option(NOMBRE_ESQUINA[q], q, false, (b?.esquina ?? 'redonda') === q)));
+        eq.title = 'Cómo se remata la esquina de afuera del antepecho: redonda (radio = espesor), en chanfle (a 45°, cortada al espesor) o viva';
+        eq.addEventListener('change', () => estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.esquina = eq.value === 'redonda' ? null : eq.value as EsquinaAntepecho; }));
+        fila.append(Object.assign(document.createElement('span'), { textContent: 'esquinas' }), eq);
       } else {
         const ac = document.createElement('select'); ac.setAttribute('aria-label', 'Terminación del metal');
         ACABADOS.forEach(a => ac.append(new Option(NOMBRE_ACABADO[a], a, false, (b?.acabado ?? 'bronce') === a)));

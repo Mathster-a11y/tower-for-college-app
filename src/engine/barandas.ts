@@ -24,6 +24,8 @@ export type AcabadoMetal = 'bronce' | 'inox' | 'negro' | 'blanco';
 export const ACABADOS: AcabadoMetal[] = ['bronce', 'inox', 'negro', 'blanco'];
 export const NOMBRE_ACABADO: Record<AcabadoMetal, string> = { bronce: 'Bronce', inox: 'Acero inoxidable', negro: 'Negro', blanco: 'Blanco' };
 export const COLOR_ACABADO: Record<AcabadoMetal, string> = { bronce: '#a77a2c', inox: '#b9bec3', negro: '#2b2f33', blanco: '#e9ecee' };
+export type EsquinaAntepecho = 'redonda' | 'chanfle' | 'viva';
+export const NOMBRE_ESQUINA: Record<EsquinaAntepecho, string> = { redonda: 'Redonda', chanfle: 'En chanfle', viva: 'Viva' };
 /** espesor del antepecho de hormigón por defecto (m) */
 export const ESPESOR_ANTEPECHO = 0.15;
 export interface Barandas {
@@ -39,6 +41,8 @@ export interface Barandas {
   acabado?: AcabadoMetal | null;
   /** espesor del antepecho de hormigón (m); vacío = 0,15 */
   espesor?: number | null;
+  /** cómo se remata la esquina de afuera del antepecho de hormigón: redonda (vacío), en chanfle o viva */
+  esquina?: EsquinaAntepecho | null;
 }
 export const ALTO_BARANDA = 1;
 
@@ -132,10 +136,58 @@ export function copiarBarandasARango(p: Proyecto, i: number, z0: number, z1: num
   p.niveles.forEach((n, j) => {
     if (j === i || n.cota < lo || n.cota > hi) return;
     const v = plantaDeNivel(p, j).silueta;
-    if (src.barandas?.todo) { n.barandas = { lados: [], todo: true, alto: src.barandas.alto ?? null, tipo: src.barandas.tipo ?? null, acabado: src.barandas.acabado ?? null, espesor: src.barandas.espesor ?? null }; c++; return; }
+    if (src.barandas?.todo) { n.barandas = { lados: [], todo: true, alto: src.barandas.alto ?? null, tipo: src.barandas.tipo ?? null, acabado: src.barandas.acabado ?? null, espesor: src.barandas.espesor ?? null, esquina: src.barandas.esquina ?? null }; c++; return; }
     const nuevos = v.length === vs.length ? [...lados] : [...new Set(medios.map(m => ladoMasCercano(v, m)).filter(r => r.d < 2).map(r => r.k))].sort((x, y) => x - y);
-    n.barandas = nuevos.length ? { lados: nuevos, alto: src.barandas?.alto ?? null, tipo: src.barandas?.tipo ?? null, acabado: src.barandas?.acabado ?? null, espesor: src.barandas?.espesor ?? null } : null;
+    n.barandas = nuevos.length ? { lados: nuevos, alto: src.barandas?.alto ?? null, tipo: src.barandas?.tipo ?? null, acabado: src.barandas?.acabado ?? null, espesor: src.barandas?.espesor ?? null, esquina: src.barandas?.esquina ?? null } : null;
     c++;
   });
   return c;
+}
+
+/**
+ * El antepecho de hormigón como una sola pieza: la cara de afuera (la línea «ps», con sus esquinas rematadas) y la de
+ * adentro, «e» hacia adentro con las uniones en inglete, punto por punto (las dos listas tienen el mismo largo). En
+ * cada esquina saliente de más de 20° la cara de afuera se redondea con radio «e» o se corta en chanfle a «e» de la
+ * esquina; las entrantes y los tramos de curva (que doblan de a poco) quedan en inglete. «sg»: +1 si el contorno es
+ * antihorario (adentro a la izquierda).
+ */
+export function antepecho(ps: Punto[], cerrado: boolean, e: number, sg: number, esquina: EsquinaAntepecho = 'redonda'): { fuera: Punto[]; dentro: Punto[] } {
+  const n = ps.length;
+  if (n < 2) return { fuera: [...ps], dentro: [...ps] };
+  const dir = (a: Punto, b: Punto) => { const L = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / L, y: (b.y - a.y) / L, L }; };
+  // 1 · la cara de afuera con las esquinas rematadas
+  const fuera: Punto[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = ps[i], prev = i > 0 ? ps[i - 1] : cerrado ? ps[n - 1] : null, sig = i < n - 1 ? ps[i + 1] : cerrado ? ps[0] : null;
+    if (!prev || !sig || esquina === 'viva') { fuera.push(p); continue; }
+    const u = dir(prev, p), w = dir(p, sig);
+    const giro = Math.atan2(u.x * w.y - u.y * w.x, u.x * w.x + u.y * w.y);       // + hacia la izquierda
+    // saliente: dobla hacia adentro (a la izquierda en antihorario)
+    if (Math.abs(giro) < (20 * Math.PI) / 180 || Math.sign(giro) !== Math.sign(sg)) { fuera.push(p); continue; }
+    const lim = Math.min(u.L, w.L) / 2;
+    if (esquina === 'chanfle') {
+      const d = Math.min(e, lim);
+      fuera.push({ x: p.x - u.x * d, y: p.y - u.y * d }, { x: p.x + w.x * d, y: p.y + w.y * d });
+      continue;
+    }
+    // redonda: arco tangente de radio e (o menos, si el lado es corto)
+    const t = Math.min(e * Math.tan(Math.abs(giro) / 2), lim), r = t / Math.tan(Math.abs(giro) / 2);
+    const a0 = { x: p.x - u.x * t, y: p.y - u.y * t };
+    const nx = -u.y * Math.sign(giro), ny = u.x * Math.sign(giro), c = { x: a0.x + nx * r, y: a0.y + ny * r };
+    const k = Math.max(2, Math.ceil(Math.abs(giro) / ((5 * Math.PI) / 180)));
+    const ang0 = Math.atan2(a0.y - c.y, a0.x - c.x);
+    for (let j = 0; j <= k; j++) { const an = ang0 + (giro * j) / k; fuera.push({ x: c.x + r * Math.cos(an), y: c.y + r * Math.sin(an) }); }
+  }
+  // 2 · la cara de adentro: cada punto corrido e hacia adentro, por la bisectriz de sus dos lados (inglete, con tope)
+  const m = fuera.length, dentro: Punto[] = [];
+  const normal = (a: Punto, b: Punto) => { const d = dir(a, b); return { x: -sg * d.y, y: sg * d.x }; };   // hacia adentro
+  for (let i = 0; i < m; i++) {
+    const prev = i > 0 ? fuera[i - 1] : cerrado ? fuera[m - 1] : null, sig = i < m - 1 ? fuera[i + 1] : cerrado ? fuera[0] : null, p = fuera[i];
+    const n1 = prev ? normal(prev, p) : null, n2 = sig ? normal(p, sig) : null;
+    let bx = (n1?.x ?? 0) + (n2?.x ?? 0), by = (n1?.y ?? 0) + (n2?.y ?? 0);
+    const L = Math.hypot(bx, by) || 1; bx /= L; by /= L;
+    const ref = n1 ?? n2!, cos = Math.max(0.33, bx * ref.x + by * ref.y);
+    dentro.push({ x: p.x + (bx * e) / cos, y: p.y + (by * e) / cos });
+  }
+  return { fuera, dentro };
 }
