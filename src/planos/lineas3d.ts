@@ -16,12 +16,12 @@ export const CAPAS_EDIFICIO = new Set(['Losas', 'Muros', 'Fachada', 'Techo', 'Ba
 type V3 = THREE.Vector3;
 
 /** los triángulos del edificio, en coordenadas del mundo (sin lo que el plano de corte saca) */
-function triangulos(raiz: THREE.Object3D, cortes: THREE.Plane[] = []): V3[][] {
+function triangulos(raiz: THREE.Object3D, cortes: THREE.Plane[] = [], capas: Set<string> = CAPAS_EDIFICIO): V3[][] {
   const out: V3[][] = [];
   raiz.updateMatrixWorld(true);
   raiz.traverse(o => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || !m.visible || !CAPAS_EDIFICIO.has(String(o.userData.capa ?? ''))) return;
+    if (!m.isMesh || !m.visible || !(capas.has(String(o.userData.capa ?? '')) || o.userData.capa === 'Extra')) return;
     // (un objeto oculto por un padre no cuenta)
     for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) return;
     const g = m.geometry as THREE.BufferGeometry, pos = g.getAttribute('position'); if (!pos) return;
@@ -87,6 +87,12 @@ export interface OpcionesLineas {
   ancho?: number; alto?: number;
   /** planos de corte: se queda lo del lado positivo de todos */
   cortes?: THREE.Plane[];
+  /** qué capas del 3D entran (por defecto, todo el edificio); «Exoesqueleto» y «Losas» para el exo solo */
+  capas?: Set<string>;
+  /** mallas que se agregan al dibujo (la vereda y el piso de una perspectiva de planta baja) */
+  extras?: THREE.Object3D[];
+  /** marco alrededor de la imagen (las perspectivas, que se cortan en el borde) */
+  recuadro?: boolean;
   /** polígonos sobre el plano de corte (en el mundo) que se rellenan: lo cortado */
   poche?: V3[][];
   /** ortogonal: 1 unidad del mundo = 1 m del dibujo (axonometría a escala); en perspectiva, sin escala */
@@ -97,7 +103,9 @@ export interface OpcionesLineas {
 export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   const W = o.ancho ?? 2400, H = o.alto ?? 1800, cam = o.camara;
   cam.updateMatrixWorld(true); (cam as THREE.PerspectiveCamera).updateProjectionMatrix();
-  const tris = triangulos(raiz, o.cortes);
+  const tmp = new THREE.Group();
+  (o.extras ?? []).forEach(x => { x.traverse(q => { q.userData.capa = 'Extra'; }); tmp.add(x); });
+  const tris = [...triangulos(raiz, o.cortes, o.capas), ...(o.extras?.length ? triangulos(tmp, o.cortes) : [])];
   // 1 · el búfer de profundidad (las mismas mallas, recortadas, en una escena aparte)
   const geo = new THREE.BufferGeometry(), arr = new Float32Array(tris.length * 9);
   tris.forEach((t, i) => t.forEach((p, k) => { arr[i * 9 + k * 3] = p.x; arr[i * 9 + k * 3 + 1] = p.y; arr[i * 9 + k * 3 + 2] = p.z; }));
@@ -145,6 +153,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   (o.poche ?? []).forEach(pol => { const pts = pol.map(p => { const q = proy(p); return aDib(q.x, q.y); }); if (pts.length >= 3) E.push({ t: 'area', pts, relleno: 'macizo', capa: 'corte' }); });
   // las líneas cortas sueltas (ruido de un píxel) no se dibujan; las polilíneas se simplifican
   const limpias = E.filter(e => e.t !== 'poli' || e.pts.length > 2 || Math.hypot(e.pts[1].x - e.pts[0].x, e.pts[1].y - e.pts[0].y) > 2.5 * kx).map(e => (e.t === 'poli' ? { ...e, pts: simplificar(e.pts, kx * 0.4) } : e));
+  if (o.recuadro) limpias.push({ t: 'poli', pts: [aDib(0, 0), aDib(W, 0), aDib(W, H), aDib(0, H)], cerrada: true, capa: 'vista' });
   return { titulo: o.titulo, sub: o.sub, entidades: limpias, norte: null, clase: 'imagen', sinEscala: !orto };
 }
 
@@ -210,4 +219,32 @@ export function camaraPlantaPerspectivada(caja: THREE.Box3, zc: number): THREE.P
   cam.position.set(c.x - h * 0.5, zc + Math.sin(el) * dist, c.z + h * 0.87);
   cam.lookAt(new THREE.Vector3(c.x, zc - 1.2, c.z));
   return cam;
+}
+
+/** la vereda y el piso alrededor de la planta baja (para las perspectivas): un plano a −0,15 y el cordón de la vereda */
+export function veredaPara(caja: THREE.Box3, ancho = 4): THREE.Object3D[] {
+  const s = caja.getSize(new THREE.Vector3()), c = caja.getCenter(new THREE.Vector3()), y0 = Math.max(caja.min.y, 0);
+  const vereda = new THREE.Mesh(new THREE.BoxGeometry(s.x + 2 * ancho, 0.15, s.z + 2 * ancho), new THREE.MeshBasicMaterial());
+  vereda.position.set(c.x, y0 - 0.075, c.z);
+  const calle = new THREE.Mesh(new THREE.BoxGeometry(s.x + 2 * ancho + 40, 0.02, s.z + 2 * ancho + 40), new THREE.MeshBasicMaterial());
+  calle.position.set(c.x, y0 - 0.16, c.z);
+  return [vereda, calle];
+}
+
+/** las barras del exoesqueleto del 3D (cilindros de la capa «Exoesqueleto»): extremos en planta, radio, color y clase */
+export function barrasDel3D(raiz: THREE.Object3D): import('./exoPlano').BarraExo[] {
+  const out: import('./exoPlano').BarraExo[] = [];
+  raiz.updateMatrixWorld(true);
+  raiz.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || o.userData.capa !== 'Exoesqueleto') return;
+    const g = m.geometry as THREE.CylinderGeometry;
+    if (g.type !== 'CylinderGeometry') return;
+    const h = g.parameters.height, A = new THREE.Vector3(0, -h / 2, 0).applyMatrix4(m.matrixWorld), B = new THREE.Vector3(0, h / 2, 0).applyMatrix4(m.matrixWorld);
+    const esc = new THREE.Vector3(); m.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), esc);
+    const nom = (m.name || '').toLowerCase(), clase = nom.startsWith('columna') ? 'columna' : nom.startsWith('diagonal') ? 'diagonal' : nom.startsWith('viga') ? 'viga' : nom.startsWith('anillo') ? 'anillo' : 'barra';
+    const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+    out.push({ a: { x: A.x, y: -A.z, z: A.y }, b: { x: B.x, y: -B.z, z: B.y }, r: g.parameters.radiusTop * esc.x, clase, color: mat?.color ? '#' + mat.color.getHexString() : undefined, nombre: m.name });
+  });
+  return out;
 }

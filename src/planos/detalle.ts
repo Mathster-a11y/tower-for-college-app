@@ -19,6 +19,7 @@ import { ladoMasCercano, ladosValidos, ALTO_BARANDA, ESPESOR_ANTEPECHO, NOMBRE_B
 import { vigasDe, enCota, ejeViga } from '../engine/entrepiso';
 import { gruposDePlantas } from './generar';
 import { fm, nombreCorto, type Dibujo, type Entidad, type NombreCapa, type P, type Relleno } from './dibujo';
+import { interseccion } from '../engine/poligonos';
 
 /** las medidas habituales de lo que el modelo no guarda (m) */
 export const DETALLE = {
@@ -43,10 +44,16 @@ export function puntoDelCorte(p: Proyecto, i: number): P {
   return q ?? ps.reduce((m, x) => (x.y < m.y ? x : m), ps[0]);
 }
 
-export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
+/** los detalles ampliados del corte de fachada (1:5): el pie de la carpintería, su dintel y el parapeto de la azotea */
+export type Ampliado = 'umbral' | 'dintel' | 'parapeto';
+const NOMBRE_AMPLIADO: Record<Ampliado, string> = { umbral: 'Detalle 1 · Umbral', dintel: 'Detalle 2 · Dintel', parapeto: 'Detalle 3 · Parapeto' };
+
+export function corteFachada(p: Proyecto, o: { escala?: number; ampliado?: Ampliado } = {}): Dibujo {
   const esc = o.escala ?? 20, mm = esc / 1000;          // 1 mm del papel, en metros
   const E: Entidad[] = [], refs: Ref[] = [];
-  const XI = -2.4;                                      // hasta dónde se dibuja el interior
+  // dónde está cada encuentro en el dibujo (para recortar los detalles ampliados)
+  const anclas: Partial<Record<Ampliado, number>> = {};
+  const XI = -2.1;                                      // hasta dónde se dibuja el interior
   const ord = p.niveles.map((n, i) => ({ n, i })).sort((a, b) => a.n.cota - b.n.cota);
   const sobre = ord.filter(x => x.n.cota >= -1e-6);
   const zFondo = ord[0].n.cota, hayS = zFondo < -0.5;
@@ -111,7 +118,7 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
     const ya = Y(r[0]) - 3 * mm, yb = Y(r[1]) + 3 * mm, ym = (ya + yb) / 2, a = 3 * mm;
     E.push({ t: 'poli', pts: [{ x, y: ya }, { x, y: ym - a }, { x: x - a, y: ym - a / 2 }, { x: x + a, y: ym + a / 2 }, { x, y: ym + a }, { x, y: yb }], cerrada: false, capa: 'vista' });
   };
-  const nivel = (z: number, nombre: string, x = XI + 0.25) => { if (z >= zLo - 1e-6 && z <= zHi + 1e-6) E.push({ t: 'nivel', p: { x, y: Y(z) }, valor: z, capa: 'cotas', lado: 'izq', nombre }); };
+  const nivel = (z: number, nombre: string, x = XI + 0.12) => { if (z >= zLo - 1e-6 && z <= zHi + 1e-6) E.push({ t: 'nivel', p: { x, y: Y(z) }, valor: z, capa: 'cotas', lado: 'der', nombre }); };
   const cotaV = (za: number, zb: number, x: number) => { const r = recorte(za, zb); if (r && r[1] - r[0] > 0.015) E.push({ t: 'cota', a: { x, y: Y(r[0]) }, b: { x, y: Y(r[1]) }, d: 0, capa: 'cotas', texto: fm(r[1] - r[0]) }); };
 
   // ---- la losa de un nivel (con sus terminaciones o la cubierta) y el cielorraso de abajo
@@ -260,7 +267,7 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
   };
 
   // ================================================================== los tres tramos
-  const G = 18 * mm;                       // el hueco entre tramos
+  const G = 10 * mm;                       // el hueco entre tramos
   const tramos: { nombre: string }[] = [];
   let yTipo: [number, number] = [0, 0];
   const empezar = (za: number, zb: number) => { zLo = za; zHi = zb; z0 = za; };
@@ -268,7 +275,7 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
   const extremosH = () => { quiebreH(zLo, XI - 0.05, 1.0); quiebreH(zHi, XI - 0.05, 1.0); };
 
   // 1 · arranque
-  const ePB = espesorLosaEn(p, zPB), vuelo = Math.max(0.3, Math.min(1.6, (p.fundacion?.b1 ?? 0) / 2 + bordeSur(iPB).q.y));
+  const ePB = espesorLosaEn(p, zPB), vueloReal = Math.max(0.3, (p.fundacion?.b1 ?? 0) / 2 + bordeSur(iPB).q.y), vuelo = Math.min(1.0, vueloReal);
   const zPl = zFondo - TERM, zPlInf = zPl - DETALLE.platea;
   const iSobrePB = arriba(iPB) ?? iPB, zTechoPB = p.niveles[iSobrePB].cota;
   const vereda = (zv: number) => {
@@ -278,10 +285,10 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
   };
   if (!hayS) {
     empezar(zPlInf - DETALLE.limpieza - 0.15, zPB + 1.5); y0 = 0;
-    R(XI, zPlInf, vuelo, zPl, 'hormigon'); ref(`Platea de fundación de hormigón armado (espesor y armadura s/cálculo; se dibuja ${fm(DETALLE.platea)} m), vuelo ${fm(vuelo)} m`, -1.0, zPl - DETALLE.platea / 2);
+    R(XI, zPlInf, vuelo, zPl, 'hormigon'); ref(`Platea de fundación de hormigón armado (espesor y armadura s/cálculo; se dibuja ${fm(DETALLE.platea)} m), vuelo ${fm(vueloReal)} m${vueloReal > vuelo + 0.01 ? ' (dibujado interrumpido)' : ''}`, -1.0, zPl - DETALLE.platea / 2);
     R(XI, zPlInf - DETALLE.limpieza, vuelo, zPlInf, 'mortero', 'contorno'); ref('Hormigón de limpieza 5 cm sobre suelo compactado', vuelo - 0.4, zPlInf - DETALLE.limpieza / 2);
-    R(XI, zLo, vuelo + 1.0, zPlInf - DETALLE.limpieza, 'tierra', 'terreno');
-    R(vuelo, zPlInf - DETALLE.limpieza, 1.0 + vuelo, zPB - 0.12 - DETALLE.vereda - DETALLE.contrapisoVereda, 'tierra', 'vista');
+    R(XI, zLo, vuelo + 0.4, zPlInf - DETALLE.limpieza, 'tierra', 'terreno');
+    R(vuelo, zPlInf - DETALLE.limpieza, 0.4 + vuelo, zPB - 0.12 - DETALLE.vereda - DETALLE.contrapisoVereda, 'tierra', 'vista');
     R(0, zPl, vuelo, zPB - 0.12 - DETALLE.vereda - DETALLE.contrapisoVereda, 'tierra', 'vista');
     // el piso de PB sobre la platea: film, contrapiso, carpeta y piso
     R(XI, zPl, 0, zPl + 0.004, 'metal', 'contorno'); ref('Film de polietileno 200 µm (barrera de humedad) sobre la platea', -2.0, zPl + 0.002);
@@ -292,18 +299,18 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
     nivel(zPB - 0.12, 'Vereda', 0.8);
   } else {
     // con subsuelos: platea y muro de contención (abajo), un corte, y la losa de PB sobre el muro (arriba)
-    empezar(zPlInf - DETALLE.limpieza - 0.15, zFondo + 1.2); y0 = 0;
+    empezar(zPlInf - DETALLE.limpieza - 0.15, zFondo + 0.8); y0 = 0;
     R(XI, zPlInf, vuelo, zPl, 'hormigon'); ref(`Platea de fundación de hormigón armado (espesor y armadura s/cálculo; se dibuja ${fm(DETALLE.platea)} m)`, -1.0, zPl - DETALLE.platea / 2);
     R(XI, zPlInf - DETALLE.limpieza, vuelo, zPlInf, 'mortero', 'contorno'); ref('Hormigón de limpieza 5 cm sobre suelo compactado', vuelo - 0.4, zPlInf - DETALLE.limpieza / 2);
-    R(XI, zLo, vuelo + 1.0, zPlInf - DETALLE.limpieza, 'tierra', 'terreno');
-    R(vuelo, zPlInf - DETALLE.limpieza, vuelo + 1.0, zHi, 'tierra', 'vista'); R(DETALLE.muroContencion + 0.01, zPl, vuelo, zHi, 'tierra', 'vista');
+    R(XI, zLo, vuelo + 0.4, zPlInf - DETALLE.limpieza, 'tierra', 'terreno');
+    R(vuelo, zPlInf - DETALLE.limpieza, vuelo + 0.4, zHi, 'tierra', 'vista'); R(DETALLE.muroContencion + 0.01, zPl, vuelo, zHi, 'tierra', 'vista');
     R(0, zPl, DETALLE.muroContencion, zHi, 'hormigon'); ref(`Muro de contención de hormigón armado ${cm(DETALLE.muroContencion)} cm (s/cálculo)`, DETALLE.muroContencion / 2, zFondo + 0.6);
     R(DETALLE.muroContencion, zPl, DETALLE.muroContencion + 0.008, zHi, 'metal', 'contorno'); ref('Impermeabilización exterior: membrana asfáltica con lámina drenante y caño de drenaje al pie', DETALLE.muroContencion + 0.004, zFondo + 0.3);
     R(XI, zPl, 0, zFondo - DETALLE.piso, 'mortero', 'contorno'); R(XI, zFondo - DETALLE.piso, 0, zFondo, 'claro', 'contorno');
     ref('Piso del subsuelo: hormigón alisado 2 cm sobre contrapiso armado', -1.2, zFondo - 0.05);
     nivel(zFondo, nombreCorto(p.niveles[ord[0].i].nombre, 14));
     extremosH(); terminar(); tramos.push({ nombre: 'arranque' });
-    empezar(zPB - TERM - ePB - 0.7, zPB + 1.5);
+    empezar(zPB - TERM - ePB - 0.45, zPB + 1.1);
     R(0, zLo, DETALLE.muroContencion, zPB - TERM, 'hormigon'); R(DETALLE.muroContencion, zLo, DETALLE.muroContencion + 0.008, zPB - 0.12 - 0.2, 'metal', 'contorno');
     R(DETALLE.muroContencion + 0.01, zLo, 1.0, zPB - 0.12 - DETALLE.vereda - DETALLE.contrapisoVereda, 'tierra', 'vista');
     losa(iPB, { finPiso: -0.12, cielorraso: true });
@@ -327,10 +334,12 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
       barandaEn(iTipo); if (nP === 1) barandaEn(iTipoArr);
       nivel(z, `NPT ${nombreCorto(p.niveles[iTipo].nombre, 10)}`); nivel(zt, nP > 1 ? 'NPT piso siguiente' : `NPT ${nombreCorto(p.niveles[iTipoArr].nombre, 10)}`);
       [[zcT, ziT], [ziT, zsT]].forEach(([a, b]) => cotaV(a, b, XI - 0.2));
+      if (z >= zLo && z <= zHi) anclas.umbral = Y(z);
+      if (ziT >= zLo && ziT <= zHi) anclas.dintel = Y(ziT);
     };
-    const libre = zcT - z, zA0 = z - TERM - eT - DETALLE.plenoCielorraso - 0.25, zB1 = zt + 0.25;
+    const libre = zcT - z, zA0 = z - TERM - eT - DETALLE.plenoCielorraso - 0.15, zB1 = zt + 0.18;
     // si el piso es alto, la carpintería se interrumpe a media altura (se dibujan el pie y el dintel)
-    const partir = libre > 2.0, corteA = z + 0.85, corteB = zcT - 0.6;
+    const partir = libre > 1.8, corteA = z + 0.7, corteB = zcT - 0.45;
     let yPie = 0;
     if (partir) {
       empezar(zA0, corteA); const yz = Y(z); todo(); yTipo = [Y(zLo), 0]; extremosH(); quiebreV(XI, zLo, zHi); yPie = yz;
@@ -347,9 +356,10 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
   // 3 · coronamiento
   {
     const zA = zTope, eA = espesorLosaEn(p, zA), iDebajo = ord[ord.length - 2]?.i ?? iPB;
-    empezar(zA - TERM - eA - DETALLE.plenoCielorraso - 0.6, zA + DETALLE.parapeto + 0.25);
+    empezar(zA - TERM - eA - DETALLE.plenoCielorraso - 0.35, zA + DETALLE.parapeto + 0.15);
     const c = carpinteria(iDebajo, zA);
     const r = losa(iTope, { cubierta: true, finPiso: -0.15, cielorraso: true }); void c;
+    anclas.parapeto = Y(zA);
     const b = baranda(iTope), alto = b?.alto ?? DETALLE.parapeto, esp = b?.tipo === 'hormigon' ? b.espesor ?? ESPESOR_ANTEPECHO : 0.15;
     if (!b || b.tipo === 'hormigon') {
       R(-esp, r.zi, 0, zA + alto, 'hormigon');
@@ -365,10 +375,17 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
     extremosH(); quiebreV(XI, zLo, zHi); terminar(); tramos.push({ nombre: 'coronamiento' });
   }
 
+  // ================================================================== los detalles ampliados (1:5)
+  if (o.ampliado) {
+    const y = anclas[o.ampliado] ?? 0, ven = o.ampliado === 'umbral' ? { x0: -0.75, x1: 0.35, y0: y - 0.5, y1: y + 0.3 }
+      : o.ampliado === 'dintel' ? { x0: -0.75, x1: 0.35, y0: y - 0.5, y1: y + 0.55 } : { x0: -0.55, x1: 0.3, y0: y - 0.55, y1: y + 1.4 };
+    return ampliar(E, refs, ven, NOMBRE_AMPLIADO[o.ampliado], esc);
+  }
+
   // ================================================================== referencias numeradas con su tabla
   // iguales textos, un mismo número; las burbujas en una columna a la derecha, separadas, con su línea de referencia
   const textos: string[] = [], nro = (s: string) => { let k = textos.indexOf(s); if (k < 0) { textos.push(s); k = textos.length - 1; } return k + 1; };
-  const rb = 2.6 * mm, xB = 1.0 + 0.25 + 12 * mm;
+  const rb = 2.6 * mm, xB = 1.0 + 0.1 + 8 * mm;
   // (los números van en el orden en que se leen: de arriba hacia abajo)
   refs.sort((a, b) => b.p.y - a.p.y);
   const ordenadas = refs.map(r => ({ ...r, n: nro(r.s) })).sort((a, b) => a.p.y - b.p.y);
@@ -387,21 +404,65 @@ export function corteFachada(p: Proyecto, o: { escala?: number } = {}): Dibujo {
     E.push({ t: 'texto', p: { x: xB, y: yb - 1.1 * mm }, s: String(r.n), alto: 2.5, capa: 'textos', ancla: 'medio' });
   });
   // la tabla de referencias, a la derecha de las burbujas, arriba
-  const yTop = y0 - G, xT = xB + rb + 10 * mm, paso = 4.6 * mm;
+  const yTop = y0 - G, xT = xB + rb + 6 * mm, paso = 3.9 * mm;
   E.push({ t: 'texto', p: { x: xT, y: yTop - 4 * mm }, s: 'REFERENCIAS', alto: 3.5, capa: 'textos', negrita: true });
   let renglon = 0;
   textos.forEach((s, k) => {
     // los textos largos se parten en renglones de ~72 caracteres
     const ren: string[] = []; let lin = '';
-    s.split(' ').forEach(w => { if ((lin + ' ' + w).trim().length > 72) { ren.push(lin.trim()); lin = w; } else lin += ' ' + w; }); if (lin.trim()) ren.push(lin.trim());
+    s.split(' ').forEach(w => { if ((lin + ' ' + w).trim().length > 50) { ren.push(lin.trim()); lin = w; } else lin += ' ' + w; }); if (lin.trim()) ren.push(lin.trim());
     const yk = yTop - 10 * mm - renglon * paso;
     E.push({ t: 'texto', p: { x: xT + 4 * mm, y: yk }, s: `${k + 1}`, alto: 2.5, capa: 'textos', ancla: 'fin', negrita: true });
-    ren.forEach((t, j) => E.push({ t: 'texto', p: { x: xT + 7 * mm, y: yk - j * paso }, s: t, alto: 2.5, capa: 'textos' }));
+    ren.forEach((t, j) => E.push({ t: 'texto', p: { x: xT + 6 * mm, y: yk - j * paso }, s: t, alto: 2.2, capa: 'textos' }));
     renglon += ren.length + 0.3;
   });
-  E.push({ t: 'texto', p: { x: xT, y: yTop - 12 * mm - (renglon + 1) * paso }, s: 'Medidas en metros. Lo que el modelo no define (terminaciones, cubierta, cielorraso, platea) va con medidas habituales.', alto: 2, capa: 'textos' });
-  E.push({ t: 'texto', p: { x: xT, y: yTop - 12 * mm - (renglon + 2) * paso }, s: 'Tramos de abajo hacia arriba: arranque, piso tipo y coronamiento, cada uno en el borde de su losa.', alto: 2, capa: 'textos' });
+  ['Medidas en metros. Lo que el modelo no define', '(terminaciones, cubierta, cielorraso, platea)', 'va con medidas habituales.', 'Tramos de abajo hacia arriba: arranque,', 'piso tipo y coronamiento.']
+    .forEach((t, k) => E.push({ t: 'texto', p: { x: xT, y: yTop - 12 * mm - (renglon + 1 + k * 0.9) * paso }, s: t, alto: 2, capa: 'textos' }));
   // rótulos de cada tramo
   void tramos;
-  return { titulo: 'Corte de fachada', sub: `Detalle constructivo por la fachada sur · piso tipo: ${nombreCorto(p.niveles[iTipo].nombre, 14)}`, entidades: E, escala: esc, norte: null, clase: 'detalle' };
+  return { titulo: 'Corte de fachada', sub: `Detalle constructivo por la fachada sur (CF en la planta tipo y en el corte B-B) · piso tipo: ${nombreCorto(p.niveles[iTipo].nombre, 14)}`, entidades: E, escala: esc, norte: null, clase: 'detalle' };
+}
+
+/**
+ * Un detalle ampliado: lo del corte de fachada que cae en la ventana, recortado, con un marco de detalle y las
+ * referencias escritas al lado (línea de referencia y texto; a 1:5 no hacen falta números).
+ */
+function ampliar(E: Entidad[], refs: Ref[], v: { x0: number; x1: number; y0: number; y1: number }, titulo: string, esc: number): Dibujo {
+  const mm = esc / 1000, out: Entidad[] = [], adentro = (q: P) => q.x >= v.x0 && q.x <= v.x1 && q.y >= v.y0 && q.y <= v.y1;
+  const caja: P[] = [{ x: v.x0, y: v.y0 }, { x: v.x1, y: v.y0 }, { x: v.x1, y: v.y1 }, { x: v.x0, y: v.y1 }];
+  /** recorte de un segmento a la ventana (Liang–Barsky) */
+  const segmento = (a: P, b: P): [P, P] | null => {
+    let t0 = 0, t1 = 1; const dx = b.x - a.x, dy = b.y - a.y;
+    for (const [pp, q] of [[-dx, a.x - v.x0], [dx, v.x1 - a.x], [-dy, a.y - v.y0], [dy, v.y1 - a.y]] as [number, number][]) {
+      if (Math.abs(pp) < 1e-12) { if (q < 0) return null; continue; }
+      const r = q / pp; if (pp < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+    }
+    return [{ x: a.x + dx * t0, y: a.y + dy * t0 }, { x: a.x + dx * t1, y: a.y + dy * t1 }];
+  };
+  E.forEach(e => {
+    if (e.t === 'linea') { const s = segmento(e.a, e.b); if (s) out.push({ ...e, a: s[0], b: s[1] }); }
+    else if (e.t === 'poli') { for (let k = 0; k + 1 < e.pts.length + (e.cerrada ? 1 : 0); k++) { const s = segmento(e.pts[k], e.pts[(k + 1) % e.pts.length]); if (s) out.push({ t: 'linea', a: s[0], b: s[1], capa: e.capa }); } }
+    else if (e.t === 'area') {
+      const r = interseccion([e.pts.map(q => [q.x, q.y] as [number, number])], [caja.map(q => [q.x, q.y] as [number, number])]);
+      (r ?? []).forEach(poly => out.push({ ...e, pts: poly[0].slice(0, -1).map(([x, y]) => ({ x, y })), huecos: undefined }));
+    } else if (e.t === 'circulo') { if (adentro(e.c)) out.push(e); }
+    else if (e.t === 'nivel') { if (adentro(e.p)) out.push(e); }
+    else if (e.t === 'cota') { if (adentro(e.a) && adentro(e.b)) out.push(e); }
+  });
+  // el marco del detalle
+  out.push({ t: 'poli', pts: caja, cerrada: true, capa: 'vista' });
+  // las referencias que caen adentro, escritas a la derecha, de arriba hacia abajo y separadas
+  const vistas = new Set<string>(), lista = refs.filter(r => adentro(r.p) && !vistas.has(r.s) && (vistas.add(r.s), true)).sort((a, b) => b.p.y - a.p.y);
+  const xT = v.x1 + 8 * mm, paso = 3.6 * mm;
+  let yUlt = Infinity;
+  lista.forEach(r => {
+    const ren: string[] = []; let lin = '';
+    r.s.split(' ').forEach(w => { if ((lin + ' ' + w).trim().length > 48) { ren.push(lin.trim()); lin = w; } else lin += ' ' + w; }); if (lin.trim()) ren.push(lin.trim());
+    const yb = Math.min(r.p.y, yUlt - paso * 1.4);
+    yUlt = yb - (ren.length - 1) * paso;
+    out.push({ t: 'circulo', c: r.p, r: 0.6 * mm, capa: 'textos', relleno: 'macizo' });
+    out.push({ t: 'poli', pts: [r.p, { x: v.x1 + 2 * mm, y: yb }, { x: xT - 1 * mm, y: yb }], cerrada: false, capa: 'cotas' });
+    ren.forEach((t, j) => out.push({ t: 'texto', p: { x: xT, y: yb - 0.9 * mm - j * paso }, s: t, alto: 2.2, capa: 'textos' }));
+  });
+  return { titulo, sub: 'Ampliación del corte de fachada', entidades: out, escala: esc, norte: null, clase: 'detalle' };
 }

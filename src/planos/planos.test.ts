@@ -25,11 +25,14 @@ describe('planos de arquitectura', () => {
     expect(ds.length).toBe(g.length + 1 + 2 + 4 + 1);
     // la planta tiene muros cortados rellenos y cotas
     const pl = plantaArq(p, g[1].i);
-    expect(pl.entidades.some(e => e.t === 'area' && e.relleno === 'macizo')).toBe(true);
+    expect(pl.entidades.some(e => e.t === 'area' && e.relleno === 'estructura')).toBe(true);
+    expect(plantaArq(p, g[1].i, 'x', { relleno: 'macizo' }).entidades.some(e => e.t === 'area' && e.relleno === 'macizo')).toBe(true);
     expect(pl.entidades.filter(e => e.t === 'cota').length).toBeGreaterThanOrEqual(2);
     // el corte: losas cortadas, terreno y un nivel por losa
     const co = corteArq(p, 'x', 0, 'Corte A-A');
-    expect(co.entidades.filter(e => e.t === 'nivel').length).toBe(p.niveles.length);
+    // (no todos los niveles llevan rótulo: PB, extremos, cambios y uno cada 5)
+    const nn = co.entidades.filter(e => e.t === 'nivel').length;
+    expect(nn).toBeGreaterThanOrEqual(3); expect(nn).toBeLessThanOrEqual(p.niveles.length);
     expect(co.entidades.some(e => e.capa === 'terreno')).toBe(true);
   });
   it('PDF y DXF: bien formados, una página por lámina, a la escala que entra', () => {

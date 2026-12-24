@@ -41,7 +41,7 @@ export type NombreCapa = keyof typeof CAPAS;
  * relleno de un área: «macizo» (el poché de lo cortado a escala chica, gris oscuro), «hormigon» (rayado a 45° de la
  * IRAM para el hormigón, a escala grande), «tierra» (rayado del terreno), «vidrio» (gris muy claro) o nada
  */
-export type Relleno = 'macizo' | 'hormigon' | 'tierra' | 'vidrio' | 'claro' | 'mortero' | 'aislacion' | 'ceramico' | 'metal' | 'yeso' | null;
+export type Relleno = 'macizo' | 'hormigon' | 'estructura' | 'tierra' | 'vidrio' | 'claro' | 'sombra' | 'mortero' | 'aislacion' | 'ceramico' | 'metal' | 'yeso' | null;
 /**
  * cómo se pinta cada relleno (rayados de materiales en corte, como en la IRAM 4507): un gris de fondo y rayas a un
  * ángulo cada «paso» mm de papel. Hormigón a 45°; tierra a 45°, fino; mortero y contrapiso a 135°; aislación
@@ -49,16 +49,20 @@ export type Relleno = 'macizo' | 'hormigon' | 'tierra' | 'vidrio' | 'claro' | 'm
  */
 export const PATRONES: Record<Exclude<Relleno, null>, { gris?: number; rayas?: { ang: number; paso: number }[] }> = {
   macizo: { gris: 0.32 }, vidrio: { gris: 0.93 }, claro: { gris: 0.86 }, yeso: { gris: 0.9 }, metal: { gris: 0.12 },
-  hormigon: { rayas: [{ ang: 45, paso: 2 }] }, tierra: { rayas: [{ ang: 45, paso: 1.2 }] },
+  hormigon: { rayas: [{ ang: 45, paso: 2 }] },
+  // la estructura de hormigón cortada en plantas y cortes: gris medio con el rayado del hormigón (se lee a 1:50 y a 1:500)
+  estructura: { gris: 0.62, rayas: [{ ang: 45, paso: 1.1 }] }, sombra: { gris: 0.8 }, tierra: { rayas: [{ ang: 45, paso: 1.2 }] },
   mortero: { rayas: [{ ang: 135, paso: 1.6 }] }, aislacion: { rayas: [{ ang: 45, paso: 1.1 }, { ang: 135, paso: 1.1 }] },
   ceramico: { rayas: [{ ang: 45, paso: 0.8 }] },
 };
 
+/** un color (#rrggbb) para lo que no es blanco y negro: los esfuerzos del exo (rojo tracción, azul compresión) */
+export type Color = string;
 export type Entidad =
-  | { t: 'linea'; a: P; b: P; capa: NombreCapa }
-  | { t: 'poli'; pts: P[]; cerrada: boolean; capa: NombreCapa }
-  | { t: 'area'; pts: P[]; huecos?: P[][]; relleno: Relleno; capa: NombreCapa; borde?: boolean }
-  | { t: 'circulo'; c: P; r: number; capa: NombreCapa; relleno?: Relleno }
+  | { t: 'linea'; a: P; b: P; capa: NombreCapa; color?: Color }
+  | { t: 'poli'; pts: P[]; cerrada: boolean; capa: NombreCapa; color?: Color }
+  | { t: 'area'; pts: P[]; huecos?: P[][]; relleno: Relleno; capa: NombreCapa; borde?: boolean; color?: Color }
+  | { t: 'circulo'; c: P; r: number; capa: NombreCapa; relleno?: Relleno; color?: Color }
   /** texto: alto en el papel (mm), así se lee igual a cualquier escala */
   | { t: 'texto'; p: P; s: string; alto: number; capa: NombreCapa; ancla?: 'inicio' | 'medio' | 'fin'; rot?: number; negrita?: boolean }
   /** cota alineada de a a b, corrida «d» (m) hacia su izquierda; el texto es la medida en metros */
@@ -66,7 +70,7 @@ export type Entidad =
   /** nivel: el triángulo con la cota (+3,50) en el punto p */
   | { t: 'nivel'; p: P; valor: number; capa: NombreCapa; lado?: 'izq' | 'der'; nombre?: string };
 
-export type ClaseDibujo = 'planta' | 'corte' | 'vista' | 'techos' | 'cimientos' | 'detalle' | 'imagen';
+export type ClaseDibujo = 'planta' | 'corte' | 'vista' | 'techos' | 'cimientos' | 'detalle' | 'imagen' | 'exo';
 export interface Dibujo {
   titulo: string;
   clase?: ClaseDibujo;
@@ -79,6 +83,8 @@ export interface Dibujo {
   sinEscala?: boolean;
   /** flecha de norte (ángulo en grados, 90 = arriba) */
   norte?: number | null;
+  /** la cota y (m) que se alinea con la de los demás dibujos de la fila de una lámina (el terreno de las vistas) */
+  ref?: number;
 }
 
 /** la caja que ocupa un dibujo (m), con las cotas y textos aproximados */
@@ -89,7 +95,15 @@ export function cajaDibujo(d: Dibujo): { x0: number; y0: number; x1: number; y1:
     if (e.t === 'linea') { pt(e.a); pt(e.b); }
     else if (e.t === 'poli' || e.t === 'area') e.pts.forEach(pt);
     else if (e.t === 'circulo') { pt({ x: e.c.x - e.r, y: e.c.y - e.r }); pt({ x: e.c.x + e.r, y: e.c.y + e.r }); }
-    else if (e.t === 'texto' || e.t === 'nivel') pt(e.p);
+    else if (e.t === 'texto') {
+      // el texto ocupa su ancho en el papel: en metros, a la escala del dibujo
+      const w = anchoTextoMm(e.s, e.alto, !!e.negrita) * (d.escala ?? 100) / 1000, h = e.alto * (d.escala ?? 100) / 1000;
+      const rot = Math.abs(e.rot ?? 0) > 45;
+      const x0t = e.ancla === 'medio' ? -w / 2 : e.ancla === 'fin' ? -w : 0;
+      if (rot) { pt({ x: e.p.x - h, y: e.p.y + x0t }); pt({ x: e.p.x + h, y: e.p.y + x0t + w }); }
+      else { pt({ x: e.p.x + x0t, y: e.p.y }); pt({ x: e.p.x + x0t + w, y: e.p.y + h }); }
+    }
+    else if (e.t === 'nivel') { const k = (d.escala ?? 100) / 1000; pt(e.p); pt({ x: e.p.x + (e.lado === 'izq' ? -1 : 1) * (e.nombre ? 26 : 18) * k, y: e.p.y + 3.5 * k }); }
     else if (e.t === 'cota') { const L = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) || 1, nx = -(e.b.y - e.a.y) / L, ny = (e.b.x - e.a.x) / L; pt(e.a); pt(e.b); pt({ x: e.a.x + nx * e.d, y: e.a.y + ny * e.d }); pt({ x: e.b.x + nx * e.d, y: e.b.y + ny * e.d }); }
   });
   if (!isFinite(x0)) return { x0: 0, y0: 0, x1: 1, y1: 1 };
@@ -97,7 +111,7 @@ export function cajaDibujo(d: Dibujo): { x0: number; y0: number; x1: number; y1:
 }
 
 /** escalas normalizadas (IRAM 4509) para arquitectura */
-export const ESCALAS = [20, 25, 50, 100, 200, 500, 1000, 2000, 2500];
+export const ESCALAS = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500];
 /** la escala más grande de la serie con la que el dibujo entra en el lugar (ancho × alto, mm) */
 export function escalaQueEntra(d: Dibujo, ancho: number, alto: number): number {
   const c = cajaDibujo(d), w = (c.x1 - c.x0) * 1000, h = (c.y1 - c.y0) * 1000;

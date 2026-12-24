@@ -10,7 +10,9 @@ const PT = 72 / 25.4;                                  // puntos por milímetro
 const n2 = (x: number) => (Math.round(x * 100) / 100).toString();
 
 /** texto a bytes WinAnsi (Latin-1 casi entero, más las comillas y guiones tipográficos), escapado para un string PDF */
-function winAnsi(s: string): string {
+function winAnsi(s0: string): string {
+  // (letras griegas y signos que la Helvetica WinAnsi no tiene, escritos con letras)
+  const s = s0.replace(/σ/g, 's').replace(/γ/g, 'g').replace(/Δ/g, 'D').replace(/δ/g, 'd').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/□/g, '');
   const mapa: Record<string, number> = { '−': 0x2d, '–': 0x96, '—': 0x97, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '…': 0x85, '•': 0x95, '€': 0x80 };
   let out = '';
   for (const ch of s) {
@@ -22,22 +24,24 @@ function winAnsi(s: string): string {
   return out;
 }
 
+/** «#rrggbb» a «r g b» (0 a 1) */
+const rgb = (h: string) => [1, 3, 5].map(i => n2(parseInt(h.slice(i, i + 2), 16) / 255)).join(' ');
 function trazos(p: Prim): string {
   if (p.t === 'relleno') {
     const anillo = (q: { x: number; y: number }[]) => q.map((v, i) => `${n2(v.x * PT)} ${n2(v.y * PT)} ${i ? 'l' : 'm'}`).join('\n') + '\nh';
-    return `${n2(p.gris)} g\n${[p.pts, ...(p.huecos ?? [])].map(anillo).join('\n')}\nf*`;
+    return `${p.rgb ? rgb(p.rgb) + ' rg' : n2(p.gris) + ' g'}\n${[p.pts, ...(p.huecos ?? [])].map(anillo).join('\n')}\nf*`;
   }
   if (p.t === 'trazo') {
     const g = p.grosor * PT;
     const dash = p.tipo === 'trazos' ? `[${n2(3 * PT)} ${n2(1.5 * PT)}] 0 d` : p.tipo === 'trazo-punto' ? `[${n2(8 * PT)} ${n2(1.2 * PT)} ${n2(0.6 * PT)} ${n2(1.2 * PT)}] 0 d` : '[] 0 d';
     const cam = p.pts.map((v, i) => `${n2(v.x * PT)} ${n2(v.y * PT)} ${i ? 'l' : 'm'}`).join('\n');
-    return `${n2(g)} w\n${dash}\n${n2(p.gris)} G\n${cam}${p.cerrado ? '\nh' : ''}\nS`;
+    return `${n2(g)} w\n${dash}\n${p.rgb ? rgb(p.rgb) + ' RG' : n2(p.gris) + ' G'}\n${cam}${p.cerrado ? '\nh' : ''}\nS`;
   }
   const tam = p.alto * PT * 1.35;                        // el alto de la mayúscula es ~0,72 del cuerpo
   const w = anchoTexto(p.s, p.negrita) * tam, dx = p.ancla === 'medio' ? -w / 2 : p.ancla === 'fin' ? -w : 0;
   const a = (p.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
   const x = p.p.x * PT + c * dx, y = p.p.y * PT + s * dx;
-  return `BT\n/${p.negrita ? 'F2' : 'F1'} ${n2(tam)} Tf\n${n2(p.gris)} g\n${n2(c)} ${n2(s)} ${n2(-s)} ${n2(c)} ${n2(x)} ${n2(y)} Tm\n(${winAnsi(p.s)}) Tj\nET`;
+  return `BT\n/${p.negrita ? 'F2' : 'F1'} ${n2(tam)} Tf\n${p.rgb ? rgb(p.rgb) + ' rg' : n2(p.gris) + ' g'}\n${n2(c)} ${n2(s)} ${n2(-s)} ${n2(c)} ${n2(x)} ${n2(y)} Tm\n(${winAnsi(p.s)}) Tj\nET`;
 }
 
 /** el PDF de varias hojas (bytes) */

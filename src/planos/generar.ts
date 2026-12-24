@@ -1,8 +1,14 @@
 /**
  * Los dibujos de arquitectura que salen del modelo: plantas por nivel (agrupadas en «planta tipo» cuando se repiten),
  * cortes, vistas (las cuatro fachadas), quinta fachada (la planta de techos) y planta de cimientos. Siguen la
- * convención de los planos de arquitectura: lo cortado en línea gruesa y relleno (poché), lo visto más allá en línea
- * fina, lo que está arriba del plano en trazos, ejes en trazo y punto con su burbuja, cotas y niveles con signo.
+ * convención de los planos de arquitectura:
+ *  - lo cortado en línea gruesa y rayado como hormigón (muros, columnas, losas y vigas forman una sola pieza: su
+ *    contorno es uno, y una línea fina marca dónde se encuentran la losa y el muro);
+ *  - lo visto más allá en línea fina, más fina cuanto más lejos; lo que está arriba del plano, en trazos;
+ *  - la grilla de ejes (las guías o, si no hay, los ejes de muros y columnas) con su burbuja, en plantas, cortes y vistas;
+ *  - cotas en cadena (entre ejes, del contorno y totales), niveles con signo, cortes marcados con su flecha;
+ *  - la carpintería con su símbolo (vidrio en dos líneas y montantes), el vidrio y las sombras en las vistas, la
+ *    escala humana (figuras y árboles) y los edificios vecinos en línea fina.
  */
 import type { Proyecto, Muro } from '../engine/modelo';
 import { huecoEn, muroEn, rectangulos, tipoDe } from '../engine/modelo';
@@ -14,23 +20,184 @@ import { espesorLosaEn } from '../engine/losasTipo';
 import { contornoViga, enCota, vigasDe } from '../engine/entrepiso';
 import { tramosBaranda } from '../engine/barandas';
 import { geometriaTecho } from '../engine/techo';
-import { bandasFachada, calcularPaneleria } from '../engine/carpinteria';
-import type { Guia } from '../engine/guias';
+import { bandasFachada, calcularPaneleria, tramoEn } from '../engine/carpinteria';
+import { union } from '../engine/poligonos';
+import type { GuiaRecta } from '../engine/guias';
 import { corteFachada } from './detalle';
-import { cajaDibujo, fm, nombreCorto, type Dibujo, type Entidad, type P } from './dibujo';
+import type { BarraExo } from './exoPlano';
+import { ESCALAS, cajaDibujo, fm, nombreCorto, type Dibujo, type Entidad, type P, type Relleno } from './dibujo';
 
 type Ents = Entidad[];
-const cerrado = (q: P[]) => q;
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 const nivelesOrden = (p: Proyecto) => p.niveles.map((n, i) => ({ n, i })).sort((a, b) => a.n.cota - b.n.cota);
 const zTope = (p: Proyecto) => Math.max(...p.niveles.map(n => n.cota));
 const zFondo = (p: Proyecto) => Math.min(...p.niveles.map(n => n.cota));
 const presente = (m: Muro, z: number, p: Proyecto) => z >= (m.zDesde ?? zFondo(p)) - 1e-6 && z <= (m.zHasta ?? zTope(p)) + 1e-6;
+/** terminaciones sobre la losa y espesor dibujado de la platea (los mismos del corte de fachada) */
+const TERM = 0.12, PLATEA = 1.0, MURO_SS = 0.25;
 
 /** la planta de un muro en una altura h sobre su piso (con sus vanos cortados si los atraviesa) */
 function plantaMuro(m: Muro, hSobrePiso: number): { pts: P[]; huecos?: P[][] }[] {
   if (tipoDe(m) === 'perfil') { const pp = enPlanta(m); return [{ pts: discretizarCurva(pp.v), huecos: (pp.huecos ?? []).map(h => discretizarCurva(h)) }]; }
   return solidosEnAltura(m, hSobrePiso).map(pts => ({ pts }));
+}
+
+export interface OpcionesPlano {
+  escala?: number;
+  /** cómo se rellena la estructura cortada: rayado de hormigón sobre gris (vacío) o relleno oscuro (poché) */
+  relleno?: 'rayado' | 'macizo';
+  /** las barras del exoesqueleto (del 3D) para dibujarlas en plantas, cortes y vistas */
+  exo?: BarraExo[] | null;
+}
+const rellenoEst = (o: OpcionesPlano): Relleno => (o.relleno === 'macizo' ? 'macizo' : 'estructura');
+
+// ------------------------------------------------------------------ geometría común
+/** une polígonos que se tocan o se pisan: una sola pieza con un solo contorno */
+export function unir(ps: { pts: P[]; huecos?: P[][] }[]): { pts: P[]; huecos: P[][] }[] {
+  const ok = ps.filter(q => q.pts.length >= 3);
+  if (!ok.length) return [];
+  const g = ok.map(q => [q.pts.map(v => [v.x, v.y] as [number, number]), ...(q.huecos ?? []).map(h => h.map(v => [v.x, v.y] as [number, number]))]);
+  const r = union(g[0], ...g.slice(1));
+  if (!r) return ok.map(q => ({ pts: q.pts, huecos: q.huecos ?? [] }));
+  const anillo = (a: [number, number][]) => a.slice(0, a.length > 1 && a[0][0] === a[a.length - 1][0] && a[0][1] === a[a.length - 1][1] ? -1 : undefined).map(([x, y]) => ({ x, y }));
+  return r.map(poly => ({ pts: anillo(poly[0]), huecos: poly.slice(1).map(anillo) }));
+}
+const areaPol = (q: P[]) => q.reduce((s, a, i) => { const b = q[(i + 1) % q.length]; return s + a.x * b.y - b.x * a.y; }, 0) / 2;
+/** el contorno corrido d hacia adentro (esquinas en inglete) */
+function haciaAdentro(q0: P[], d: number): P[] {
+  const q = areaPol(q0) < 0 ? [...q0].reverse() : q0, n = q.length;
+  const nor = (a: P, b: P) => { const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return { x: -dy / l, y: dx / l }; };   // normal hacia adentro (antihorario)
+  return q.map((p, i) => {
+    const n1 = nor(q[(i - 1 + n) % n], p), n2 = nor(p, q[(i + 1) % n]);
+    let mx = n1.x + n2.x, my = n1.y + n2.y; const lm = Math.hypot(mx, my) || 1; mx /= lm; my /= lm;
+    const cos = Math.max(0.33, mx * n1.x + my * n1.y);
+    return { x: p.x + (mx * d) / cos, y: p.y + (my * d) / cos };
+  });
+}
+function dentro(q: P, pol: P[]): boolean {
+  let c = false;
+  for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) { const a = pol[i], b = pol[j]; if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c; }
+  return c;
+}
+const distSeg = (q: P, a: P, b: P) => { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(a.x + t * dx - q.x, a.y + t * dy - q.y); };
+/** un punto adentro de la planta y lejos de muros y bordes (para el nivel o un texto) */
+function puntoLibre(sil: P[], estorbos: P[][], prefer: P): P {
+  const xs = sil.map(v => v.x), ys = sil.map(v => v.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  let mejor = prefer, dMejor = -Infinity;
+  for (let i = 1; i < 12; i++) for (let j = 1; j < 12; j++) {
+    const q = { x: x0 + ((x1 - x0) * i) / 12, y: y0 + ((y1 - y0) * j) / 12 };
+    if (!dentro(q, sil)) continue;
+    let d = Infinity;
+    [sil, ...estorbos].forEach(pol => pol.forEach((a, k) => { d = Math.min(d, distSeg(q, a, pol[(k + 1) % pol.length])); }));
+    const sc = Math.min(d, 3) - Math.hypot(q.x - prefer.x, q.y - prefer.y) * 0.05;
+    if (sc > dMejor) { dMejor = sc; mejor = q; }
+  }
+  return mejor;
+}
+
+/** la planta tipo (el grupo más repetido sobre PB): es la del corte de fachada */
+function esTipo(p: Proyecto, i: number): boolean {
+  const g = gruposDePlantas(p).filter(x => p.niveles[x.i].cota > 0.5).sort((a, b) => b.niveles.length - a.niveles.length)[0];
+  return !!g && g.niveles.includes(i);
+}
+/** dónde la recta x = 0 corta la fachada sur (la menor y) */
+function cruceSur(sil: P[]): number | null {
+  let y: number | null = null;
+  sil.forEach((a, k) => { const b = sil[(k + 1) % sil.length]; if ((a.x <= 0) !== (b.x <= 0)) { const t = a.x / (a.x - b.x), yy = a.y + (b.y - a.y) * t; if (y === null || yy < y) y = yy; } });
+  return y;
+}
+
+// ------------------------------------------------------------------ ejes
+/** un eje de la grilla: «x» es la recta x = v (vertical en planta), «y» la recta y = v */
+export interface Eje { dir: 'x' | 'y'; v: number; nombre: string }
+const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+/**
+ * La grilla de ejes: las guías rectas a plomo con su nombre, o, si no hay guías, los ejes de los muros y columnas de
+ * planta baja (las caras largas de un tabique dan un eje paralelo; una columna, los dos), agrupados a menos de 0,6 m
+ * (hasta 12 por dirección). Los verticales se numeran 1, 2, 3… de izquierda a derecha y los horizontales A, B, C… de
+ * abajo hacia arriba.
+ */
+export function ejesDe(p: Proyecto): Eje[] {
+  const rectas = (p.guias ?? []).filter((g): g is GuiaRecta => g.t === 'recta');
+  const ver = rectas.filter(g => Math.abs(Math.cos((g.ang * Math.PI) / 180)) < 1e-6).sort((a, b) => a.p.x - b.p.x);
+  const hor = rectas.filter(g => Math.abs(Math.sin((g.ang * Math.PI) / 180)) < 1e-6).sort((a, b) => a.p.y - b.p.y);
+  if (ver.length + hor.length >= 2) return [...ver.map((g, k) => ({ dir: 'x' as const, v: g.p.x, nombre: g.eje ?? String(k + 1) })), ...hor.map((g, k) => ({ dir: 'y' as const, v: g.p.y, nombre: g.eje ?? LETRAS[k % LETRAS.length] }))];
+  const z = Math.max(0, zFondo(p)) + 1.2, xs: number[] = [], ys: number[] = [];
+  p.muros.filter(m => presente(m, z, p) && tipoDe(m) !== 'perfil').forEach(m => rectangulos(muroEn(m, z)).forEach(r => {
+    if (r.ax <= r.ay * 1.5) xs.push(r.x);
+    if (r.ay <= r.ax * 1.5) ys.push(r.y);
+  }));
+  const agrupar = (vs: number[]) => {
+    let tol = 0.6, g: number[] = [];
+    for (let k = 0; k < 8; k++, tol *= 1.6) {
+      g = [];
+      const ord = [...vs].sort((a, b) => a - b);
+      let grupo: number[] = [];
+      ord.forEach(v => { if (grupo.length && v - grupo[grupo.length - 1] > tol) { g.push(grupo.reduce((s, x) => s + x, 0) / grupo.length); grupo = []; } grupo.push(v); });
+      if (grupo.length) g.push(grupo.reduce((s, x) => s + x, 0) / grupo.length);
+      if (g.length <= 12) break;
+    }
+    return g.map(v => Math.round(v * 100) / 100);
+  };
+  return [...agrupar(xs).map((v, k) => ({ dir: 'x' as const, v, nombre: String(k + 1) })), ...agrupar(ys).map((v, k) => ({ dir: 'y' as const, v, nombre: LETRAS[k % LETRAS.length] }))];
+}
+/** en qué fila va la burbuja de cada eje: si dos quedan a menos de un diámetro, la segunda baja una fila */
+function filasBurbuja(vs: number[], r: number): number[] {
+  const orden = vs.map((v, k) => ({ v, k })).sort((a, b) => a.v - b.v), fila = new Array(vs.length).fill(0);
+  let ultimo = -Infinity, fUlt = 1;
+  orden.forEach(({ v, k }) => { const f = v - ultimo < 2.3 * r && fUlt === 0 ? 1 : 0; fila[k] = f; fUlt = f; ultimo = v; });
+  return fila;
+}
+/** los ejes en planta: la recta en trazo y punto y una burbuja en cada punta, afuera de todo («d»: a cuánto del dibujo) */
+function ejesPlanta(es: Eje[], c: { x0: number; y0: number; x1: number; y1: number }, mm: number, d: number): Ents {
+  const out: Ents = [], r = 3.5 * mm;
+  (['x', 'y'] as const).forEach(dir => {
+    const ee = es.filter(e => e.dir === dir), filas = filasBurbuja(ee.map(e => e.v), r);
+    ee.forEach((e, j) => {
+      const dd = d + filas[j] * 2.4 * r;
+      const [a, b] = dir === 'x' ? [{ x: e.v, y: c.y0 - dd }, { x: e.v, y: c.y1 + dd }] : [{ x: c.x0 - dd, y: e.v }, { x: c.x1 + dd, y: e.v }];
+      out.push({ t: 'linea', a, b, capa: 'ejes' });
+      [a, b].forEach((q, k) => {
+        const s = k === 0 ? -1 : 1, cc = dir === 'x' ? { x: q.x, y: q.y + s * r } : { x: q.x + s * r, y: q.y };
+        out.push({ t: 'circulo', c: cc, r, capa: 'ejes' }, { t: 'texto', p: { x: cc.x, y: cc.y - 1.1 * mm }, s: e.nombre, alto: 3, capa: 'textos', ancla: 'medio', negrita: true });
+      });
+    });
+  });
+  return out;
+}
+/** los ejes en un corte (enteros) o una vista (solo abajo del terreno y arriba de la torre), con la burbuja abajo */
+function ejesAlzado(ws: { w: number; nombre: string }[], zA: number, zB: number, mm: number, tramos?: [number, number][]): Ents {
+  const out: Ents = [], r = 3.5 * mm, filas = filasBurbuja(ws.map(x => x.w), r);
+  ws.forEach(({ w, nombre }, j) => {
+    const z0 = zA - filas[j] * 2.4 * r;
+    (tramos ?? [[zA, zB]]).forEach(([a, b], k) => out.push({ t: 'linea', a: { x: w, y: k === 0 ? z0 : a }, b: { x: w, y: b }, capa: 'ejes' }));
+    out.push({ t: 'circulo', c: { x: w, y: z0 - r }, r, capa: 'ejes' }, { t: 'texto', p: { x: w, y: z0 - r - 1.1 * mm }, s: nombre, alto: 3, capa: 'textos', ancla: 'medio', negrita: true });
+  });
+  return out;
+}
+
+// ------------------------------------------------------------------ niveles y cotas de altura
+/** qué niveles llevan su nombre en un corte o vista: PB, el de abajo, el de arriba, los cambios de planta y uno cada 5 */
+function nivelesRotulados(p: Proyecto, cotas: number[], esc: number): Set<number> {
+  const cambios = new Set(gruposDePlantas(p).map(g => p.niveles[g.i].cota));
+  const top = cotas[cotas.length - 1], k0 = Math.max(0, cotas.findIndex(z => z >= -1e-6));
+  const quiero = (z: number, k: number) => z === cotas[0] || z === top || Math.abs(z) < 1e-6 || cambios.has(z) || (k - k0) % 5 === 0;
+  const out = new Set<number>(); let ult = -Infinity;
+  cotas.forEach((z, k) => { const obligado = z === top || Math.abs(z) < 1e-6 || z === cotas[0]; if (quiero(z, k) && ((z - ult) * 1000 / esc >= 4.5 || obligado)) { out.add(z); ult = z; } });
+  return out;
+}
+/** la cadena de cotas de altura: los pisos iguales seguidos van juntos («28 × 3,00 = 84,00»), y afuera la altura total */
+function cotasAltura(cotas: number[], x: number, mm: number): Ents {
+  const out: Ents = [];
+  for (let k = 0; k + 1 < cotas.length;) {
+    const h = cotas[k + 1] - cotas[k];
+    let j = k + 1; while (j + 1 < cotas.length && Math.abs(cotas[j + 1] - cotas[j] - h) < 0.01) j++;
+    const n = j - k, alto = cotas[j] - cotas[k];
+    if (alto / mm >= 6) out.push({ t: 'cota', a: { x, y: cotas[k] }, b: { x, y: cotas[j] }, d: 0, capa: 'cotas', texto: n > 1 ? `${n} × ${fm(h)} = ${fm(alto)}` : fm(alto) });
+    k = j;
+  }
+  if (cotas.length > 2) out.push({ t: 'cota', a: { x, y: cotas[0] }, b: { x, y: cotas[cotas.length - 1] }, d: -8 * mm, capa: 'cotas' });
+  return out;
 }
 
 // ------------------------------------------------------------------ plantas
@@ -43,7 +210,7 @@ function firmaPlanta(p: Proyecto, i: number): string {
 }
 /** los niveles agrupados: consecutivos con la misma planta van juntos («planta tipo») */
 export function gruposDePlantas(p: Proyecto): { i: number; niveles: number[]; nombre: string }[] {
-  const ord = nivelesOrden(p).filter(x => x.n.cota >= -1e-6 || true);
+  const ord = nivelesOrden(p);
   const out: { i: number; niveles: number[]; nombre: string; firma: string }[] = [];
   ord.forEach(({ n, i }) => {
     const f = firmaPlanta(p, i), u = out[out.length - 1];
@@ -55,40 +222,43 @@ export function gruposDePlantas(p: Proyecto): { i: number; niveles: number[]; no
     return { i: g.i, niveles: g.niveles, nombre: nom };
   });
 }
-
-/** ejes (las guías con nombre) que cruzan la caja, con su burbuja en un extremo; r en metros */
-function ejes(gs: Guia[], caja: { x0: number; y0: number; x1: number; y1: number }, r: number): Ents {
-  const out: Ents = [], m = 2.5 * r;
-  gs.forEach(g => {
-    if (g.t !== 'recta') return;
-    const a = (g.ang * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a);
-    // el tramo de la recta dentro de la caja agrandada
-    const ts: number[] = [];
-    const X0 = caja.x0 - m, X1 = caja.x1 + m, Y0 = caja.y0 - m, Y1 = caja.y1 + m;
-    if (Math.abs(ux) > 1e-9) [X0, X1].forEach(x => { const t = (x - g.p.x) / ux, y = g.p.y + uy * t; if (y >= Y0 - 1e-9 && y <= Y1 + 1e-9) ts.push(t); });
-    if (Math.abs(uy) > 1e-9) [Y0, Y1].forEach(y => { const t = (y - g.p.y) / uy, x = g.p.x + ux * t; if (x >= X0 - 1e-9 && x <= X1 + 1e-9) ts.push(t); });
-    if (ts.length < 2) return;
-    const t0 = Math.min(...ts), t1 = Math.max(...ts), A = { x: g.p.x + ux * t0, y: g.p.y + uy * t0 }, B = { x: g.p.x + ux * t1, y: g.p.y + uy * t1 };
-    out.push({ t: 'linea', a: A, b: B, capa: 'ejes' });
-    if (g.eje) {
-      // burbuja en el extremo de abajo o de la izquierda
-      const e = Math.abs(uy) > Math.abs(ux) ? (A.y < B.y ? A : B) : (A.x < B.x ? A : B), d = e === A ? -1 : 1;
-      const c = { x: e.x + ux * d * r, y: e.y + uy * d * r };
-      out.push({ t: 'circulo', c, r, capa: 'ejes' }, { t: 'texto', p: { x: c.x, y: c.y - r * 0.35 }, s: g.eje, alto: 3, capa: 'textos', ancla: 'medio', negrita: true });
-    }
+/** cadena de cotas de una lista de posiciones (en x a la cota y, o en y a la cota x) corrida «d» */
+function cadena(vs: number[], fijo: number, dir: 'x' | 'y', d: number, minimo: number): Ents {
+  const u = [...new Set(vs.map(v => Math.round(v * 100) / 100))].sort((a, b) => a - b), out: Ents = [];
+  for (let k = 0; k + 1 < u.length; k++) {
+    if (u[k + 1] - u[k] < minimo) continue;
+    out.push(dir === 'x' ? { t: 'cota', a: { x: u[k], y: fijo }, b: { x: u[k + 1], y: fijo }, d, capa: 'cotas' } : { t: 'cota', a: { x: fijo, y: u[k + 1] }, b: { x: fijo, y: u[k] }, d, capa: 'cotas' });
+  }
+  return out;
+}
+/** las marcas de los cortes A-A (y = 0, mirando hacia +y) y B-B (x = 0, mirando hacia −x): la traza en trazo y punto,
+ *  los extremos gruesos con la flecha de hacia dónde se mira y la letra */
+function marcasCorte(c: { x0: number; y0: number; x1: number; y1: number }, mm: number, d: number): Ents {
+  const out: Ents = [], L = 8 * mm, fl = 3 * mm;
+  ([['A', 'x', { x: 0, y: 1 }], ['B', 'y', { x: -1, y: 0 }]] as const).forEach(([letra, eje, mira]) => {
+    const [a, b] = eje === 'x' ? [{ x: c.x0 - d, y: 0 }, { x: c.x1 + d, y: 0 }] : [{ x: 0, y: c.y0 - d }, { x: 0, y: c.y1 + d }];
+    out.push({ t: 'linea', a, b, capa: 'ejes' });
+    [a, b].forEach((q, k) => {
+      const t = eje === 'x' ? { x: k === 0 ? 1 : -1, y: 0 } : { x: 0, y: k === 0 ? 1 : -1 };
+      const r = { x: q.x + t.x * L, y: q.y + t.y * L };
+      out.push({ t: 'linea', a: q, b: r, capa: 'corte' });
+      // la flecha: un triángulo lleno que sale del extremo hacia donde se mira
+      const base = { x: q.x + t.x * L * 0.35, y: q.y + t.y * L * 0.35 };
+      out.push({ t: 'area', pts: [{ x: base.x - t.x * fl * 0.5, y: base.y - t.y * fl * 0.5 }, { x: base.x + t.x * fl * 0.5, y: base.y + t.y * fl * 0.5 }, { x: base.x + mira.x * fl * 1.6, y: base.y + mira.y * fl * 1.6 }], relleno: 'metal', capa: 'corte', borde: false });
+      out.push({ t: 'texto', p: { x: q.x - t.x * 3 * mm + mira.x * 3 * mm, y: q.y - t.y * 3 * mm + mira.y * 3 * mm - 1.6 * mm }, s: letra, alto: 4.5, capa: 'textos', ancla: 'medio', negrita: true });
+    });
   });
   return out;
 }
-
-export interface OpcionesPlano { escala?: number }
 
 export function plantaArq(p: Proyecto, i: number, titulo?: string, o: OpcionesPlano = {}): Dibujo {
   const n = p.niveles[i], z = n.cota, hc = 1.2, zc = z + hc, esc = o.escala ?? 100, mm = esc / 1000;
   const E: Ents = [];
   const sil = puntosSilueta(plantaDeNivel(p, i).silueta, 3);
-  // la losa del piso (vista desde arriba) y la de arriba si vuela más (en trazos)
-  if (!n.sinLosa) E.push({ t: 'poli', pts: sil, cerrada: true, capa: 'contorno' });
   const arriba = p.niveles.filter(x => x.cota > z + 1e-6).sort((a, b) => a.cota - b.cota)[0];
+  // edificios vecinos (en la planta baja y las de abajo), en línea fina
+  if (z <= 1e-6) (p.contexto?.edificios ?? []).forEach(v => { if (v.v.length >= 3) E.push({ t: 'poli', pts: v.v, cerrada: true, capa: 'lejos' }, { t: 'texto', p: v.v.reduce((s, q) => ({ x: s.x + q.x / v.v.length, y: s.y + q.y / v.v.length }), { x: 0, y: 0 }), s: v.nombre || 'Lindero', alto: 2.2, capa: 'textos', ancla: 'medio' }); });
+  // la losa de arriba si vuela más (en trazos)
   if (arriba) {
     const ia = p.niveles.indexOf(arriba), sa = puntosSilueta(plantaDeNivel(p, ia).silueta, 3);
     if (JSON.stringify(sa) !== JSON.stringify(sil)) E.push({ t: 'poli', pts: sa, cerrada: true, capa: 'oculto' });
@@ -96,49 +266,70 @@ export function plantaArq(p: Proyecto, i: number, titulo?: string, o: OpcionesPl
   // huecos de losa: el contorno y la cruz (vacío), con su nombre
   (p.huecosLosa ?? []).filter(h => huecoEn(h, z) && h.v.length >= 3).forEach(h => {
     const pts = h.v.map(q => ({ x: q.x, y: q.y }));
-    E.push({ t: 'poli', pts, cerrada: true, capa: 'vista' }, { t: 'linea', a: pts[0], b: pts[2 % pts.length], capa: 'vista' }, { t: 'linea', a: pts[1], b: pts[3 % pts.length], capa: 'vista' });
+    E.push({ t: 'poli', pts, cerrada: true, capa: 'vista' }, { t: 'linea', a: pts[0], b: pts[2 % pts.length], capa: 'lejos' }, { t: 'linea', a: pts[1], b: pts[3 % pts.length], capa: 'lejos' });
     const c = pts.reduce((s, q) => ({ x: s.x + q.x / pts.length, y: s.y + q.y / pts.length }), { x: 0, y: 0 });
-    E.push({ t: 'texto', p: { x: c.x, y: c.y + 0.3 * esc / 100 }, s: h.tipo === 'ascensor' ? 'ASC.' : h.tipo === 'pleno' ? 'PLENO' : 'VACÍO', alto: 2, capa: 'textos', ancla: 'medio' });
+    E.push({ t: 'texto', p: { x: c.x, y: c.y + 1.5 * mm }, s: h.tipo === 'ascensor' ? 'ASCENSOR' : h.tipo === 'pleno' ? 'PLENO' : (h.nombre || 'VACÍO').toUpperCase(), alto: 2.2, capa: 'textos', ancla: 'medio' });
   });
-  // carpintería: la línea del vidrio y su marco (dos líneas a 6 cm)
+  // la carpintería: el vidrio en dos líneas (cara de afuera y de adentro del marco) y los montantes como cuadritos
   const carp = carpinteriaDeNivel(p, i)?.v;
   if (carp && carp.length >= 3) {
-    const c = puntosSilueta(carp as Vertice[], 3);
-    E.push({ t: 'poli', pts: c, cerrada: true, capa: 'carpinteria' });
+    const c = puntosSilueta(carp as Vertice[], 3), prof = Math.max(0.05, p.paneleria?.marco?.prof ?? 0.08);
+    E.push({ t: 'poli', pts: c, cerrada: true, capa: 'carpinteria' }, { t: 'poli', pts: haciaAdentro(c, prof), cerrada: true, capa: 'carpinteria' });
+    try {
+      const pn = p.paneleria && p.paneleria.modulo > 0 ? p.paneleria : { modulo: 1.5 };
+      const r = calcularPaneleria(bandasFachada(p).filter(b => b.z0 <= zc && b.z1 >= zc), pn), a0 = Math.max(0.05, p.paneleria?.marco?.cara ?? 0.06) / 2;
+      const vistos = new Set<string>();
+      r.montantes.forEach(([a]) => { const k = `${a.x.toFixed(2)},${a.y.toFixed(2)}`; if (vistos.has(k)) return; vistos.add(k); E.push({ t: 'area', pts: rect(a.x - a0, a.y - a0, a.x + a0, a.y + a0), relleno: 'metal', capa: 'carpinteria', borde: false }); });
+    } catch { /* sin panelería: solo el vidrio */ }
   }
   // vigas de la losa de arriba (están arriba del plano de corte): en trazos
   if (arriba) vigasDe(p).filter(v => enCota(v, arriba.cota)).forEach(v => E.push({ t: 'poli', pts: contornoViga(v), cerrada: true, capa: 'oculto' }));
-  // barandas de este nivel
   tramosBaranda(plantaDeNivel(p, i).silueta, n.barandas).forEach(t => E.push({ t: 'poli', pts: t.puntos, cerrada: t.cerrado, capa: n.barandas?.tipo === 'hormigon' ? 'contorno' : 'vista' }));
-  // muros y columnas cortados a 1,20 m: rellenos (poché) con línea gruesa
-  p.muros.filter(m => presente(m, zc, p)).forEach(m => {
-    const mm2 = muroEn(m, zc);
-    plantaMuro(mm2, hc).forEach(s => E.push({ t: 'area', pts: s.pts, huecos: s.huecos, relleno: 'macizo', capa: 'corte' }));
+  // muros y columnas cortados a 1,20 m: una sola pieza por grupo que se toca, rayada como hormigón, contorno grueso
+  const cortados = p.muros.filter(m => presente(m, zc, p)).flatMap(m => plantaMuro(muroEn(m, zc), hc));
+  unir(cortados).forEach(s => E.push({ t: 'area', pts: s.pts, huecos: s.huecos, relleno: rellenoEst(o), capa: 'corte' }));
+  // el núcleo con su nombre (un tubo: ascensores, escaleras y plenos adentro)
+  p.muros.filter(m => presente(m, zc, p) && tipoDe(m) === 'tubo-rect').forEach(m => {
+    const caja = rect(m.x - m.largo / 2, m.y - (m.ladoY ?? m.largo) / 2, m.x + m.largo / 2, m.y + (m.ladoY ?? m.largo) / 2);
+    const tieneHuecos = (p.huecosLosa ?? []).some(h => huecoEn(h, z) && h.v.length && dentro(h.v[0], caja));
+    if (!tieneHuecos) E.push({ t: 'texto', p: { x: m.x, y: m.y + 1.2 * mm }, s: 'NÚCLEO', alto: 2.5, capa: 'textos', ancla: 'medio', negrita: true }, { t: 'texto', p: { x: m.x, y: m.y - 3 * mm }, s: 'circulación vertical', alto: 1.9, capa: 'textos', ancla: 'medio' });
   });
-  // ejes y cotas generales (de la losa)
+  // el borde de la losa por encima de los muros: marca dónde termina la losa (también donde un muro sale de ella)
+  if (!n.sinLosa) E.push({ t: 'poli', pts: sil, cerrada: true, capa: 'contorno' });
+  // el exoesqueleto cortado a 1,20 m: la sección de cada barra que pasa por el plano
+  (o.exo ?? []).forEach(b => {
+    if ((b.a.z - zc) * (b.b.z - zc) > 0 || Math.abs(b.b.z - b.a.z) < 1e-6) return;
+    const t = (zc - b.a.z) / (b.b.z - b.a.z), x = b.a.x + (b.b.x - b.a.x) * t, y = b.a.y + (b.b.y - b.a.y) * t, r = Math.max(b.r, 0.08);
+    E.push({ t: 'area', pts: rect(x - r, y - r, x + r, y + r), relleno: 'metal', capa: 'corte' });
+  });
+  // cotas: entre ejes y totales (abajo y a la izquierda), del contorno (arriba y a la derecha)
   const c0 = cajaDibujo({ titulo: '', entidades: E });
-  E.push(...ejes(p.guias ?? [], c0, 4 * mm));
-  const d0 = 6 * mm;
-  E.push({ t: 'cota', a: { x: c0.x0, y: c0.y0 }, b: { x: c0.x1, y: c0.y0 }, d: -d0 - 9 * mm, capa: 'cotas' });
-  E.push({ t: 'cota', a: { x: c0.x0, y: c0.y1 }, b: { x: c0.x0, y: c0.y0 }, d: -d0 - 9 * mm, capa: 'cotas' });
-  // cadena de cotas entre ejes (si hay ejes rectos a plomo)
-  const ex = (p.guias ?? []).filter((g): g is Extract<Guia, { t: 'recta' }> => g.t === 'recta' && Math.abs(Math.cos((g.ang * Math.PI) / 180)) < 1e-6).map(g => g.p.x).sort((a, b) => a - b);
-  for (let k = 0; k + 1 < ex.length; k++) E.push({ t: 'cota', a: { x: ex[k], y: c0.y0 }, b: { x: ex[k + 1], y: c0.y0 }, d: -d0, capa: 'cotas' });
-  const ey = (p.guias ?? []).filter((g): g is Extract<Guia, { t: 'recta' }> => g.t === 'recta' && Math.abs(Math.sin((g.ang * Math.PI) / 180)) < 1e-6).map(g => g.p.y).sort((a, b) => a - b);
-  for (let k = 0; k + 1 < ey.length; k++) E.push({ t: 'cota', a: { x: c0.x0, y: ey[k + 1] }, b: { x: c0.x0, y: ey[k] }, d: -d0, capa: 'cotas' });
-  // marcas de los cortes A-A (y = 0, mirando hacia +y) y B-B (x = 0)
-  const mk = 3 * mm;
-  [['A', 'x'], ['B', 'y']].forEach(([l, eje]) => {
-    const [a, b] = eje === 'x' ? [{ x: c0.x0 - 9 * mk, y: 0 }, { x: c0.x1 + 9 * mk, y: 0 }] : [{ x: 0, y: c0.y0 - 9 * mk }, { x: 0, y: c0.y1 + 9 * mk }];
-    [a, b].forEach(q => {
-      const d = eje === 'x' ? { x: 0, y: 1 } : { x: 1, y: 0 }, t = eje === 'x' ? { x: Math.sign(q.x), y: 0 } : { x: 0, y: Math.sign(q.y) };
-      E.push({ t: 'linea', a: q, b: { x: q.x - t.x * 3 * mk, y: q.y - t.y * 3 * mk }, capa: 'corte' });
-      E.push({ t: 'linea', a: q, b: { x: q.x + d.x * 2 * mk, y: q.y + d.y * 2 * mk }, capa: 'corte' });
-      E.push({ t: 'texto', p: { x: q.x + d.x * 3 * mk + t.x * mk, y: q.y + d.y * 3 * mk + t.y * mk - mk * 0.4 }, s: l, alto: 4, capa: 'textos', ancla: 'medio', negrita: true });
-    });
-  });
-  E.push({ t: 'nivel', p: { x: c0.x1 + 6 * mm, y: c0.y0 + 4 * mm }, valor: z, capa: 'cotas' });
-  return { titulo: titulo ?? `Planta ${n.nombre}`, sub: `Nivel ${fm(z).replace('−', '−')} m · plano de corte a 1,20 m del piso`, entidades: E, escala: esc, norte: 90, clase: 'planta' };
+  const es = ejesDe(p), ex = es.filter(e => e.dir === 'x').map(e => e.v), ey = es.filter(e => e.dir === 'y').map(e => e.v);
+  const d1 = 7 * mm, d2 = 14 * mm;
+  if (ex.length >= 2) E.push(...cadena([c0.x0, ...ex, c0.x1], c0.y0, 'x', -d1, 0.3));
+  if (ey.length >= 2) E.push(...cadena([c0.y0, ...ey, c0.y1], c0.x0, 'y', -d1, 0.3));
+  E.push({ t: 'cota', a: { x: c0.x0, y: c0.y0 }, b: { x: c0.x1, y: c0.y0 }, d: -d2, capa: 'cotas' }, { t: 'cota', a: { x: c0.x0, y: c0.y1 }, b: { x: c0.x0, y: c0.y0 }, d: -d2, capa: 'cotas' });
+  const vx = sil.map(v => v.x), vy = sil.map(v => v.y);
+  if (new Set(vx.map(v => v.toFixed(2))).size > 2 && sil.length <= 40) E.push(...cadena(vx, c0.y1, 'x', -d1, 0.3));
+  if (new Set(vy.map(v => v.toFixed(2))).size > 2 && sil.length <= 40) E.push(...cadena(vy, c0.x1, 'y', d1, 0.3));
+  // el retiro de la carpintería en la fachada sur (si se retira)
+  const tr = tramoEn(p, z), ret = tr?.modo === 'losa' ? Math.max(0, tr.retiro ?? p.carpinteriaRetiro ?? 0) : 0;
+  if (ret > 0.04 && carp) E.push({ t: 'cota', a: { x: (c0.x0 + c0.x1) / 2 + 2, y: c0.y0 }, b: { x: (c0.x0 + c0.x1) / 2 + 2, y: c0.y0 + ret }, d: 0, capa: 'cotas', texto: fm(ret) });
+  E.push(...ejesPlanta(es, c0, mm, 22 * mm));
+  E.push(...marcasCorte(c0, mm, 26 * mm));
+  // dónde pasa el corte de fachada (en la planta tipo): una traza corta en la fachada sur y su burbuja «CF»
+  if (esTipo(p, i)) {
+    const ySur = cruceSur(sil);
+    if (ySur !== null) {
+      const r = 3.5 * mm;
+      E.push({ t: 'linea', a: { x: 0, y: ySur - 4 * mm }, b: { x: 0, y: ySur + 6 * mm }, capa: 'corte' });
+      E.push({ t: 'circulo', c: { x: 0, y: ySur - 4 * mm - r }, r, capa: 'textos' }, { t: 'texto', p: { x: 0, y: ySur - 4 * mm - r - 1.1 * mm }, s: 'CF', alto: 2.6, capa: 'textos', ancla: 'medio', negrita: true });
+    }
+  }
+  // el nivel del piso terminado, adentro de la planta, en un lugar libre
+  const q = puntoLibre(sil, cortados.map(s => s.pts), { x: c0.x0 + (c0.x1 - c0.x0) * 0.2, y: c0.y0 + (c0.y1 - c0.y0) * 0.2 });
+  E.push({ t: 'nivel', p: q, valor: z, capa: 'cotas', nombre: 'NPT' });
+  return { titulo: titulo ?? `Planta ${n.nombre}`, sub: `Nivel ${fm(z)} m · plano de corte a 1,20 m del piso`, entidades: E, escala: esc, norte: 90, clase: 'planta' };
 }
 
 // ------------------------------------------------------------------ cortes
@@ -153,33 +344,47 @@ export function corteArq(p: Proyecto, eje: EjeCorteArq, c: number, titulo: strin
     for (let k = 0; k < pol.length; k++) { const a = pol[k], b = pol[(k + 1) % pol.length], ua = u(a) - c, ub = u(b) - c; if ((ua < 0) !== (ub < 0)) out.push(w(a) + (w(b) - w(a)) * (ua / (ua - ub))); }
     return out.sort((x, y) => x - y);
   };
-  const ord = nivelesOrden(p), top = zTope(p), fondo = zFondo(p);
+  const ord = nivelesOrden(p), top = zTope(p), fondo = zFondo(p), hayS = fondo < -0.5;
   let w0 = Infinity, w1 = -Infinity;
-  // 1 · lo visto más allá del plano: el borde de cada losa (de punta a punta de lo que se ve) y la carpintería
+  // 1 · lo visto más allá del plano: el borde de cada losa y la carpintería, en línea fina
   ord.forEach(({ n, i }) => {
     const pol = puntosSilueta(plantaDeNivel(p, i).silueta, 3), ws = pol.filter(q => u(q) >= c - 1e-6).map(w);
     if (!ws.length || n.sinLosa) return;
     const a = Math.min(...ws), b = Math.max(...ws), e = espesorLosaEn(p, n.cota);
     w0 = Math.min(w0, a); w1 = Math.max(w1, b);
-    E.push({ t: 'poli', pts: rect(a, n.cota - e, b, n.cota), cerrada: true, capa: 'vista' });
+    E.push({ t: 'poli', pts: rect(a, n.cota - TERM - e, b, n.cota - TERM), cerrada: true, capa: 'lejos' });
   });
-  // la carpintería vista: en cada banda, sus dos bordes (de losa a losa)
-  bandasFachada(p).forEach(bd => {
+  const bandas = bandasFachada(p);
+  bandas.forEach(bd => {
     const ws = [...bd.a, ...bd.b].filter(q => u(q) >= c - 1e-6).map(w);
     if (!ws.length) return;
     const a = Math.min(...ws), b = Math.max(...ws);
-    E.push({ t: 'linea', a: { x: a, y: bd.z0 }, b: { x: a, y: bd.z1 }, capa: 'carpinteria' }, { t: 'linea', a: { x: b, y: bd.z0 }, b: { x: b, y: bd.z1 }, capa: 'carpinteria' });
+    E.push({ t: 'linea', a: { x: a, y: bd.z0 }, b: { x: a, y: bd.z1 }, capa: 'lejos' }, { t: 'linea', a: { x: b, y: bd.z0 }, b: { x: b, y: bd.z1 }, capa: 'lejos' });
   });
-  // 2 · lo cortado: losas (rellenas) y muros y columnas, piso por piso con sus vanos
+  // el exo más allá del plano (en tubos finos) y el que el plano corta (su sección, en negro)
+  const exoCortado: Ents = [];
+  (o.exo ?? []).forEach(b => {
+    const ua = u(b.a) - c, ub = u(b.b) - c, r = Math.max(b.r, 0.08);
+    if (ua > 0 && ub > 0) {
+      const A = { x: w(b.a), y: b.a.z }, B = { x: w(b.b), y: b.b.z }, L = Math.hypot(B.x - A.x, B.y - A.y) || 1, nx = (-(B.y - A.y) / L) * r, ny = ((B.x - A.x) / L) * r;
+      E.push({ t: 'area', pts: [{ x: A.x + nx, y: A.y + ny }, { x: B.x + nx, y: B.y + ny }, { x: B.x - nx, y: B.y - ny }, { x: A.x - nx, y: A.y - ny }], relleno: 'claro', capa: 'vista' });
+    } else if ((ua < 0) !== (ub < 0)) {
+      const t = ua / (ua - ub), x = w(b.a) + (w(b.b) - w(b.a)) * t, z = b.a.z + (b.b.z - b.a.z) * t;
+      exoCortado.push({ t: 'area', pts: rect(x - r, z - r, x + r, z + r), relleno: 'metal', capa: 'corte' });
+    }
+  });
+  // 2 · lo cortado: losas, vigas, muros, muros de contención y platea, unidos en una sola pieza de hormigón
+  const piezas: P[][] = [], losas: P[][] = [];
   ord.forEach(({ n, i }) => {
     if (n.sinLosa) return;
-    const xs = cruces(puntosSilueta(plantaDeNivel(p, i).silueta, 3)), e = espesorLosaEn(p, n.cota);
-    for (let k = 0; k + 1 < xs.length; k += 2) E.push({ t: 'area', pts: rect(xs[k], n.cota - e, xs[k + 1], n.cota), relleno: 'macizo', capa: 'corte' });
-    // vigas cortadas debajo de la losa
+    const xs = cruces(puntosSilueta(plantaDeNivel(p, i).silueta, 3)), e = espesorLosaEn(p, n.cota), zs = n.cota - TERM;
+    for (let k = 0; k + 1 < xs.length; k += 2) { const r = rect(xs[k], zs - e, xs[k + 1], zs); piezas.push(r); losas.push(r); }
     vigasDe(p).filter(v => enCota(v, n.cota) && v.tipo !== 'plana').forEach(v => {
       const vs = cruces(contornoViga(v));
-      for (let k = 0; k + 1 < vs.length; k += 2) E.push({ t: 'area', pts: v.tipo === 'invertida' ? rect(vs[k], n.cota, vs[k + 1], n.cota - e + v.alto) : rect(vs[k], n.cota - v.alto, vs[k + 1], n.cota - e), relleno: 'macizo', capa: 'corte' });
+      for (let k = 0; k + 1 < vs.length; k += 2) piezas.push(v.tipo === 'invertida' ? rect(vs[k], zs - e, vs[k + 1], zs - e + v.alto) : rect(vs[k], zs - v.alto, vs[k + 1], zs));
     });
+    // el muro de contención en el borde de cada subsuelo
+    if (n.cota < -0.5 && xs.length >= 2) { piezas.push(rect(xs[0] - MURO_SS, fondo - TERM, xs[0], 0 - TERM)); piezas.push(rect(xs[xs.length - 1], fondo - TERM, xs[xs.length - 1] + MURO_SS, 0 - TERM)); }
   });
   const cotas = [...new Set(ord.map(x => x.n.cota))].sort((a, b) => a - b);
   p.muros.forEach(m => {
@@ -188,11 +393,31 @@ export function corteArq(p: Proyecto, eje: EjeCorteArq, c: number, titulo: strin
     for (let k = 0; k + 1 < pisos.length; k++) {
       const za = pisos[k], zb = pisos[k + 1], mm2 = muroEn(m, (za + zb) / 2);
       const trozos = mm2.aberturas?.length && za >= 0 ? prismasCalados(mm2, za, zb) : null;
-      const piezas = trozos?.length ? trozos.map(t => ({ pol: t.pol, za: t.za, zb: t.zb }))
+      const ps = trozos?.length ? trozos.map(t => ({ pol: t.pol, za: t.za, zb: t.zb }))
         : (tipoDe(mm2) === 'perfil' ? [discretizarCurva(enPlanta(mm2).v)] : rectangulos(mm2).map(r => rect(r.x - r.ax / 2, r.y - r.ay / 2, r.x + r.ax / 2, r.y + r.ay / 2))).map(pol => ({ pol, za, zb }));
-      piezas.forEach(pz => { const xs = cruces(pz.pol); for (let q = 0; q + 1 < xs.length; q += 2) E.push({ t: 'area', pts: rect(xs[q], pz.za, xs[q + 1], pz.zb), relleno: 'macizo', capa: 'corte', borde: true }); });
+      // (los muros van del fondo de la losa de abajo al fondo de la de arriba: se tocan con las losas)
+      ps.forEach(pz => { const xs = cruces(pz.pol); for (let q = 0; q + 1 < xs.length; q += 2) piezas.push(rect(xs[q], pz.za - TERM, xs[q + 1], pz.zb - TERM)); });
     }
   });
+  // la platea (b1 o a1 del proyecto) debajo de todo
+  const fu = p.fundacion, semi = eje === 'x' ? fu.a1 / 2 : fu.b1 / 2, zPl = fondo - TERM;
+  piezas.push(rect(-semi, zPl - PLATEA, semi, zPl));
+  if (!isFinite(w0)) { w0 = -10; w1 = 10; }
+  const wIzq = Math.min(w0 - (hayS ? MURO_SS : 0), -semi), wDer = Math.max(w1 + (hayS ? MURO_SS : 0), semi);
+  // 3 · el terreno: rayado a los dos lados hasta el fondo de la platea y debajo de ella
+  const ext = 30 * mm, zT = zPl - PLATEA - 1.0;
+  E.push({ t: 'area', pts: rect(w0 - ext - 4, zT, wIzq, 0), relleno: 'tierra', capa: 'rayado', borde: false });
+  E.push({ t: 'area', pts: rect(wDer, zT, w1 + ext + 4, 0), relleno: 'tierra', capa: 'rayado', borde: false });
+  E.push({ t: 'area', pts: rect(wIzq, zT, wDer, zPl - PLATEA), relleno: 'tierra', capa: 'rayado', borde: false });
+  unir(piezas.map(pts => ({ pts }))).forEach(s => E.push({ t: 'area', pts: s.pts, huecos: s.huecos, relleno: rellenoEst(o), capa: 'corte' }));
+  // dónde se encuentran losa y muro: el borde de cada losa en línea fina por encima del rayado
+  losas.forEach(r => E.push({ t: 'poli', pts: r, cerrada: true, capa: 'vista' }));
+  // la carpintería cortada en el borde de cada losa (el vidrio, de losa a losa)
+  bandas.forEach(bd => {
+    const xa = cruces(bd.a.map(q => ({ x: q.x, y: q.y }))), xb = cruces(bd.b.map(q => ({ x: q.x, y: q.y })));
+    if (xa.length && xa.length === xb.length) xa.forEach((x, k) => E.push({ t: 'linea', a: { x, y: bd.z0 }, b: { x: xb[k], y: bd.z1 }, capa: 'contorno' }));
+  });
+  E.push(...exoCortado);
   // techo de remate: su corte por el plano
   if (p.techo && p.techo.tipo !== 'plano') {
     const iTop = p.niveles.findIndex(n => n.cota === top), g = geometriaTecho(puntosSilueta(carpinteriaDeNivel(p, iTop)?.v ?? plantaDeNivel(p, iTop).silueta, 2), p.techo);
@@ -202,64 +427,86 @@ export function corteArq(p: Proyecto, eje: EjeCorteArq, c: number, titulo: strin
       if (seg.length === 2) E.push({ t: 'linea', a: seg[0], b: seg[1], capa: 'corte' });
     });
   }
-  if (!isFinite(w0)) { w0 = -10; w1 = 10; }
-  // 3 · terreno, niveles y cotas de altura
-  const ext = 30 * mm;
-  E.push({ t: 'linea', a: { x: w0 - ext, y: 0 }, b: { x: w1 + ext, y: 0 }, capa: 'terreno' });
-  E.push({ t: 'area', pts: rect(w0 - ext, Math.min(-1.2, fondo - 0.6), w0 - 0.3, 0), relleno: 'tierra', capa: 'rayado', borde: false });
-  E.push({ t: 'area', pts: rect(w1 + 0.3, Math.min(-1.2, fondo - 0.6), w1 + ext, 0), relleno: 'tierra', capa: 'rayado', borde: false });
-  const xn = w0 - 6 * mm;
-  // los niveles a la izquierda, con su nombre; si dos quedan muy juntos en el papel, solo el primero lleva el nombre
-  let ultimo = -Infinity;
-  ord.forEach(({ n }) => { const lleva = (n.cota - ultimo) * 1000 / esc >= 4; E.push({ t: 'nivel', p: { x: xn, y: n.cota }, valor: n.cota, capa: 'cotas', lado: 'izq', ...(lleva ? { nombre: nombreCorto(n.nombre, 14) } : {}) }); if (lleva) ultimo = n.cota; });
-  // a la derecha, la cadena de cotas de piso a piso (si cada tramo tiene lugar para su número) y la altura total
-  const xc = w1 + 10 * mm;
-  const entra = cotas.every((z, k) => k === 0 || (z - cotas[k - 1]) * 1000 / esc >= 7);
-  if (entra) for (let k = 0; k + 1 < cotas.length; k++) E.push({ t: 'cota', a: { x: xc, y: cotas[k] }, b: { x: xc, y: cotas[k + 1] }, d: 0, capa: 'cotas' });
-  if (cotas.length > 2) E.push({ t: 'cota', a: { x: xc, y: cotas[0] }, b: { x: xc, y: cotas[cotas.length - 1] }, d: entra ? -8 * mm : 0, capa: 'cotas' });
-  return { titulo, sub: eje === 'x' ? `Plano y = ${fm(c)} m, mirando hacia +y` : `Plano x = ${fm(c)} m, mirando hacia −x`, entidades: E, escala: esc, norte: null, clase: 'corte' };
+  E.push({ t: 'linea', a: { x: w0 - ext - 4, y: 0 }, b: { x: w1 + ext + 4, y: 0 }, capa: 'terreno' });
+  // en el corte B-B (x = 0) la fachada sur está a la derecha: el recuadro del corte de fachada sobre el piso tipo
+  if (eje === 'y' && Math.abs(c) < 1e-6) {
+    const gT = gruposDePlantas(p).filter(x => p.niveles[x.i].cota > 0.5).sort((a, b) => b.niveles.length - a.niveles.length)[0];
+    const iT = gT?.i, ySur = iT !== undefined ? cruceSur(puntosSilueta(plantaDeNivel(p, iT).silueta, 3)) : null;
+    if (iT !== undefined && ySur !== null) {
+      const wS = -ySur, zT0 = p.niveles[iT].cota, r = 3.5 * mm;
+      E.push({ t: 'poli', pts: rect(wS - 2.4, zT0 - 1, wS + 1.2, zT0 + 4), cerrada: true, capa: 'oculto' });
+      E.push({ t: 'circulo', c: { x: wS + 1.2 + r + 1 * mm, y: zT0 + 4 }, r, capa: 'textos' }, { t: 'texto', p: { x: wS + 1.2 + r + 1 * mm, y: zT0 + 4 - 1.1 * mm }, s: 'CF', alto: 2.6, capa: 'textos', ancla: 'medio', negrita: true });
+    }
+  }
+  // 4 · ejes, niveles y cotas de altura
+  const es = ejesDe(p).filter(e => e.dir === (eje === 'x' ? 'x' : 'y')).map(e => ({ w: eje === 'x' ? e.v : -e.v, nombre: e.nombre }));
+  E.push(...ejesAlzado(es, zT - 1, top + 3, mm));
+  const xn = w0 - ext - 2, rot = nivelesRotulados(p, cotas, esc);
+  ord.forEach(({ n }) => { if (rot.has(n.cota)) E.push({ t: 'nivel', p: { x: xn, y: n.cota }, valor: n.cota, capa: 'cotas', lado: 'izq', nombre: nombreCorto(n.nombre, 14) }); });
+  E.push(...cotasAltura(cotas, w1 + ext + 2, mm));
+  return { titulo, sub: eje === 'x' ? `Plano y = ${fm(c)} m, mirando hacia +y` : `Plano x = ${fm(c)} m, mirando hacia −x`, entidades: E, escala: esc, norte: null, clase: 'corte', ref: 0 };
 }
 
 // ------------------------------------------------------------------ vistas (fachadas)
 export type Lado = 'sur' | 'norte' | 'este' | 'oeste';
 export const NOMBRE_LADO: Record<Lado, string> = { sur: 'Vista sur (frente, hacia +y)', norte: 'Vista norte (contrafrente)', este: 'Vista este (lateral derecho)', oeste: 'Vista oeste (lateral izquierdo)' };
+/** una figura humana de 1,75 m parada en x (escala humana) */
+function figura(x: number): Ents {
+  const pts = (q: [number, number][]) => q.map(([a, b]) => ({ x: x + a, y: b }));
+  return [{ t: 'circulo', c: { x, y: 1.62 }, r: 0.12, capa: 'lejos' },
+    { t: 'poli', pts: pts([[-0.22, 1.42], [-0.2, 0.85], [-0.12, 0], [0, 0.82], [0.12, 0], [0.2, 0.85], [0.22, 1.42], [0, 1.48], [-0.22, 1.42]]), cerrada: true, capa: 'lejos' }];
+}
+/** un árbol de «h» m de alto en x */
+function arbol(x: number, h = 7): Ents {
+  const r = h * 0.3, c = { x, y: h - r };
+  return [{ t: 'linea', a: { x, y: 0 }, b: { x, y: h - 2 * r * 0.8 }, capa: 'lejos' }, { t: 'circulo', c, r, capa: 'lejos' }, { t: 'circulo', c: { x: x - r * 0.35, y: c.y + r * 0.2 }, r: r * 0.55, capa: 'lejos' }];
+}
 /** la fachada vista desde un lado (sur: el observador en −y, mirando hacia +y, con x a la derecha) */
 export function vistaArq(p: Proyecto, lado: Lado, o: OpcionesPlano = {}): Dibujo {
   const esc = o.escala ?? 100, mm = esc / 1000;
-  // w: lo que va a la derecha; hacia: dirección hacia el observador (en planta)
+  // w: lo que va a la derecha; h: dirección hacia el observador (en planta)
   const cfg = { sur: { w: (q: P) => q.x, hx: 0, hy: -1 }, norte: { w: (q: P) => -q.x, hx: 0, hy: 1 }, este: { w: (q: P) => q.y, hx: 1, hy: 0 }, oeste: { w: (q: P) => -q.y, hx: -1, hy: 0 } }[lado];
-  const E: Ents = [], ord = nivelesOrden(p), top = zTope(p);
-  const mira = (a: P, b: P, centro: P) => {
-    // un tramo del borde mira al observador si su normal hacia afuera tiene componente hacia él
-    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1; let nx = dy / L, ny = -dx / L;
-    const mx = (a.x + b.x) / 2 - centro.x, my = (a.y + b.y) / 2 - centro.y; if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
-    return nx * cfg.hx + ny * cfg.hy > 0.05;
-  };
-  let w0 = Infinity, w1 = -Infinity;
-  // los cantos de las losas, de lo más lejos a lo más cerca (los de adelante tapan)
-  ord.forEach(({ n, i }) => {
-    if (n.sinLosa || n.cota < -1e-6) return;                       // los subsuelos no se ven en una fachada
-    const pol = puntosSilueta(plantaDeNivel(p, i).silueta, 3), ws = pol.map(cfg.w), a = Math.min(...ws), b = Math.max(...ws), e = espesorLosaEn(p, n.cota);
-    w0 = Math.min(w0, a); w1 = Math.max(w1, b);
-    E.push({ t: 'area', pts: rect(a, n.cota - e, b, n.cota), relleno: 'claro', capa: 'contorno' });
+  const prof = (q: P) => q.x * cfg.hx + q.y * cfg.hy;          // más grande = más cerca del observador
+  const E: Ents = [], ord = nivelesOrden(p).filter(x => x.n.cota >= -1e-6 && !x.n.sinLosa), top = zTope(p);
+  // edificios vecinos detrás (línea muy fina)
+  (p.contexto?.edificios ?? []).forEach(v => { if (v.v.length < 3) return; const ws = v.v.map(cfg.w); E.push({ t: 'poli', pts: rect(Math.min(...ws), 0, Math.max(...ws), Math.max(v.altura, ...(v.retiros ?? []).map(r => r.altura))), cerrada: true, capa: 'lejos' }); });
+  // las bandas de cada losa: su ancho visto y qué tan cerca está su cara de adelante
+  const bandasLosa = ord.map(({ n, i }) => {
+    const pol = puntosSilueta(plantaDeNivel(p, i).silueta, 3), ws = pol.map(cfg.w), e = espesorLosaEn(p, n.cota);
+    return { a: Math.min(...ws), b: Math.max(...ws), z0: n.cota - TERM - e, z1: n.cota, d: Math.max(...pol.map(prof)) };
   });
-  // la carpintería: el borde de cada banda y la panelería que mira al observador
+  const dMax = Math.max(...bandasLosa.map(b => b.d), 0), dMin = Math.min(...bandasLosa.map(b => b.d), 0);
+  const capaProf = (d: number) => (d >= dMax - 0.6 ? 'contorno' : d >= dMax - Math.max(2, (dMax - dMin) / 2) ? 'vista' : 'lejos') as 'contorno' | 'vista' | 'lejos';
+  let w0 = Infinity, w1 = -Infinity;
+  bandasLosa.forEach(b => { w0 = Math.min(w0, b.a); w1 = Math.max(w1, b.b); });
+  // la carpintería: el vidrio (gris muy claro), las sombras de las losas que vuelan y la panelería que mira al observador
   const bandas = bandasFachada(p);
   const pn = p.paneleria && p.paneleria.modulo > 0 ? p.paneleria : { modulo: 1.5 };
   const r = calcularPaneleria(bandas, pn);
   const centro = (() => { const q = puntosSilueta(plantaDeNivel(p, 0).silueta, 6); return q.reduce((s, v) => ({ x: s.x + v.x / q.length, y: s.y + v.y / q.length }), { x: 0, y: 0 }); })();
   const frente = (a: { x: number; y: number }) => (a.x - centro.x) * cfg.hx + (a.y - centro.y) * cfg.hy > -0.05;
-  r.montantes.forEach(([a, b]) => { if (frente(a) && frente(b)) E.push({ t: 'linea', a: { x: cfg.w(a), y: a.z }, b: { x: cfg.w(b), y: b.z }, capa: 'carpinteria' }); });
-  r.travesanos.forEach(([a, b]) => { if (frente(a) && frente(b)) E.push({ t: 'linea', a: { x: cfg.w(a), y: a.z }, b: { x: cfg.w(b), y: b.z }, capa: 'lejos' }); });
+  r.paneles.filter(pa => !pa.opaco && pa.p.every(frente)).forEach(pa => E.push({ t: 'area', pts: pa.p.map(q => ({ x: cfg.w(q), y: q.z })), relleno: 'vidrio', capa: 'lejos', borde: false }));
   r.paneles.filter(pa => pa.opaco && pa.p.every(frente)).forEach(pa => E.push({ t: 'area', pts: pa.p.map(q => ({ x: cfg.w(q), y: q.z })), relleno: 'claro', capa: 'lejos', borde: false }));
+  // sombra a 45°: debajo de cada losa, tan alta como lo que la losa sale por delante del vidrio
   bandas.forEach(bd => {
-    const ws = [...bd.a, ...bd.b].map(cfg.w), a = Math.min(...ws), b = Math.max(...ws);
-    E.push({ t: 'linea', a: { x: a, y: bd.z0 }, b: { x: a, y: bd.z1 }, capa: 'contorno' }, { t: 'linea', a: { x: b, y: bd.z0 }, b: { x: b, y: bd.z1 }, capa: 'contorno' });
+    const tr = tramoEn(p, bd.z0), ret = tr?.modo === 'losa' ? Math.max(0, tr.retiro ?? p.carpinteriaRetiro ?? 0) : 0;
+    if (ret < 0.05) return;
+    const ws = [...bd.a, ...bd.b].map(cfg.w), e = espesorLosaEn(p, bd.z1);
+    E.push({ t: 'area', pts: rect(Math.min(...ws), bd.z1 - TERM - e - Math.min(ret, (bd.z1 - bd.z0) * 0.5), Math.max(...ws), bd.z1 - TERM - e), relleno: 'sombra', capa: 'lejos', borde: false });
   });
+  r.montantes.forEach(([a, b]) => { if (frente(a) && frente(b)) E.push({ t: 'linea', a: { x: cfg.w(a), y: a.z }, b: { x: cfg.w(b), y: b.z }, capa: capaProf(Math.max(prof(a), prof(b))) === 'contorno' ? 'carpinteria' : 'lejos' }); });
+  r.travesanos.forEach(([a, b]) => { if (frente(a) && frente(b)) E.push({ t: 'linea', a: { x: cfg.w(a), y: a.z }, b: { x: cfg.w(b), y: b.z }, capa: 'lejos' }); });
+  bandas.forEach(bd => {
+    const ws = [...bd.a, ...bd.b].map(cfg.w), a = Math.min(...ws), b = Math.max(...ws), cp = capaProf(Math.max(...[...bd.a, ...bd.b].map(prof)));
+    w0 = Math.min(w0, a); w1 = Math.max(w1, b);
+    E.push({ t: 'linea', a: { x: a, y: bd.z0 }, b: { x: a, y: bd.z1 }, capa: cp }, { t: 'linea', a: { x: b, y: bd.z0 }, b: { x: b, y: bd.z1 }, capa: cp });
+  });
+  // los cantos de las losas, con el grosor según lo cerca que están
+  bandasLosa.forEach(b => E.push({ t: 'area', pts: rect(b.a, b.z0, b.b, b.z1), relleno: 'claro', capa: capaProf(b.d) }));
   // barandas que miran al observador
   ord.forEach(({ n, i }) => {
     const v = plantaDeNivel(p, i).silueta, H = n.barandas?.alto ?? 1;
-    tramosBaranda(v, n.barandas).forEach(t => { for (let k = 0; k + 1 < t.puntos.length; k++) { const a = t.puntos[k], b = t.puntos[k + 1]; if (mira(a, b, centro)) E.push({ t: 'linea', a: { x: cfg.w(a), y: n.cota + H }, b: { x: cfg.w(b), y: n.cota + H }, capa: 'vista' }); } });
+    tramosBaranda(v, n.barandas).forEach(t => { for (let k = 0; k + 1 < t.puntos.length; k++) { const a = t.puntos[k], b = t.puntos[k + 1]; if (frente(a) && frente(b)) E.push({ t: 'linea', a: { x: cfg.w(a), y: n.cota + H }, b: { x: cfg.w(b), y: n.cota + H }, capa: 'vista' }); } });
   });
   // techo de remate: las aristas vivas proyectadas
   if (p.techo && p.techo.tipo !== 'plano') {
@@ -267,13 +514,27 @@ export function vistaArq(p: Proyecto, lado: Lado, o: OpcionesPlano = {}): Dibujo
     aristasVivas(g.caras).forEach(([a, b]) => E.push({ t: 'linea', a: { x: cfg.w(a), y: top + a.z }, b: { x: cfg.w(b), y: top + b.z }, capa: 'contorno' }));
     g.cierres.forEach(q => { const ws = q.map(cfg.w); E.push({ t: 'poli', pts: q.map((v, k) => ({ x: ws[k], y: top + v.z })), cerrada: true, capa: 'lejos' }); });
   }
+  // el exoesqueleto de la mitad que mira al observador, por delante de la fachada (tubos con su contorno)
+  (o.exo ?? []).filter(b => frente(b.a) && frente(b.b)).forEach(b => {
+    const A = { x: cfg.w(b.a), y: b.a.z }, B = { x: cfg.w(b.b), y: b.b.z }, L = Math.hypot(B.x - A.x, B.y - A.y) || 1, rr = Math.max(b.r, 0.08), nx = (-(B.y - A.y) / L) * rr, ny = ((B.x - A.x) / L) * rr;
+    E.push({ t: 'area', pts: [{ x: A.x + nx, y: A.y + ny }, { x: B.x + nx, y: B.y + ny }, { x: B.x - nx, y: B.y - ny }, { x: A.x - nx, y: A.y - ny }], relleno: 'claro', capa: 'contorno' });
+    w0 = Math.min(w0, A.x, B.x); w1 = Math.max(w1, A.x, B.x);
+  });
   if (!isFinite(w0)) { w0 = -10; w1 = 10; }
-  const ext = 30 * mm;
+  // la silueta de toda la torre, en la línea más gruesa (después del terreno)
+  const sil = unir([...bandasLosa.map(b => ({ pts: rect(b.a, b.z0, b.b, b.z1) })), ...bandas.map(bd => { const ws = [...bd.a, ...bd.b].map(cfg.w); return { pts: rect(Math.min(...ws), bd.z0, Math.max(...ws), bd.z1) }; })]);
+  sil.forEach(s => E.push({ t: 'poli', pts: s.pts, cerrada: true, capa: 'corte' }));
+  // el terreno, la escala humana y los ejes
+  const ext = 8 * mm + 4.5;
   E.push({ t: 'linea', a: { x: w0 - ext, y: 0 }, b: { x: w1 + ext, y: 0 }, capa: 'terreno' });
-  let ultimo = -Infinity;
-  ord.filter(({ n }) => n.cota >= -1e-6).forEach(({ n }) => { const lleva = (n.cota - ultimo) * 1000 / esc >= 4; E.push({ t: 'nivel', p: { x: w0 - 6 * mm, y: n.cota }, valor: n.cota, capa: 'cotas', lado: 'izq', ...(lleva ? { nombre: nombreCorto(n.nombre, 14) } : {}) }); if (lleva) ultimo = n.cota; });
-  E.push({ t: 'cota', a: { x: w0, y: -0.5 }, b: { x: w1, y: -0.5 }, d: -6 * mm, capa: 'cotas' });
-  return { titulo: NOMBRE_LADO[lado].split(' (')[0], sub: NOMBRE_LADO[lado], entidades: E, escala: esc, norte: null, clase: 'vista' };
+  E.push(...figura(w0 - 1.5), ...figura(w1 + 1.5), ...figura(w1 + 2.4), ...arbol(w0 - ext + 2.2, 5.5), ...arbol(w1 + ext - 2, 5));
+  const es = ejesDe(p).filter(e => e.dir === (lado === 'sur' || lado === 'norte' ? 'x' : 'y')).map(e => ({ w: cfg.w(e.dir === 'x' ? { x: e.v, y: 0 } : { x: 0, y: e.v }), nombre: e.nombre }));
+  const zEje = -1 - 14 * mm;
+  E.push(...ejesAlzado(es, zEje, top + 3, mm, [[zEje, -0.3], [top + 1, top + 3]]));
+  const cotas = [...new Set(ord.map(x => x.n.cota))].sort((a, b) => a - b), rot = nivelesRotulados(p, cotas, esc);
+  ord.forEach(({ n }) => { if (rot.has(n.cota)) E.push({ t: 'nivel', p: { x: w0 - ext + 1, y: n.cota }, valor: n.cota, capa: 'cotas', lado: 'izq', nombre: nombreCorto(n.nombre, 14) }); });
+  E.push({ t: 'cota', a: { x: w0, y: -1 }, b: { x: w1, y: -1 }, d: -4 * mm, capa: 'cotas' });
+  return { titulo: NOMBRE_LADO[lado].split(' (')[0], sub: NOMBRE_LADO[lado], entidades: E, escala: esc, norte: null, clase: 'vista', ref: 0 };
 }
 
 /** las aristas de un techo donde cambia la pendiente (o el borde): las que se dibujan */
@@ -288,20 +549,50 @@ function aristasVivas(caras: { x: number; y: number; z: number }[][]): [{ x: num
 }
 
 // ------------------------------------------------------------------ quinta fachada y cimientos
-/** la planta de techos: lo que se ve desde arriba (la azotea, el techo con sus aristas, las terrazas de abajo) */
+/** una flecha de pendiente de a hacia b con su porcentaje */
+function flechaPendiente(a: P, b: P, mm: number, texto: string): Ents {
+  const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / L, uy = (b.y - a.y) / L, f = 2.2 * mm;
+  let ang = (Math.atan2(uy, ux) * 180) / Math.PI; if (ang > 90 || ang < -90) ang += 180;
+  return [{ t: 'linea', a, b, capa: 'vista' }, { t: 'area', pts: [b, { x: b.x - ux * f * 1.6 - uy * f * 0.6, y: b.y - uy * f * 1.6 + ux * f * 0.6 }, { x: b.x - ux * f * 1.6 + uy * f * 0.6, y: b.y - uy * f * 1.6 - ux * f * 0.6 }], relleno: 'metal', capa: 'vista', borde: false },
+    { t: 'texto', p: { x: (a.x + b.x) / 2 - uy * 2 * mm, y: (a.y + b.y) / 2 + ux * 2 * mm }, s: texto, alto: 2, capa: 'textos', ancla: 'medio', rot: ang }];
+}
+/** la planta de techos: la azotea con su parapeto, pendientes y embudos, la sala de máquinas, el techo y las terrazas */
 export function quintaFachada(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
   const esc = o.escala ?? 100, mm = esc / 1000, E: Ents = [], ord = nivelesOrden(p).filter(x => x.n.cota >= 0), top = zTope(p);
-  ord.forEach(({ n, i }) => { if (!n.sinLosa) E.push({ t: 'poli', pts: puntosSilueta(plantaDeNivel(p, i).silueta, 3), cerrada: true, capa: n.cota === top ? 'contorno' : 'lejos' }); });
-  const iTop = p.niveles.findIndex(n => n.cota === top);
+  (p.contexto?.edificios ?? []).forEach(v => { if (v.v.length >= 3) E.push({ t: 'poli', pts: v.v, cerrada: true, capa: 'lejos' }); });
+  ord.forEach(({ n, i }) => { if (!n.sinLosa && n.cota !== top) E.push({ t: 'poli', pts: puntosSilueta(plantaDeNivel(p, i).silueta, 3), cerrada: true, capa: 'lejos' }); });
+  const iTop = p.niveles.findIndex(n => n.cota === top), sil = puntosSilueta(plantaDeNivel(p, iTop).silueta, 3);
+  E.push({ t: 'poli', pts: sil, cerrada: true, capa: 'contorno' });
   if (p.techo && p.techo.tipo !== 'plano') {
     const g = geometriaTecho(puntosSilueta(carpinteriaDeNivel(p, iTop)?.v ?? plantaDeNivel(p, iTop).silueta, 2), p.techo);
     aristasVivas(g.caras).forEach(([a, b]) => E.push({ t: 'linea', a, b, capa: 'contorno' }));
+  } else {
+    // azotea: el parapeto (su cara de adentro), los embudos cerca de las esquinas y las pendientes hacia ellos
+    const dentroP = haciaAdentro(sil, 0.15);
+    E.push({ t: 'poli', pts: dentroP, cerrada: true, capa: 'vista' });
+    const cx = sil.reduce((s, q) => s + q.x, 0) / sil.length, cy = sil.reduce((s, q) => s + q.y, 0) / sil.length;
+    const xs = sil.map(q => q.x), ys = sil.map(q => q.y), esq = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)], [Math.min(...xs), Math.max(...ys)]];
+    esq.forEach(([ex, ey]) => {
+      const v = dentroP.reduce((m, q) => (Math.hypot(q.x - ex, q.y - ey) < Math.hypot(m.x - ex, m.y - ey) ? q : m), dentroP[0]);
+      const L = Math.hypot(cx - v.x, cy - v.y) || 1, emb = { x: v.x + ((cx - v.x) / L) * 0.8, y: v.y + ((cy - v.y) / L) * 0.8 };
+      if (!dentro(emb, sil)) return;
+      E.push({ t: 'circulo', c: emb, r: 0.12, capa: 'vista' }, { t: 'linea', a: { x: emb.x - 0.12, y: emb.y }, b: { x: emb.x + 0.12, y: emb.y }, capa: 'vista' });
+      E.push(...flechaPendiente({ x: emb.x + (cx - emb.x) * 0.55, y: emb.y + (cy - emb.y) * 0.55 }, { x: emb.x + (cx - emb.x) * 0.12, y: emb.y + (cy - emb.y) * 0.12 }, mm, 'i = 1,5 %'));
+    });
+    E.push({ t: 'texto', p: { x: cx, y: Math.min(...ys) + 2.5 * mm + 1.2 }, s: 'EMBUDOS Ø 110 MM · MEMBRANA CON PROTECCIÓN DE BALDOSAS', alto: 1.9, capa: 'textos', ancla: 'medio' });
   }
+  // la sala de máquinas y el tanque sobre el núcleo (lo que sobresale de la azotea)
+  p.muros.filter(m => presente(m, top - 0.5, p) && tipoDe(m) === 'tubo-rect').forEach(m => {
+    const B = m.largo, H = m.ladoY ?? m.largo, r = rect(m.x - B / 2, m.y - H / 2, m.x + B / 2, m.y + H / 2);
+    E.push({ t: 'area', pts: r, relleno: 'claro', capa: 'contorno' }, { t: 'linea', a: r[0], b: r[2], capa: 'lejos' }, { t: 'linea', a: r[1], b: r[3], capa: 'lejos' });
+    E.push({ t: 'texto', p: { x: m.x, y: m.y + 1.5 * mm }, s: 'SALA DE MÁQUINAS', alto: 2.2, capa: 'textos', ancla: 'medio', negrita: true }, { t: 'texto', p: { x: m.x, y: m.y - 2.5 * mm }, s: 'y tanque de reserva', alto: 1.9, capa: 'textos', ancla: 'medio' });
+  });
   tramosBaranda(plantaDeNivel(p, iTop).silueta, p.niveles[iTop].barandas).forEach(t => E.push({ t: 'poli', pts: t.puntos, cerrada: t.cerrado, capa: 'vista' }));
   (p.huecosLosa ?? []).filter(h => huecoEn(h, top) && h.v.length >= 3).forEach(h => E.push({ t: 'poli', pts: h.v.map(q => ({ x: q.x, y: q.y })), cerrada: true, capa: 'vista' }));
   const c0 = cajaDibujo({ titulo: '', entidades: E });
-  E.push({ t: 'cota', a: { x: c0.x0, y: c0.y0 }, b: { x: c0.x1, y: c0.y0 }, d: -8 * mm, capa: 'cotas' }, { t: 'cota', a: { x: c0.x0, y: c0.y1 }, b: { x: c0.x0, y: c0.y0 }, d: -8 * mm, capa: 'cotas' });
-  E.push({ t: 'nivel', p: { x: c0.x1 + 6 * mm, y: c0.y0 + 4 * mm }, valor: top, capa: 'cotas' });
+  E.push({ t: 'cota', a: { x: c0.x0, y: c0.y0 }, b: { x: c0.x1, y: c0.y0 }, d: -10 * mm, capa: 'cotas' }, { t: 'cota', a: { x: c0.x0, y: c0.y1 }, b: { x: c0.x0, y: c0.y0 }, d: -10 * mm, capa: 'cotas' });
+  E.push(...ejesPlanta(ejesDe(p), c0, mm, 20 * mm));
+  E.push({ t: 'nivel', p: puntoLibre(sil, [], { x: c0.x0 + (c0.x1 - c0.x0) * 0.25, y: c0.y0 + (c0.y1 - c0.y0) * 0.75 }), valor: top, capa: 'cotas', nombre: 'Azotea' });
   return { titulo: 'Quinta fachada', sub: 'Planta de techos: la torre vista desde arriba', entidades: E, escala: esc, norte: 90, clase: 'techos' };
 }
 
@@ -309,53 +600,67 @@ export function quintaFachada(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
 export function plantaCimientos(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
   const esc = o.escala ?? 100, mm = esc / 1000, E: Ents = [], fondo = zFondo(p), fu = p.fundacion;
   const pl = rect(-fu.a1 / 2, -fu.b1 / 2, fu.a1 / 2, fu.b1 / 2);
-  E.push({ t: 'area', pts: pl, relleno: null, capa: 'contorno' });
-  p.muros.filter(m => presente(m, fondo + 0.5, p)).forEach(m => plantaMuro(muroEn(m, fondo + 0.5), 0.5).forEach(s => E.push({ t: 'area', pts: s.pts, huecos: s.huecos, relleno: 'macizo', capa: 'corte' })));
+  E.push({ t: 'poli', pts: pl, cerrada: true, capa: 'corte' });
+  // el edificio de arriba (la planta del nivel más bajo), en trazos
+  const iB = nivelesOrden(p)[0].i, sb = puntosSilueta(plantaDeNivel(p, iB).silueta, 3);
+  E.push({ t: 'poli', pts: sb, cerrada: true, capa: 'oculto' });
+  const arr = p.muros.filter(m => presente(m, fondo + 0.5, p)).flatMap(m => plantaMuro(muroEn(m, fondo + 0.5), 0.5));
+  unir(arr).forEach(s => E.push({ t: 'area', pts: s.pts, huecos: s.huecos, relleno: rellenoEst(o), capa: 'corte' }));
   const c0 = cajaDibujo({ titulo: '', entidades: E });
-  E.push(...ejes(p.guias ?? [], c0, 4 * mm));
-  E.push({ t: 'cota', a: { x: pl[0].x, y: pl[0].y }, b: { x: pl[1].x, y: pl[1].y }, d: -12 * mm, capa: 'cotas' }, { t: 'cota', a: { x: pl[3].x, y: pl[3].y }, b: { x: pl[0].x, y: pl[0].y }, d: -12 * mm, capa: 'cotas' });
-  E.push({ t: 'texto', p: { x: 0, y: -fu.b1 / 2 + 2 * mm * 10 }, s: `PLATEA DE FUNDACIÓN ${fm(fu.a1)} × ${fm(fu.b1)} m`, alto: 3, capa: 'textos', ancla: 'medio', negrita: true });
-  E.push({ t: 'texto', p: { x: 0, y: -fu.b1 / 2 + 2 * mm * 10 - 5 * mm }, s: `σ adm del suelo ${String(fu.sigmaAdm ?? 2.5).replace('.', ',')} kg/cm² · espesor y armadura según el cálculo`, alto: 2.2, capa: 'textos', ancla: 'medio' });
-  E.push({ t: 'nivel', p: { x: c0.x1 + 6 * mm, y: c0.y0 + 4 * mm }, valor: fondo, capa: 'cotas' });
-  void cerrado;
-  return { titulo: 'Planta de cimientos', sub: 'La platea con el arranque de muros y columnas', entidades: E, escala: esc, norte: 90, clase: 'cimientos' };
+  // cotas: la platea entera y su vuelo respecto del edificio
+  const bx = sb.map(q => q.x), by = sb.map(q => q.y);
+  E.push(...cadena([pl[0].x, Math.min(...bx), Math.max(...bx), pl[1].x], pl[0].y, 'x', -7 * mm, 0.05), ...cadena([pl[0].y, Math.min(...by), Math.max(...by), pl[2].y], pl[0].x, 'y', 7 * mm, 0.05));
+  E.push({ t: 'cota', a: { x: pl[0].x, y: pl[0].y }, b: { x: pl[1].x, y: pl[1].y }, d: -14 * mm, capa: 'cotas' }, { t: 'cota', a: { x: pl[3].x, y: pl[3].y }, b: { x: pl[0].x, y: pl[0].y }, d: -14 * mm, capa: 'cotas' });
+  E.push(...ejesPlanta(ejesDe(p), c0, mm, 22 * mm));
+  E.push(...marcasCorte(c0, mm, 26 * mm));
+  // las notas, debajo del dibujo (afuera de la platea, legibles)
+  const yN = c0.y0 - 42 * mm;
+  [`PLATEA DE FUNDACIÓN DE HORMIGÓN ARMADO ${fm(fu.a1)} × ${fm(fu.b1)} m`,
+    `Tensión admisible del suelo: ${String(fu.sigmaAdm ?? 2.5).replace('.', ',')} kg/cm² (estudio de suelos) · espesor y armadura según el cálculo`,
+    'Pilotes o vigas de fundación, si hicieran falta, según el estudio de suelos · ver cortes A-A y B-B'].forEach((t, k) => E.push({ t: 'texto', p: { x: c0.x0, y: yN - k * 4.5 * mm }, s: t, alto: k ? 2.5 : 3.2, capa: 'textos', negrita: !k }));
+  E.push({ t: 'nivel', p: puntoLibre(pl, arr.map(s => s.pts), { x: c0.x0 + (c0.x1 - c0.x0) * 0.2, y: c0.y0 + (c0.y1 - c0.y0) * 0.2 }), valor: fondo - TERM, capa: 'cotas', nombre: 'Sup. platea' });
+  return { titulo: 'Planta de cimientos', sub: `Platea con el arranque de muros y columnas · fondo de platea ${fm(fondo - TERM - PLATEA)} m (espesor dibujado ${fm(PLATEA)} m, s/cálculo)`, entidades: E, escala: esc, norte: 90, clase: 'cimientos' };
 }
 
 // ------------------------------------------------------------------ el juego de planos
 export interface PedidoPlanos {
   plantas: boolean; cortes: boolean; vistas: boolean; quinta: boolean; cimientos: boolean;
-  /** corte de fachada con detalle constructivo (escala de detalle) */
+  /** corte de fachada con detalle constructivo (escala de detalle) y sus detalles ampliados */
   fachada?: boolean;
   /** escala fija (1:n) para todos; vacío: la que entra, la misma para todos los dibujos de un tipo */
   escala?: number | null;
+  relleno?: 'rayado' | 'macizo';
 }
 /** los dibujos pedidos como funciones de la escala (se arman a la escala final, así textos y cotas quedan bien) */
-export function dibujosPedidos(p: Proyecto, q: PedidoPlanos): { clase: string; hacer: (esc: number) => Dibujo }[] {
-  const out: { clase: string; hacer: (esc: number) => Dibujo }[] = [];
-  if (q.plantas) gruposDePlantas(p).forEach(g => out.push({ clase: 'planta', hacer: esc => plantaArq(p, g.i, g.nombre, { escala: esc }) }));
-  if (q.cimientos) out.push({ clase: 'planta', hacer: esc => plantaCimientos(p, { escala: esc }) });
-  if (q.cortes) { out.push({ clase: 'corte', hacer: esc => corteArq(p, 'x', 0, 'Corte A-A', { escala: esc }) }); out.push({ clase: 'corte', hacer: esc => corteArq(p, 'y', 0, 'Corte B-B', { escala: esc }) }); }
-  if (q.vistas) (['sur', 'norte', 'este', 'oeste'] as Lado[]).forEach(l => out.push({ clase: 'corte', hacer: esc => vistaArq(p, l, { escala: esc }) }));
-  if (q.quinta) out.push({ clase: 'planta', hacer: esc => quintaFachada(p, { escala: esc }) });
-  if (q.fachada) out.push({ clase: 'detalle', hacer: esc => corteFachada(p, { escala: esc }) });
+export function dibujosPedidos(p: Proyecto, q: PedidoPlanos, exo?: BarraExo[] | null): { clase: string; hacer: (esc: number) => Dibujo }[] {
+  const out: { clase: string; hacer: (esc: number) => Dibujo }[] = [], o = (esc: number): OpcionesPlano => ({ escala: esc, relleno: q.relleno, exo });
+  if (q.plantas) gruposDePlantas(p).forEach(g => out.push({ clase: 'planta', hacer: esc => plantaArq(p, g.i, g.nombre, o(esc)) }));
+  if (q.cimientos) out.push({ clase: 'planta', hacer: esc => plantaCimientos(p, o(esc)) });
+  if (q.quinta) out.push({ clase: 'planta', hacer: esc => quintaFachada(p, o(esc)) });
+  if (q.cortes) { out.push({ clase: 'corte', hacer: esc => corteArq(p, 'x', 0, 'Corte A-A', o(esc)) }); out.push({ clase: 'corte', hacer: esc => corteArq(p, 'y', 0, 'Corte B-B', o(esc)) }); }
+  if (q.vistas) (['sur', 'norte', 'este', 'oeste'] as Lado[]).forEach(l => out.push({ clase: 'corte', hacer: esc => vistaArq(p, l, o(esc)) }));
+  if (q.fachada) {
+    out.push({ clase: 'detalle', hacer: esc => corteFachada(p, { escala: esc }) });
+    (['umbral', 'dintel', 'parapeto'] as const).forEach(cual => out.push({ clase: 'ampliado', hacer: esc => corteFachada(p, { escala: esc, ampliado: cual }) }));
+  }
   return out;
 }
 /**
- * El juego de dibujos a su escala: cada clase (las plantas, los cortes y vistas) con una sola escala, la que hace
- * entrar al más grande de la clase en la hoja (o la escala pedida). «escalaDe» dice qué escala entra para un dibujo.
+ * El juego de dibujos a su escala. Textos, burbujas y cotas miden mm del papel: un dibujo cambia con la escala. Para
+ * cada clase se busca la primera escala de la serie en la que todos sus dibujos, armados a esa escala, entran en la
+ * hoja. El detalle va de 1:20 a 1:50 y los ampliados de 1:5 a 1:10; la escala fija de los planos no manda sobre ellos.
  */
-export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo) => number): { dibujo: Dibujo; escala: number }[] {
-  const ds = dibujosPedidos(p, q);
+export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo) => number, exo?: BarraExo[] | null): { dibujo: Dibujo; escala: number }[] {
+  const ds = dibujosPedidos(p, q, exo);
   const porClase = new Map<string, number>();
-  // el detalle va siempre a la escala de detalle que entra (1:20, 1:25 o 1:50), aunque se pida una escala fija
-  // (textos, burbujas y cotas miden mm del papel: a otra escala el dibujo cambia; se repite hasta que la escala no cambia)
-  ds.forEach(x => {
-    if (q.escala && x.clase !== 'detalle') return;
-    let e = escalaDe(x.hacer(x.clase === 'detalle' ? 20 : 100));
-    for (let k = 0; k < 4; k++) { const e2 = escalaDe(x.hacer(e)); if (e2 <= e) break; e = e2; }
-    porClase.set(x.clase, Math.max(porClase.get(x.clase) ?? 0, e));
+  [...new Set(ds.map(x => x.clase))].forEach(cl => {
+    const xs = ds.filter(x => x.clase === cl);
+    if (q.escala && cl !== 'detalle' && cl !== 'ampliado') { porClase.set(cl, q.escala); return; }
+    const serie = cl === 'detalle' ? ESCALAS.filter(e => e >= 20 && e <= 50) : cl === 'ampliado' ? [5, 10] : ESCALAS.filter(e => e >= 50);
+    const e = serie.find(e => xs.every(x => escalaDe(x.hacer(e)) <= e)) ?? serie[serie.length - 1];
+    porClase.set(cl, e);
   });
-  return ds.map(x => { const e = (x.clase === 'detalle' ? null : q.escala) ?? porClase.get(x.clase) ?? 100; return { dibujo: x.hacer(e), escala: e }; });
+  return ds.map(x => { const e = porClase.get(x.clase) ?? 100; return { dibujo: x.hacer(e), escala: e }; });
 }
 /** compatibilidad: los dibujos a 1:100 */
 export function juegoDePlanos(p: Proyecto, q: PedidoPlanos): Dibujo[] { return dibujosPedidos(p, q).map(x => x.hacer(q.escala ?? 100)); }
