@@ -28,14 +28,19 @@ function triangulos(raiz: THREE.Object3D, cortes: THREE.Plane[] = [], capas: Set
     const g = m.geometry as THREE.BufferGeometry, pos = g.getAttribute('position'); if (!pos) return;
     const idx = g.getIndex(), n = idx ? idx.count : pos.count;
     const v = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(m.matrixWorld);
-    const ini = out.length;
-    for (let i = 0; i + 2 < n; i += 3) {
-      const t = [v(i), v(i + 1), v(i + 2)];
-      let ts = [t];
-      for (const pl of cortes) ts = ts.flatMap(x => recortarTri(x, pl));
-      out.push(...ts);
+    // una malla con partes (las barras del exo juntadas, los paños de la fachada): cada parte es una pieza aparte
+    const partes = !idx ? (o.userData.partes as { ini: number; fin: number }[] | undefined) : undefined;
+    const cortesDe = partes?.length ? partes.map(pt => [pt.ini * 1, pt.fin * 1] as [number, number]) : [[0, n] as [number, number]];
+    for (const [v0, v1] of cortesDe) {
+      const ini = out.length;
+      for (let i = v0; i + 2 < v1; i += 3) {
+        const t = [v(i), v(i + 1), v(i + 2)];
+        let ts = [t];
+        for (const pl of cortes) ts = ts.flatMap(x => recortarTri(x, pl));
+        out.push(...ts);
+      }
+      piezas?.push({ ini, fin: out.length, capa: String(o.userData.capa ?? '') });
     }
-    piezas?.push({ ini, fin: out.length, capa: String(o.userData.capa ?? '') });
   });
   return out;
 }
@@ -63,35 +68,43 @@ function cruceTri(t: V3[], n: V3, d0: number, eps: number): V3[] | null {
  * el mismo plano no cuentan (no hay línea: es la misma superficie).
  */
 export function encuentros(tris: V3[][], piezas: { ini: number; fin: number; capa: string }[]): { a: V3; b: V3; silueta: boolean }[] {
-  const ps = piezas.filter(p => CAPAS_ENCUENTRO.has(p.capa) && p.fin > p.ini).map(p => ({ ...p, caja: cajaTris(tris.slice(p.ini, p.fin)) }));
-  const out: { a: V3; b: V3; silueta: boolean }[] = [];
+  // de qué pieza es cada triángulo (solo las capas sólidas) y su caja
+  const dueño = new Int32Array(tris.length).fill(-1);
+  piezas.forEach((pz, k) => { if (CAPAS_ENCUENTRO.has(pz.capa)) for (let t = pz.ini; t < pz.fin; t++) dueño[t] = k; });
+  const idx: number[] = []; for (let t = 0; t < tris.length; t++) if (dueño[t] >= 0) idx.push(t);
+  if (!idx.length) return [];
+  const cajas = new Map<number, Caja3>(); idx.forEach(t => cajas.set(t, cajaTris([tris[t]])));
+  // una grilla espacial: cada triángulo en las celdas que toca su caja; se comparan los de piezas distintas que comparten
+  // una celda (antes, pieza contra pieza: con mallas grandes, como el exo juntado, la comparación era de todos contra todos)
+  const tot = cajaTris(idx.map(t => tris[t])), diag = tot.max.clone().sub(tot.min).length(), h = Math.max(0.5, diag / 80);
+  const celda = (x: number) => Math.floor(x / h), grilla = new Map<string, number[]>();
+  idx.forEach(t => { const c = cajas.get(t)!; const x0 = celda(c.min.x), x1 = celda(c.max.x), y0 = celda(c.min.y), y1 = celda(c.max.y), z0 = celda(c.min.z), z1 = celda(c.max.z);
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 4000) { const k = 'grande'; (grilla.get(k) ?? grilla.set(k, []).get(k)!).push(t); return; }
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) { const k = `${x},${y},${z}`; (grilla.get(k) ?? grilla.set(k, []).get(k)!).push(t); } });
+  const grandes = grilla.get('grande') ?? [];
+  const out: { a: V3; b: V3; silueta: boolean }[] = [], vistos = new Set<number>();
   const normal = (t: V3[]) => new THREE.Vector3().subVectors(t[1], t[0]).cross(new THREE.Vector3().subVectors(t[2], t[0]));
-  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
-    const A = ps[i], B = ps[j];
-    if (!tocan(A.caja, B.caja)) continue;
-    const tA: { t: V3[]; c: Caja3 }[] = [], tB: { t: V3[]; c: Caja3 }[] = [];
-    for (let k = A.ini; k < A.fin; k++) { const c = cajaTris([tris[k]]); if (tocan(c, B.caja)) tA.push({ t: tris[k], c }); }
-    if (!tA.length) continue;
-    for (let k = B.ini; k < B.fin; k++) { const c = cajaTris([tris[k]]); if (tocan(c, A.caja)) tB.push({ t: tris[k], c }); }
-    for (const a of tA) {
-      const nA = normal(a.t); if (nA.lengthSq() < 1e-12) continue; nA.normalize(); const dA = nA.dot(a.t[0]);
-      for (const b of tB) {
-        if (!tocan(a.c, b.c)) continue;
-        const nB = normal(b.t); if (nB.lengthSq() < 1e-12) continue; nB.normalize();
-        const dir = new THREE.Vector3().crossVectors(nA, nB); if (dir.lengthSq() < 1e-6) continue;   // paralelos o en el mismo plano
-        const dB = nB.dot(b.t[0]), sA = cruceTri(a.t, nB, dB, 1e-5), sB = cruceTri(b.t, nA, dA, 1e-5);
-        if (!sA || !sB) continue;
-        dir.normalize();
-        const pa = sA.map(p => p.dot(dir)), pb = sB.map(p => p.dot(dir));
-        const lo = Math.max(Math.min(...pa), Math.min(...pb)), hi = Math.min(Math.max(...pa), Math.max(...pb));
-        if (hi - lo < 1e-3) continue;
-        // los extremos: sobre el tramo de A, en los parámetros lo y hi
-        const p0 = sA[pa.indexOf(Math.min(...pa))], p1 = sA[pa.indexOf(Math.max(...pa))], L = Math.max(...pa) - Math.min(...pa) || 1;
-        const en = (s: number) => p0.clone().lerp(p1, (s - Math.min(...pa)) / L);
-        out.push({ a: en(lo), b: en(hi), silueta: true });
-      }
-    }
-  }
+  const par = (ta: number, tb: number) => {
+    if (dueño[ta] === dueño[tb]) return;
+    const kk = ta < tb ? ta * tris.length + tb : tb * tris.length + ta; if (vistos.has(kk)) return; vistos.add(kk);
+    if (!tocan(cajas.get(ta)!, cajas.get(tb)!)) return;
+    const A = tris[ta], B = tris[tb];
+    const nA = normal(A); if (nA.lengthSq() < 1e-12) return; nA.normalize(); const dA = nA.dot(A[0]);
+    const nB = normal(B); if (nB.lengthSq() < 1e-12) return; nB.normalize();
+    const dir = new THREE.Vector3().crossVectors(nA, nB); if (dir.lengthSq() < 1e-6) return;   // paralelos o en el mismo plano
+    const dB = nB.dot(B[0]), sA = cruceTri(A, nB, dB, 1e-5), sB = cruceTri(B, nA, dA, 1e-5);
+    if (!sA || !sB) return;
+    dir.normalize();
+    const pa = sA.map(p => p.dot(dir)), pb = sB.map(p => p.dot(dir));
+    const lo = Math.max(Math.min(...pa), Math.min(...pb)), hi = Math.min(Math.max(...pa), Math.max(...pb));
+    if (hi - lo < 1e-3) return;
+    const p0 = sA[pa.indexOf(Math.min(...pa))], p1 = sA[pa.indexOf(Math.max(...pa))], L = Math.max(...pa) - Math.min(...pa) || 1;
+    const en = (x: number) => p0.clone().lerp(p1, (x - Math.min(...pa)) / L);
+    out.push({ a: en(lo), b: en(hi), silueta: true });
+  };
+  grilla.forEach((ts, k) => { if (k === 'grande') return; for (let i = 0; i < ts.length; i++) for (let j = i + 1; j < ts.length; j++) par(ts[i], ts[j]); });
+  // los triángulos enormes (una losa entera en dos triángulos): contra todos los que tocan su caja
+  grandes.forEach(g => idx.forEach(t => { if (t !== g) par(g, t); }));
   return out;
 }
 /** un triángulo recortado por un plano (se queda lo de su lado positivo), en uno o dos triángulos */
@@ -412,6 +425,9 @@ export function barrasDel3D(raiz: THREE.Object3D): import('./exoPlano').BarraExo
   raiz.traverse(o => {
     const m = o as THREE.Mesh;
     if (!m.isMesh || o.userData.capa !== 'Exoesqueleto') return;
+    // las barras juntadas en una malla por material (juntarBarras.ts): sus datos van aparte
+    const datos = o.userData.barras as { a: { x: number; y: number; z: number }; b: { x: number; y: number; z: number }; r: number; clase: string; nombre: string; N?: number }[] | undefined;
+    if (datos) { const mt = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial, color = mt?.color ? '#' + mt.color.getHexString() : undefined; datos.forEach(d => out.push({ ...d, clase: d.clase as import('./exoPlano').BarraExo['clase'], color })); return; }
     const g = m.geometry as THREE.CylinderGeometry;
     if (g.type !== 'CylinderGeometry') return;
     const h = g.parameters.height, A = new THREE.Vector3(0, -h / 2, 0).applyMatrix4(m.matrixWorld), B = new THREE.Vector3(0, h / 2, 0).applyMatrix4(m.matrixWorld);
