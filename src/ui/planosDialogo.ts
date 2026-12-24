@@ -270,15 +270,16 @@ export function abrirPlanos() {
           const ejes = ejesDe(p).map(e => (e.dir === 'x' ? { a: new THREE.Vector3(e.v, y0, cc.z - m), b: new THREE.Vector3(e.v, y0, cc.z + m), nombre: e.nombre } : { a: new THREE.Vector3(cc.x - m, y0, -e.v), b: new THREE.Vector3(cc.x + m, y0, -e.v), nombre: e.nombre }));
           sumar({ dibujo: L.dibujoLineas(raiz, { camara: L.camaraPlantaPerspectivada(caja, zc), cortes, poche, ejes, titulo: `Corte perspectivado · ${n.nombre}`, sub: 'La torre cortada a 1,20 m del piso: lo cortado en negro, con los ejes', recuadro: true, modo }), escala: 0 });
         } else {
-          // el piso y el de arriba, cortados por el medio de la torre (plano y = centro, se mira al norte)
-          const ord = nivelesSobre.map(x => x.n.cota), kk = ord.findIndex(z => Math.abs(z - n.cota) < 1e-6), z0 = n.cota - 0.9, z1 = (ord[kk + 2] ?? ord[kk + 1] ?? n.cota + 7) + 0.4;
-          const cc = caja.getCenter(new THREE.Vector3()), cY = -cc.z, { camara, planos } = L.camaraPisoEnCorte(caja, 'x', cY, z0, z1);
+          // el piso cortado por el medio de la torre (plano y = centro, se mira al norte), con el horizonte a media altura
+          const ord = nivelesSobre.map(x => x.n.cota), kk = ord.findIndex(z => Math.abs(z - n.cota) < 1e-6), hP = Math.max(2.6, (ord[kk + 1] ?? n.cota + 3.5) - n.cota);
+          const cc = caja.getCenter(new THREE.Vector3()), cY = -cc.z, { camara, planos, dist, z0, z1 } = L.camaraPisoEnCorte(caja, 'x', cY, n.cota, hP);
           // lo cortado en negro: las piezas del corte general por ese plano, dentro de la banda
           const kd = corteArq(p, 'x', cY, '', { escala: 100 });
           const poche: { ext: InstanceType<typeof THREE.Vector3>[]; huecos: InstanceType<typeof THREE.Vector3>[][] }[] = [];
           const v3 = (r: [number, number][]) => r.slice(0, -1).map(([x, y]) => new THREE.Vector3(x, y, -cY + 0.01));
           kd.entidades.forEach(e => { if (e.t !== 'area' || e.capa !== 'corte') return; const r = interPol([e.pts.map(q => [q.x, q.y] as [number, number]), ...(e.huecos ?? []).map(h => h.map(q => [q.x, q.y] as [number, number]))], [[[-1e4, z0], [1e4, z0], [1e4, z1], [-1e4, z1]]]); (r ?? []).forEach(poly => poche.push({ ext: v3(poly[0]), huecos: poly.slice(1).map(v3) })); });
-          sumar({ dibujo: L.dibujoLineas(raiz, { camara, cortes: planos, poche, titulo: `Piso en corte · ${n.nombre}`, sub: 'Cortado por el medio de la torre, de frente (se mira al norte): la estructura en el espacio del piso', recuadro: true, modo: modo === 'lineas' ? 'sistemas' : modo }), escala: 0 });
+          const dd = L.dibujoLineas(raiz, { camara, cortes: planos, poche, distPlano: dist, titulo: `Piso en corte · ${n.nombre}`, sub: 'Corte perspectivado por el medio de la torre, de frente (se mira al norte); horizonte a media altura del piso; escala en el plano de corte', recuadro: true, modo: modo === 'lineas' ? 'sistemas' : modo });
+          const e0 = escalaHoja(dd); sumar({ dibujo: { ...dd, clase: 'corte' }, escala: ESCALAS.find(x => x >= e0) ?? e0 });
         }
       });
       // el despiece por sistemas: una axonometría de cada uno, a la misma escala, en la misma lámina

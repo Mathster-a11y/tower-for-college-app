@@ -98,6 +98,11 @@ export interface OpcionesLineas {
   extras?: THREE.Object3D[];
   /** líneas finas (las vistas 3D, por defecto): aristas a 0,13 mm y silueta a 0,25 mm, más finas que en los planos */
   fino?: boolean;
+  /**
+   * perspectiva con un plano de corte de frente: la distancia (m) de la cámara a ese plano. Lo que está en el plano sale
+   * a escala (1 unidad = 1 m), así el corte perspectivado tiene escala como un corte (vale en el plano de corte).
+   */
+  distPlano?: number;
   /** marco alrededor de la imagen (las perspectivas, que se cortan en el borde) */
   recuadro?: boolean;
   /** cómo se rellenan las caras: solo líneas (blanco y negro), sombreado en grises, por sistemas o con los colores del 3D */
@@ -145,7 +150,8 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   const orto = (cam as THREE.OrthographicCamera).isOrthographicCamera;
   // del píxel al dibujo: en la ortogonal, metros del plano de la vista; en perspectiva, una medida cualquiera
   const oc = cam as THREE.OrthographicCamera;
-  const kx = orto ? (oc.right - oc.left) / oc.zoom / W : 0.02, ky = orto ? (oc.top - oc.bottom) / oc.zoom / H : 0.02;
+  const pc = cam as THREE.PerspectiveCamera, altoPlano = o.distPlano ? 2 * o.distPlano * Math.tan((pc.fov * Math.PI) / 360) : 0;
+  const kx = orto ? (oc.right - oc.left) / oc.zoom / W : o.distPlano ? (altoPlano * pc.aspect) / W : 0.02, ky = orto ? (oc.top - oc.bottom) / oc.zoom / H : o.distPlano ? altoPlano / H : 0.02;
   const aDib = (x: number, y: number): P => ({ x: x * kx, y: y * ky });
   const E: Entidad[] = [];
   const eps = orto ? 2e-4 : 6e-5;
@@ -180,7 +186,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
     if (jpeg) limpias.unshift({ t: 'imagen', p0: aDib(0, 0), p1: aDib(W, H), jpeg, ancho: W, alto: H, capa: 'vista' });
   }
   if (o.recuadro) limpias.push({ t: 'poli', pts: [aDib(0, 0), aDib(W, 0), aDib(W, H), aDib(0, H)], cerrada: true, capa: 'vista' });
-  return { titulo: o.titulo, sub: o.sub, entidades: limpias, norte: null, clase: 'imagen', sinEscala: !orto };
+  return { titulo: o.titulo, sub: o.sub, entidades: limpias, norte: null, clase: 'imagen', sinEscala: !orto && !o.distPlano };
 }
 
 /** Douglas–Peucker: saca los puntos alineados de una polilínea */
@@ -265,18 +271,20 @@ export function camaraPlantaPerspectivada(caja: THREE.Box3, zc: number): THREE.P
  * plano x = c, se mira al este) y recortada en altura a la banda z0..z1; la cámara enfrente del corte, a la altura del
  * medio de la banda, con un punto de fuga (la sección perspectivada clásica).
  */
-export function camaraPisoEnCorte(caja: THREE.Box3, eje: 'x' | 'y', c: number, z0: number, z1: number): { camara: THREE.PerspectiveCamera; planos: THREE.Plane[] } {
+export function camaraPisoEnCorte(caja: THREE.Box3, eje: 'x' | 'y', c: number, zPiso: number, hPiso: number): { camara: THREE.PerspectiveCamera; planos: THREE.Plane[]; dist: number; z0: number; z1: number } {
   const s = caja.getSize(new THREE.Vector3()), cc = caja.getCenter(new THREE.Vector3());
-  const ancho = (eje === 'x' ? s.x : s.z) * 1.08, alto = (z1 - z0) * 1.25, asp = Math.max(1.2, Math.min(3, ancho / alto));
-  const cam = new THREE.PerspectiveCamera(46, asp, 0.3, 5000);
-  const vf = (46 * Math.PI) / 180, dist = Math.max(alto / 2 / Math.tan(vf / 2), ancho / 2 / (Math.tan(vf / 2) * asp)) * 1.05;
-  const zm = (z0 + z1) / 2 + (z1 - z0) * 0.08;
-  // en el 3D la planta y va a −z: el plano y = c es z = −c; lo que queda es lo de atrás (y ≥ c, z ≤ −c)
-  if (eje === 'x') { cam.position.set(cc.x, zm + (z1 - z0) * 0.7, -c + dist); cam.lookAt(new THREE.Vector3(cc.x, zm, -c)); }
-  else { cam.position.set(c - dist, zm + (z1 - z0) * 0.7, cc.z); cam.lookAt(new THREE.Vector3(c, zm, cc.z)); }
+  // el horizonte (y el punto de fuga) a media altura del piso elegido; la banda, simétrica: ese piso entero y un
+  // tercio del de abajo y del de arriba, para ver las losas y los arranques
+  const zm = zPiso + hPiso / 2, z0 = zm - hPiso * 0.85, z1 = zm + hPiso * 0.85;
+  const ancho = (eje === 'x' ? s.x : s.z) * 1.06, alto = z1 - z0, asp = Math.max(1.2, ancho / alto);
+  const fov = 50, cam = new THREE.PerspectiveCamera(fov, asp, 0.3, 5000);
+  const dist = (alto / 2) / Math.tan((fov * Math.PI) / 360);
+  // en el 3D la planta y va a −z: el plano y = c es z = −c; lo que queda es lo de atrás (y ≥ c, z ≤ −c). Mirada horizontal.
+  if (eje === 'x') { cam.position.set(cc.x, zm, -c + dist); cam.lookAt(new THREE.Vector3(cc.x, zm, -c)); }
+  else { cam.position.set(c - dist, zm, cc.z); cam.lookAt(new THREE.Vector3(c, zm, cc.z)); }
   const planos = [new THREE.Plane(new THREE.Vector3(0, -1, 0), z1), new THREE.Plane(new THREE.Vector3(0, 1, 0), -z0),
     eje === 'x' ? new THREE.Plane(new THREE.Vector3(0, 0, -1), -c) : new THREE.Plane(new THREE.Vector3(1, 0, 0), -c)];
-  return { camara: cam, planos };
+  return { camara: cam, planos, dist, z0, z1 };
 }
 
 /** la vereda y el piso alrededor de la planta baja (para las perspectivas): un plano a −0,15 y el cordón de la vereda */
