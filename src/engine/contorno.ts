@@ -355,3 +355,127 @@ export function patronPolar(vs: Anillo, op: OpcionesPolar): Anillo | { error: st
   }
   return out.map(limpio);
 }
+
+// ------------------------------------------------------------------ lados: offset, balcones y retiros
+const recto2 = (q: VerticePerfil) => !q.b && !(q.c1 && q.c2);
+/** sentido del anillo: +1 antihorario (la izquierda es adentro), −1 horario */
+const sentido = (vs: Anillo) => Math.sign(areaConSigno(vs)) || 1;
+/** intersección de dos rectas (punto y dirección); null si son paralelas */
+function cruce(p: Punto, u: Punto, q: Punto, w: Punto): Punto | null {
+  const den = u.x * w.y - u.y * w.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((q.x - p.x) * w.y - (q.y - p.y) * w.x) / den;
+  return { x: p.x + u.x * t, y: p.y + u.y * t };
+}
+
+/**
+ * Corre el lado i paralelo a sí mismo una distancia d (positiva: hacia afuera). Un lado recto se corre entero y los
+ * vecinos rectos lo siguen (se estiran o se acortan sobre su misma recta, como el «empujar» de un modelador); si un
+ * vecino es curvo o queda paralelo, se agrega un escalón recto. Un arco cambia de radio con el mismo centro y se une a
+ * los vecinos con dos tramos radiales.
+ */
+export function desfasarLado(vs: Anillo, i: number, d: number): Anillo | { error: string } {
+  const n = vs.length;
+  if (n < 3) return { error: 'El contorno necesita al menos tres vértices.' };
+  if (Math.abs(d) < 1e-9) return vs.map(q => ({ ...q }));
+  const j = (i + 1) % n, ia = (i - 1 + n) % n, a = vs[i], b = vs[j], s = sentido(vs);
+  if (a.c1 && a.c2) return { error: 'Las Bézier no se corren: pasalas a arco o a recto primero.' };
+  const out = vs.map(q => ({ ...q }));
+  if (a.b) {
+    const g = geometriaArco(vs, i)!;
+    // afuera del contorno: el arco que «panza» hacia afuera crece; el que entra, se achica
+    const panzaAfuera = Math.sign(a.b) === s ? 1 : -1;                        // en antihorario, bulge positivo = panza afuera
+    const R = g.r + (panzaAfuera > 0 ? d : -d);
+    if (R <= 1e-3) return { error: 'El arco se cerraría: la distancia es más grande que su radio.' };
+    const rad = (q: Punto) => { const ux = q.x - g.cx, uy = q.y - g.cy, L = Math.hypot(ux, uy); return { x: g.cx + (ux / L) * R, y: g.cy + (uy / L) * R }; };
+    const a2 = rad(a), b2 = rad(b);
+    out[i] = { x: a.x, y: a.y };
+    out.splice(i + 1, 0, { ...a2, b: a.b }, { ...b2 });
+    return quitarRepetidos(out.map(limpio));
+  }
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  if (L < 1e-9) return { error: 'El lado no tiene largo.' };
+  // afuera: la normal derecha en antihorario
+  const nx = (s * (b.y - a.y)) / L, ny = (s * -(b.x - a.x)) / L, u = { x: b.x - a.x, y: b.y - a.y };
+  const a1 = { x: a.x + nx * d, y: a.y + ny * d }, b1 = { x: b.x + nx * d, y: b.y + ny * d };
+  // vértice de inicio: sobre la recta del lado anterior si es recto y no paralelo
+  const pa = vs[ia], ca = recto2(pa) ? cruce(pa, { x: a.x - pa.x, y: a.y - pa.y }, a1, u) : null;
+  const pb = vs[(j + 1) % n], cb = recto2(b) ? cruce(pb, { x: b.x - pb.x, y: b.y - pb.y }, b1, u) : null;
+  const ini: VerticePerfil[] = ca ? [{ ...ca }] : [{ x: a.x, y: a.y, ...(a.b ? { b: a.b } : {}) }, { ...a1 }];
+  const fin: VerticePerfil[] = cb ? [{ ...cb, ...(b.b ? { b: b.b } : {}), ...(b.c1 && b.c2 ? { c1: b.c1, c2: b.c2 } : {}) }] : [{ ...b1 }, { ...b }];
+  // el anterior conserva su curva (si la tenía) hasta el nuevo inicio
+  if (!ca) ini[0] = { x: a.x, y: a.y };
+  const res = [...out.slice(0, i), ...ini, ...fin, ...out.slice(i + 2)];
+  if (j === 0) { res.splice(0, 1); }                                         // el lado cerraba el anillo: b era el primero
+  const q = quitarRepetidos(res.map(limpio));
+  if (Math.sign(areaConSigno(q)) !== s || Math.abs(areaConSigno(q)) < 1e-6) return { error: 'El lado se corre demasiado: el contorno se da vuelta.' };
+  return q;
+}
+
+export interface OpcionesBalcon {
+  /** ancho sobre el lado (m) */
+  ancho: number;
+  /** vuelo (m): positivo sale (balcón), negativo entra (retiro) */
+  vuelo: number;
+  /** distancia del centro del balcón al primer vértice del lado, medida sobre el lado (vacío: en el medio) */
+  centro?: number | null;
+  /** radio de las esquinas de afuera (0: rectas) */
+  redondeo?: number | null;
+}
+/**
+ * Un balcón (o un retiro) en una parte del lado i: el lado se corre «vuelo» solo en un tramo de «ancho». En un lado
+ * recto es un rectángulo (con las esquinas de afuera redondeadas si se pide); en un arco, una franja del mismo arco
+ * con otro radio (un balcón curvo que sigue la fachada), unida con tramos radiales.
+ */
+export function balconEnLado(vs: Anillo, i: number, o: OpcionesBalcon): Anillo | { error: string } {
+  const n = vs.length, j = (i + 1) % n, a = vs[i], b = vs[j], s = sentido(vs);
+  if (!(o.ancho > 0)) return { error: 'El ancho tiene que ser mayor que cero.' };
+  if (Math.abs(o.vuelo) < 1e-6) return { error: 'El vuelo no puede ser cero.' };
+  if (a.c1 && a.c2) return { error: 'En una Bézier no: pasala a arco o a recto primero.' };
+  const out = vs.map(q => ({ ...q }));
+  if (a.b) {
+    const g = geometriaArco(vs, i)!;
+    const th = 4 * Math.atan(a.b), Larc = Math.abs(th) * g.r;
+    const c = o.centro ?? Larc / 2;
+    if (c - o.ancho / 2 < -1e-6 || c + o.ancho / 2 > Larc + 1e-6) return { error: `No entra: el arco mide ${Larc.toFixed(2).replace('.', ',')} m.` };
+    const ang0 = Math.atan2(a.y - g.cy, a.x - g.cx), dir = Math.sign(th);
+    const t1 = (c - o.ancho / 2) / g.r, t2 = (c + o.ancho / 2) / g.r;           // ángulos recorridos desde a
+    const enA = (t: number, R: number) => ({ x: g.cx + R * Math.cos(ang0 + dir * t), y: g.cy + R * Math.sin(ang0 + dir * t) });
+    const panzaAfuera = Math.sign(a.b) === s ? 1 : -1;
+    const R2 = g.r + panzaAfuera * o.vuelo;
+    if (R2 <= 1e-3) return { error: 'El retiro es más hondo que el radio del arco.' };
+    const bu = (dt: number) => dir * Math.tan(Math.abs(dt) / 4);
+    const nuevos: VerticePerfil[] = [];
+    nuevos.push({ x: a.x, y: a.y, ...(t1 > 1e-6 ? { b: bu(t1) } : {}) });
+    if (t1 > 1e-6) nuevos.push({ ...enA(t1, g.r) });
+    nuevos.push({ ...enA(t1, R2), b: bu(t2 - t1) }, { ...enA(t2, R2) });
+    const Ltot = Math.abs(th);
+    if (Ltot - t2 > 1e-6) { nuevos.push({ ...enA(t2, g.r), b: bu(Ltot - t2) }); }
+    // (el último punto del arco es b, que ya está en el anillo)
+    out.splice(i, 1, ...nuevos);
+    return quitarRepetidos(out.map(limpio));
+  }
+  const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+  const c = o.centro ?? L / 2;
+  if (c - o.ancho / 2 < -1e-6 || c + o.ancho / 2 > L + 1e-6) return { error: `No entra: el lado mide ${L.toFixed(2).replace('.', ',')} m.` };
+  const ux = dx / L, uy = dy / L, nx = s * uy, ny = -s * ux;
+  const p = (t: number, v: number) => ({ x: a.x + ux * t + nx * v, y: a.y + uy * t + ny * v });
+  const t1 = Math.max(0, c - o.ancho / 2), t2 = Math.min(L, c + o.ancho / 2);
+  const nuevos: VerticePerfil[] = [{ x: a.x, y: a.y }];
+  if (t1 > 1e-6) nuevos.push(p(t1, 0));
+  nuevos.push(p(t1, o.vuelo), p(t2, o.vuelo));
+  if (L - t2 > 1e-6) nuevos.push(p(t2, 0));
+  out.splice(i, 1, ...nuevos);
+  let q: Anillo | { error: string } = quitarRepetidos(out.map(limpio));
+  // esquinas de afuera redondeadas: las dos que quedaron en la línea corrida
+  const r = Math.min(Math.abs(o.redondeo ?? 0), Math.abs(o.vuelo), o.ancho / 2) * 0.999;
+  if (r > 1e-3) {
+    const k1 = i + (t1 > 1e-6 ? 2 : 1);
+    const e1 = empalme(q, k1 + 1, r);                                           // la de más adelante primero (no corre índices)
+    if (!('error' in e1)) q = e1;
+    const e2 = empalme(q as Anillo, k1, r);
+    if (!('error' in e2)) q = e2;
+  }
+  if (Math.sign(areaConSigno(q as Anillo)) !== s) return { error: 'El retiro es más hondo que la planta.' };
+  return q;
+}

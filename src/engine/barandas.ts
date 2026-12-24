@@ -9,7 +9,23 @@
 import type { Nivel, Proyecto } from './modelo';
 import { plantaDeNivel, puntosSilueta, type Punto, type Vertice } from './silueta';
 
-export type TipoBaranda = 'vidrio' | 'metalica';
+/**
+ * El material de la baranda, que cambia su diseño: vidrio templado con pasamanos y parantes chicos; metálica de barras
+ * horizontales; de barrotes verticales; un antepecho macizo de hormigón con su remate; chapa perforada en un marco; o
+ * cables de acero tensados entre parantes.
+ */
+export type TipoBaranda = 'vidrio' | 'metalica' | 'barrotes' | 'hormigon' | 'perforada' | 'cables';
+export const TIPOS_BARANDA: TipoBaranda[] = ['vidrio', 'metalica', 'barrotes', 'hormigon', 'perforada', 'cables'];
+export const NOMBRE_BARANDA: Record<TipoBaranda, string> = {
+  vidrio: 'Vidrio y metal', metalica: 'Metal: barras horizontales', barrotes: 'Metal: barrotes', hormigon: 'Hormigón (antepecho)', perforada: 'Chapa perforada', cables: 'Cables de acero',
+};
+/** la terminación del metal (pasamanos, parantes, barras, marcos); vacío = bronce */
+export type AcabadoMetal = 'bronce' | 'inox' | 'negro' | 'blanco';
+export const ACABADOS: AcabadoMetal[] = ['bronce', 'inox', 'negro', 'blanco'];
+export const NOMBRE_ACABADO: Record<AcabadoMetal, string> = { bronce: 'Bronce', inox: 'Acero inoxidable', negro: 'Negro', blanco: 'Blanco' };
+export const COLOR_ACABADO: Record<AcabadoMetal, string> = { bronce: '#a77a2c', inox: '#b9bec3', negro: '#2b2f33', blanco: '#e9ecee' };
+/** espesor del antepecho de hormigón por defecto (m) */
+export const ESPESOR_ANTEPECHO = 0.15;
 export interface Barandas {
   /** lados del contorno de la losa con baranda (índice del vértice donde empieza cada lado) */
   lados: number[];
@@ -17,8 +33,12 @@ export interface Barandas {
   todo?: boolean | null;
   /** alto sobre el piso terminado (m); vacío = 1,00 */
   alto?: number | null;
-  /** vidrio con pasamanos o metálica con parantes y barrotes; vacío = vidrio */
+  /** el material (y con él, el diseño); vacío = vidrio */
   tipo?: TipoBaranda | null;
+  /** terminación del metal; vacío = bronce */
+  acabado?: AcabadoMetal | null;
+  /** espesor del antepecho de hormigón (m); vacío = 0,15 */
+  espesor?: number | null;
 }
 export const ALTO_BARANDA = 1;
 
@@ -112,9 +132,9 @@ export function copiarBarandasARango(p: Proyecto, i: number, z0: number, z1: num
   p.niveles.forEach((n, j) => {
     if (j === i || n.cota < lo || n.cota > hi) return;
     const v = plantaDeNivel(p, j).silueta;
-    if (src.barandas?.todo) { n.barandas = { lados: [], todo: true, alto: src.barandas.alto ?? null, tipo: src.barandas.tipo ?? null }; c++; return; }
+    if (src.barandas?.todo) { n.barandas = { lados: [], todo: true, alto: src.barandas.alto ?? null, tipo: src.barandas.tipo ?? null, acabado: src.barandas.acabado ?? null, espesor: src.barandas.espesor ?? null }; c++; return; }
     const nuevos = v.length === vs.length ? [...lados] : [...new Set(medios.map(m => ladoMasCercano(v, m)).filter(r => r.d < 2).map(r => r.k))].sort((x, y) => x - y);
-    n.barandas = nuevos.length ? { lados: nuevos, alto: src.barandas?.alto ?? null, tipo: src.barandas?.tipo ?? null } : null;
+    n.barandas = nuevos.length ? { lados: nuevos, alto: src.barandas?.alto ?? null, tipo: src.barandas?.tipo ?? null, acabado: src.barandas?.acabado ?? null, espesor: src.barandas?.espesor ?? null } : null;
     c++;
   });
   return c;

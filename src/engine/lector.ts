@@ -17,6 +17,7 @@
  */
 import { entrepisoValido } from './entrepiso';
 import { techoValido } from './techo';
+import { ACABADOS, TIPOS_BARANDA, type AcabadoMetal, type TipoBaranda } from './barandas';
 import { cortarCiclosGrupos } from './grupos';
 import { normalizarProyecto, type Muro, type Nivel, type Proyecto } from './modelo';
 import { IDS_METODO, METODOS, type IdMetodo } from './metodos/tipos';
@@ -104,7 +105,9 @@ export function leerProyecto(x: unknown): Lectura {
         else {
           if (!nulo(b.alto) && !(num(b.alto) && (b.alto as number) > 0 && (b.alto as number) <= 3)) error(`${quien} («${n.nombre}»): el alto de la baranda tiene que ser un número entre 0 y 3 m.`);
           if (!nulo(b.todo) && typeof b.todo !== 'boolean') error(`${quien} («${n.nombre}»): «todo el contorno» de las barandas tiene que ser sí o no.`);
-          if (!nulo(b.tipo) && b.tipo !== 'vidrio' && b.tipo !== 'metalica') error(`${quien} («${n.nombre}»): el tipo de baranda tiene que ser «vidrio» o «metalica».`);
+          if (!nulo(b.tipo) && !TIPOS_BARANDA.includes(b.tipo as TipoBaranda)) error(`${quien} («${n.nombre}»): el material de la baranda tiene que ser uno de: ${TIPOS_BARANDA.join(', ')}.`);
+          if (!nulo(b.acabado) && !ACABADOS.includes(b.acabado as AcabadoMetal)) error(`${quien} («${n.nombre}»): la terminación del metal de la baranda tiene que ser una de: ${ACABADOS.join(', ')}.`);
+          if (!nulo(b.espesor) && !(num(b.espesor) && (b.espesor as number) > 0 && (b.espesor as number) <= 0.6)) error(`${quien} («${n.nombre}»): el espesor del antepecho tiene que ser un número entre 0 y 0,6 m.`);
         }
       }
     });

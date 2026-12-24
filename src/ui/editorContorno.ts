@@ -16,7 +16,7 @@ import { tipoDe } from '../engine/modelo';
 import { muroBloqueado } from '../engine/grupos';
 import { acople, esOrtogonal, esRectanguloOrtogonal, perfilDeMuro, polilinea, ponerPerfil, propiedades, type Perfil, type VerticePerfil } from '../engine/perfil';
 import { caminoSilueta, type Punto, type Vertice } from '../engine/silueta';
-import { patronPolar, arcoComplementario, arcoConCentro, arcoConRadioMismoLado, geometriaArco, invertirArco, arcoConRadio, chaflan, enderezarAnillo, suavizarAnillo, sustraerEsquina, tratarEsquinas, circulo, desfasarAnillo, dividirLado, elipse, empalme, escalarAnillo, espejarAnillo, girarAnillo, ladoCon, medidaLado, poligonoRegular, polar15, rectangulo } from '../engine/contorno';
+import { balconEnLado, desfasarLado, patronPolar, arcoComplementario, arcoConCentro, arcoConRadioMismoLado, geometriaArco, invertirArco, arcoConRadio, chaflan, enderezarAnillo, suavizarAnillo, sustraerEsquina, tratarEsquinas, circulo, desfasarAnillo, dividirLado, elipse, empalme, escalarAnillo, espejarAnillo, girarAnillo, ladoCon, medidaLado, poligonoRegular, polar15, rectangulo } from '../engine/contorno';
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 const num = (t: string) => { const v = parseFloat(t.replace(',', '.')); return isFinite(v) ? v : NaN; };
@@ -63,7 +63,7 @@ export function montarEditorContorno(api: ApiPlanta) {
     a.push(clonar(P)); P = q; sel = null; tramo = null; armar(); api.dibujar();
   };
   // valores de las herramientas
-  const her = { r: 0.3, d: 0.2, partes: 2, desf: 0.1, giro: 15, escala: 1.25, lados: 6, forma: 'rect' as 'rect' | 'circulo' | 'poligono' | 'elipse',
+  const her = { dLado: 1, bAncho: 4, bVuelo: 1.5, bCentro: NaN, bRedondeo: 0, r: 0.3, d: 0.2, partes: 2, desf: 0.1, giro: 15, escala: 1.25, lados: 6, forma: 'rect' as 'rect' | 'circulo' | 'poligono' | 'elipse',
     /** patrón polar: copias, ancho sobre el borde, profundidad o vuelo, ángulo de la primera y forma */
     polar: { n: 6, ancho: 4, prof: 3, angulo0: 0, forma: 'triangulo' as 'triangulo' | 'rectangulo' } };
   let arrastre: { tipo: 'vertice' | 'lado' | 'c1' | 'c2' | 'arco' | 'centro'; anillo: number; i: number; base: Perfil } | null = null;
@@ -382,6 +382,23 @@ export function montarEditorContorno(api: ApiPlanta) {
       }
       if (!a0.b && !a0.c1) panel.append(fila(campo('en', her.partes, x => { her.partes = Math.max(2, Math.round(x)); }, 32, 'partes'), boton('Dividir', 'Parte el lado en partes iguales (agrega vértices)', () => aplicarAnillo(k, vs => dividirLado(vs, i, her.partes), `Lado dividido en ${her.partes}.`), false, 'dividir')),
         fila(campo('r', her.r, x => { her.r = x; }), boton('Arco por radio', 'Convierte el lado en un arco del radio escrito (hacia afuera; el radio es al menos la mitad del lado)', () => aplicarAnillo(k, vs => arcoConRadio(vs, i, her.r), `Arco de radio ${fmt(her.r)} m.`), false, 'arcoRadio')));
+    }
+    if (tramo && !(anilloDe(P, tramo.anillo)[tramo.i]?.c1)) {
+      // offset del lado y balcones o retiros en una parte del lado (en la losa y en la carpintería, rectos y en arco)
+      const k = tramo.anillo, i = tramo.i, esHueco = k > 0, sg = esHueco ? -1 : 1;
+      panel.append(grupo('Offset del lado',
+        fila(campo('d', her.dLado, x => { her.dLado = Math.abs(x); }),
+          boton('Afuera', 'Corre este lado paralelo hacia afuera; los lados vecinos lo siguen (en un arco, cambia el radio)', () => aplicarAnillo(k, vs => desfasarLado(vs, i, sg * her.dLado), `Lado ${i + 1} corrido ${fmt(her.dLado)} m hacia afuera.`, false), false, 'afuera'),
+          boton('Adentro', 'Corre este lado paralelo hacia adentro', () => aplicarAnillo(k, vs => desfasarLado(vs, i, -sg * her.dLado), `Lado ${i + 1} corrido ${fmt(her.dLado)} m hacia adentro.`, false), false, 'adentro'))));
+      // «centro a» puede quedar vacío (en el medio del lado)
+      const campoCentro = () => { const l = mk('label', '', 'col-campo'); l.append('centro a'); const inp = mk('input'); inp.type = 'text'; inp.inputMode = 'decimal'; inp.style.width = '46px'; inp.placeholder = 'medio'; inp.value = isFinite(her.bCentro) ? String(r4(her.bCentro)).replace('.', ',') : ''; inp.addEventListener('change', () => { her.bCentro = inp.value.trim() === '' ? NaN : num(inp.value); if (!isFinite(her.bCentro)) inp.value = ''; }); l.append(inp, 'm'); return l; };
+      const opB = () => ({ ancho: her.bAncho, centro: isFinite(her.bCentro) ? her.bCentro : null, redondeo: her.bRedondeo });
+      panel.append(grupo('Balcón o retiro en este lado',
+        fila(campo('ancho', her.bAncho, x => { her.bAncho = Math.abs(x); }), campo('vuelo', her.bVuelo, x => { her.bVuelo = Math.abs(x); })),
+        fila(campoCentro(), campo('esquinas r', her.bRedondeo, x => { her.bRedondeo = Math.abs(x); }, 40)),
+        fila(boton('Balcón', 'Saca el lado «vuelo» metros en un tramo de «ancho» (en un arco, un balcón curvo que sigue la fachada)', () => aplicarAnillo(k, vs => balconEnLado(vs, i, { ...opB(), vuelo: sg * her.bVuelo }), `Balcón de ${fmt(her.bAncho)} × ${fmt(her.bVuelo)} m en el lado ${i + 1}.`, false), false, 'afuera'),
+          boton('Retiro', 'Mete el lado «vuelo» metros en un tramo de «ancho» (una terraza o un retranqueo)', () => aplicarAnillo(k, vs => balconEnLado(vs, i, { ...opB(), vuelo: -sg * her.bVuelo }), `Retiro de ${fmt(her.bAncho)} × ${fmt(her.bVuelo)} m en el lado ${i + 1}.`, false), false, 'adentro')),
+        mk('p', '«centro a»: del primer vértice del lado al centro del balcón, sobre el lado (vacío: en el medio). «esquinas r»: redondea las dos esquinas de afuera.', 'col-nota')));
     }
     const kSel = sel?.anillo ?? tramo?.anillo ?? 0, nomK = kSel ? `el hueco ${kSel}` : 'el contorno';
     const det = mk('details', '', 'contorno-cad'); det.open = abiertoCad; det.addEventListener('toggle', () => { abiertoCad = det.open; });

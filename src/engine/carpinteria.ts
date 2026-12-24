@@ -397,7 +397,38 @@ export interface Paneleria {
    * marcos: los montantes, travesaños y parteluces con su perfil (m): «cara» es el ancho que se ve desde afuera y «prof»
    * la profundidad hacia adentro. Vacío = se dibujan como líneas. Los parteluces llevan el 60 % de la cara
    */
-  marco?: { cara: number; prof: number } | null;
+  marco?: MarcoCarpinteria | null;
+  /** el tono del vidrio (solo dibujo); vacío = claro */
+  vidrio?: TonoVidrio | null;
+}
+/**
+ * cómo se ven los marcos: «visto» (montantes y travesaños, un muro cortina de perfiles vistos), solo los montantes
+ * (las juntas horizontales con silicona estructural), solo los travesaños (la fachada en bandas), o «estructural»
+ * (vidrio pegado: no se ve ningún perfil, salvo los remates contra las losas)
+ */
+export type SistemaMarco = 'visto' | 'verticales' | 'horizontales' | 'estructural';
+export const NOMBRE_SISTEMA: Record<SistemaMarco, string> = { visto: 'Perfiles vistos', verticales: 'Solo montantes', horizontales: 'Solo travesaños', estructural: 'Vidrio estructural' };
+export type ColorMarco = 'grafito' | 'negro' | 'natural' | 'blanco' | 'bronce';
+export const NOMBRE_COLOR_MARCO: Record<ColorMarco, string> = { grafito: 'Gris grafito', negro: 'Negro', natural: 'Aluminio natural', blanco: 'Blanco', bronce: 'Bronce' };
+export const COLOR_MARCO: Record<ColorMarco, string> = { grafito: '#4b525a', negro: '#1f2226', natural: '#b4bbc1', blanco: '#eef0f1', bronce: '#8c6a3f' };
+/** tonos de vidrio (sin azul: en la app el azul es compresión) */
+export type TonoVidrio = 'claro' | 'verdoso' | 'gris' | 'bronce' | 'espejado';
+export const NOMBRE_VIDRIO: Record<TonoVidrio, string> = { claro: 'Claro', verdoso: 'Verdoso', gris: 'Gris (ahumado)', bronce: 'Bronce', espejado: 'Espejado' };
+export const COLOR_VIDRIO: Record<TonoVidrio, { color: string; opacidad: number; metal: number }> = {
+  claro: { color: '#8a949e', opacidad: 0.28, metal: 0.1 }, verdoso: { color: '#7fa594', opacidad: 0.34, metal: 0.15 }, gris: { color: '#4f565c', opacidad: 0.5, metal: 0.2 },
+  bronce: { color: '#8e7356', opacidad: 0.45, metal: 0.25 }, espejado: { color: '#c3c9ce', opacidad: 0.7, metal: 0.9 },
+};
+export interface MarcoCarpinteria {
+  /** ancho del perfil visto desde afuera (m): montantes; los parteluces llevan el 60 % */
+  cara: number;
+  /** profundidad hacia adentro desde el vidrio (m) */
+  prof: number;
+  /** cara de los travesaños (m); vacío = la misma que los montantes */
+  caraT?: number | null;
+  color?: ColorMarco | null;
+  sistema?: SistemaMarco | null;
+  /** remates contra las losas (vacío = sí) */
+  remate?: boolean | null;
 }
 /** el perfil de los marcos por defecto: 60 mm de cara y 150 mm de profundidad (una fachada de aluminio común) */
 export const MARCO_POR_DEFECTO = { cara: 0.06, prof: 0.15 };

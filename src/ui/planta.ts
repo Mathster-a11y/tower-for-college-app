@@ -3,7 +3,7 @@ import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/abert
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
 import { seguirUniones } from '../engine/seguirUniones';
-import { ALTO_BARANDA, alternarLado, barandaEnTodo, copiarBarandasARango, ladoMasCercano, largoBarandas, puntosDeLado, tramosBaranda } from '../engine/barandas';
+import { ACABADOS, ALTO_BARANDA, alternarLado, barandaEnTodo, copiarBarandasARango, ESPESOR_ANTEPECHO, ladoMasCercano, largoBarandas, NOMBRE_ACABADO, NOMBRE_BARANDA, puntosDeLado, TIPOS_BARANDA, tramosBaranda, type AcabadoMetal, type TipoBaranda } from '../engine/barandas';
 import { medir } from './medidor';
 import { copiarLosaARango, fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { alinear90, enderezarSilueta } from '../engine/ortogonal';
@@ -21,7 +21,7 @@ import { esCirc, esPolig, LADOS_POR_DEFECTO, partes, PARTES, piezaTipo, problema
 import { aMetros, contornoDesdeCAD, factorUnidad, imanCAD, leerDXFCompleto, murosDesdeCAD, nodosCAD, type Entidad } from '../engine/cad';
 import { carpinteriaDeNivel } from '../engine/silueta';
 import { esquinasEnNiveles, psiRedondeo } from '../engine/esquinas';
-import { MARCO_POR_DEFECTO, bandasFachada, calcularPaneleria, moduloFacetas, NOMBRE_MODO, tramoEn, tramosCarpinteria, type ModoCarpinteria, type TramoCarpinteria } from '../engine/carpinteria';
+import { MARCO_POR_DEFECTO, NOMBRE_COLOR_MARCO, NOMBRE_SISTEMA, NOMBRE_VIDRIO, type ColorMarco, type SistemaMarco, type TonoVidrio, bandasFachada, calcularPaneleria, moduloFacetas, NOMBRE_MODO, tramoEn, tramosCarpinteria, type ModoCarpinteria, type TramoCarpinteria } from '../engine/carpinteria';
 import { aplicarPerfil, nivelBase, PERFILES, tablaDesdePerfil, valorPerfil, type PerfilTorre } from '../engine/perfil_torre';
 import { pedirTablaPerfil } from './tablaPerfil';
 import { contornoAlViento as contornoViento, medidasAlViento, type CriterioAncho } from '../engine/silueta';
@@ -1096,13 +1096,53 @@ export function montarPlanta(cont: HTMLElement) {
               w.append(l);
               if (pn.marco) w.append(
                 cpn('cara', +(pn.marco.cara * 1000).toFixed(0), x => ponerPn(q => { if (q.marco && x >= 10 && x <= 600) q.marco = { ...q.marco, cara: x / 1000 }; }), 'mm', 'ancho del perfil visto desde afuera (los parteluces llevan el 60 %)'),
-                cpn('profundidad', +(pn.marco.prof * 1000).toFixed(0), x => ponerPn(q => { if (q.marco && x >= 10 && x <= 1000) q.marco = { ...q.marco, prof: x / 1000 }; }), 'mm', 'cuánto entra el perfil hacia adentro desde el vidrio'));
+                cpn('profundidad', +(pn.marco.prof * 1000).toFixed(0), x => ponerPn(q => { if (q.marco && x >= 10 && x <= 1000) q.marco = { ...q.marco, prof: x / 1000 }; }), 'mm', 'cuánto entra el perfil hacia adentro desde el vidrio'),
+                cpn('cara travesaños', +((pn.marco.caraT ?? pn.marco.cara) * 1000).toFixed(0), x => ponerPn(q => { if (q.marco && x >= 10 && x <= 600) q.marco = { ...q.marco, caraT: Math.abs(x / 1000 - q.marco.cara) < 1e-6 ? null : x / 1000 }; }), 'mm', 'el alto de los travesaños, si es distinto del de los montantes (una fachada con bandas horizontales marcadas)'));
               return w;
+            })(),
+            ...(pn.marco ? (() => {
+              // diseño de los marcos: qué perfiles se ven, su color y los remates contra las losas
+              const mc = pn.marco!;
+              const seg = (rot: string, ops: [string, string, string][], val: string, f: (v: string) => void) => {
+                const w = document.createElement('div'); w.className = 'campo-esq regla-grilla';
+                const sg = document.createElement('div'); sg.className = 'seg chico'; sg.setAttribute('role', 'group'); sg.setAttribute('aria-label', rot);
+                ops.forEach(([v, t, ti]) => { const x = boton(t, () => { if (v !== val) f(v); }, ti); x.setAttribute('aria-pressed', String(v === val)); sg.append(x); });
+                w.append(rot + ' ', sg); return w;
+              };
+              const sis = seg('se ven', [['visto', 'Todo', NOMBRE_SISTEMA.visto + ': montantes y travesaños'], ['verticales', 'Montantes', NOMBRE_SISTEMA.verticales + ' (juntas horizontales con silicona)'], ['horizontales', 'Travesaños', NOMBRE_SISTEMA.horizontales + ' (la fachada en bandas)'], ['estructural', 'Ninguno', NOMBRE_SISTEMA.estructural + ': vidrio pegado, sin perfiles vistos (quedan los remates)']],
+                mc.sistema ?? 'visto', v => ponerPn(q => { if (q.marco) q.marco = { ...q.marco, sistema: v === 'visto' ? null : v as SistemaMarco }; }));
+              const col = document.createElement('label'); col.className = 'campo-esq';
+              const sc = document.createElement('select'); sc.setAttribute('aria-label', 'Color de los marcos');
+              (Object.keys(NOMBRE_COLOR_MARCO) as ColorMarco[]).forEach(c => sc.append(new Option(NOMBRE_COLOR_MARCO[c], c, false, (mc.color ?? 'grafito') === c)));
+              sc.addEventListener('change', () => ponerPn(q => { if (q.marco) q.marco = { ...q.marco, color: sc.value === 'grafito' ? null : sc.value as ColorMarco }; }));
+              col.append('color de los marcos ', sc);
+              const rl = document.createElement('label'); rl.className = 'campo-esq'; rl.title = 'Un perfil horizontal arriba y abajo de cada losa, donde el vidrio la encuentra';
+              const rc = document.createElement('input'); rc.type = 'checkbox'; rc.checked = mc.remate !== false;
+              rc.addEventListener('change', () => ponerPn(q => { if (q.marco) q.marco = { ...q.marco, remate: rc.checked ? null : false }; }));
+              rl.append(rc, ' remates contra las losas');
+              return [sis, col, rl];
+            })() : []),
+            (() => {
+              const l = document.createElement('label'); l.className = 'campo-esq';
+              const sv = document.createElement('select'); sv.setAttribute('aria-label', 'Tono del vidrio');
+              (Object.keys(NOMBRE_VIDRIO) as TonoVidrio[]).forEach(c => sv.append(new Option(NOMBRE_VIDRIO[c], c, false, (pn.vidrio ?? 'claro') === c)));
+              sv.addEventListener('change', () => ponerPn(q => { if (sv.value === 'claro') delete q.vidrio; else q.vidrio = sv.value as TonoVidrio; }));
+              l.append('vidrio ', sv); return l;
             })(),
             Object.assign(document.createElement('p'), { className: 'nota-losa', textContent: `${r.caras ? `${r.caras} caras planas, cada una con su grilla a plomo · ` : ''}${r.vidrio.n} paneles de vidrio (${f1(r.vidrio.area)} m²) · ${r.opacos.n} antepechos (${f1(r.opacos.area)} m²) · montantes ${f1(r.largoMontantes)} m · travesaños ${f1(r.largoTravesanos)} m${r.largoSecundarios ? ` · parteluces ${f1(r.largoSecundarios)} m` : ''}. ${r.curvados ? ` · ${r.curvados} paños curvados en frío (dentro de la tolerancia).` : ''}${r.alabeados ? ` · ${r.alabeados} paños pasan la tolerancia de alabeo${r.caras ? ' (en las caras planas se parten en dos triángulos)' : ''}: para que sean planos, usá «Plana» y losas de los mismos lados en el tramo, o «Por piso».` : r.curvados ? '' : ' · todos los paños son planos.'} En el 3D: capa «Fachada».` }),
             h2(boton('Alzado desplegado…', () => abrirDesplegado(), 'Las caras de la fachada una al lado de la otra, en verdadera magnitud, con la lista de paños; tocá una cara para hacerla opaca o abierta o darle su propio módulo'), boton('Sin panelería', () => estado.cambiar(pp => { delete pp.paneleria; }), '')));
         }
         segue.append(pan);
+        {
+          // muros y columnas sobre la fachada: tapan la carpintería (en el dibujo) y donde tienen un vano se ve el vidrio
+          const w = document.createElement('div'); w.className = 'campo-esq regla-grilla';
+          const i = document.createElement('input'); i.type = 'text'; i.inputMode = 'decimal'; i.className = 'campo-vertice'; i.value = String(p.carpinteriaMuros ?? 0.5).replace('.', ',');
+          i.setAttribute('aria-label', 'Distancia a la que un muro tapa la carpintería (m)');
+          i.addEventListener('change', () => { const x = parseFloat(i.value.replace(',', '.')); if (isFinite(x) && x >= 0 && x <= 3) estado.cambiar(pp => { pp.carpinteriaMuros = Math.abs(x - 0.5) < 1e-9 ? null : x; }); });
+          w.title = 'Un tabique o una columna sobre la línea de la carpintería, o a menos de esta distancia, la tapa con su ancho: ahí se ve el muro, no el vidrio; en sus puertas y ventanas vuelve a verse la carpintería. 0 = la carpintería pasa siempre por delante.';
+          w.append('muros a menos de ', i, ' m tapan la carpintería');
+          segue.append(w);
+        }
         const tn = tramoEn(p, n.cota);
         // este piso: lo calcula el tramo, o se soltó para editarlo a mano (con control de que no pase sobre un vacío)
         const piso: HTMLElement[] = [];
@@ -1326,14 +1366,39 @@ export function montarPlanta(cont: HTMLElement) {
     estado1.textContent = nLados ? `${n0.nombre}: baranda en ${nLados} ${nLados === 1 ? 'lado' : 'lados'} (${f2(largoBarandas(p0, iNivel))} m). Solo dibujo: no entra al cálculo.` : `${n0.nombre} no tiene barandas. Son solo dibujo (planta, 3D y SketchUp): no entran al cálculo.`;
     filas.push(estado1);
     if (nLados) {
-      const tipo = document.createElement('select'); tipo.setAttribute('aria-label', 'Tipo de baranda');
-      ([['vidrio', 'Vidrio con pasamanos'], ['metalica', 'Metálica (parantes y barras)']] as const).forEach(([v, t]) => tipo.append(Object.assign(document.createElement('option'), { value: v, textContent: t, selected: (b?.tipo ?? 'vidrio') === v })));
-      tipo.addEventListener('change', () => estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.tipo = tipo.value as 'vidrio' | 'metalica'; }));
+      // el material, con su diseño (cada uno arma la baranda distinto en el 3D)
+      const mat = document.createElement('div'); mat.className = 'galeria-techos galeria-barandas'; mat.setAttribute('role', 'group'); mat.setAttribute('aria-label', 'Material de la baranda');
+      const ICB: Record<TipoBaranda, string> = {
+        vidrio: 'M4 4 H36 M6 5 V18 H34 V5', metalica: 'M4 4 H36 M6 4 V18 M20 4 V18 M34 4 V18 M6 11 H34 M6 16 H34',
+        barrotes: 'M4 4 H36 M6 4 V18 M10 4 V18 M14 4 V18 M18 4 V18 M22 4 V18 M26 4 V18 M30 4 V18 M34 4 V18', hormigon: 'M5 4 H35 V18 H5 Z M5 7 H35',
+        perforada: 'M4 4 H36 M6 5 V18 H34 V5 M10 8 h1 M16 8 h1 M22 8 h1 M28 8 h1 M13 12 h1 M19 12 h1 M25 12 h1 M10 16 h1 M16 16 h1 M22 16 h1 M28 16 h1', cables: 'M4 4 H36 M6 4 V18 M34 4 V18 M6 7 H34 M6 10 H34 M6 13 H34 M6 16 H34',
+      };
+      TIPOS_BARANDA.forEach(tb => {
+        const x = document.createElement('button'); x.type = 'button'; x.title = NOMBRE_BARANDA[tb]; x.setAttribute('aria-pressed', String((b?.tipo ?? 'vidrio') === tb));
+        { const NS = 'http://www.w3.org/2000/svg', sv = document.createElementNS(NS, 'svg'), pa = document.createElementNS(NS, 'path');
+          sv.setAttribute('viewBox', '0 0 40 20'); sv.setAttribute('width', '40'); sv.setAttribute('height', '20'); sv.setAttribute('aria-hidden', 'true');
+          pa.setAttribute('d', ICB[tb]); pa.setAttribute('fill', 'none'); pa.setAttribute('stroke', 'currentColor'); pa.setAttribute('stroke-width', '1.5'); sv.append(pa); x.append(sv); }
+        x.append(Object.assign(document.createElement('span'), { textContent: NOMBRE_BARANDA[tb] }));
+        x.addEventListener('click', () => estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.tipo = tb; }));
+        mat.append(x);
+      });
+      filas.push(mat);
       const alto = Object.assign(document.createElement('input'), { type: 'number', min: '0.5', max: '3', step: '0.05', value: String(b?.alto ?? ALTO_BARANDA) });
       alto.setAttribute('aria-label', 'Alto de la baranda (m)'); alto.style.width = '5em';
       alto.addEventListener('change', () => { const v = +alto.value; if (v > 0 && v <= 3) estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.alto = v; }); });
       const fila = document.createElement('div'); fila.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0';
-      fila.append(tipo, Object.assign(document.createElement('span'), { textContent: 'alto' }), alto, Object.assign(document.createElement('span'), { textContent: 'm' }));
+      fila.append(Object.assign(document.createElement('span'), { textContent: 'alto' }), alto, Object.assign(document.createElement('span'), { textContent: 'm' }));
+      if ((b?.tipo ?? 'vidrio') === 'hormigon') {
+        const esp = Object.assign(document.createElement('input'), { type: 'number', min: '0.05', max: '0.6', step: '0.01', value: String(b?.espesor ?? ESPESOR_ANTEPECHO) });
+        esp.setAttribute('aria-label', 'Espesor del antepecho (m)'); esp.style.width = '5em';
+        esp.addEventListener('change', () => { const v = +esp.value; if (v > 0 && v <= 0.6) estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.espesor = v; }); });
+        fila.append(Object.assign(document.createElement('span'), { textContent: 'espesor' }), esp, Object.assign(document.createElement('span'), { textContent: 'm' }));
+      } else {
+        const ac = document.createElement('select'); ac.setAttribute('aria-label', 'Terminación del metal');
+        ACABADOS.forEach(a => ac.append(new Option(NOMBRE_ACABADO[a], a, false, (b?.acabado ?? 'bronce') === a)));
+        ac.addEventListener('change', () => estado.cambiar(pp => { const bb = pp.niveles[iNivel].barandas; if (bb) bb.acabado = ac.value as AcabadoMetal; }));
+        fila.append(Object.assign(document.createElement('span'), { textContent: 'metal' }), ac);
+      }
       filas.push(fila);
       filas.push(filaDeRango('Copiar las barandas', 'Las mismas barandas (lados, tipo y alto) en los pisos del rango; los que ya tenían se reemplazan', (z0, z1, a, c) => {
         let k = 0; estado.cambiar(pp => { k = copiarBarandasARango(pp, iNivel, z0, z1); });
@@ -3178,7 +3243,7 @@ export function montarPlanta(cont: HTMLElement) {
         const con = new Set(nivel?.barandas?.todo ? pl.silueta.map((_, k) => k) : nivel?.barandas?.lados ?? []);
         pl.silueta.forEach((_, k) => { if (!con.has(k)) svg.appendChild(el('path', { d: camino(puntosDeLado(pl.silueta, k), false), class: 'baranda-libre' })); });
       }
-      tramosBaranda(pl.silueta, nivel?.barandas).forEach(t => svg.appendChild(el('path', { d: camino(t.puntos, t.cerrado), class: 'baranda' + (nivel?.barandas?.tipo === 'metalica' ? ' metalica' : '') })));
+      tramosBaranda(pl.silueta, nivel?.barandas).forEach(t => svg.appendChild(el('path', { d: camino(t.puntos, t.cerrado), class: 'baranda' + (nivel?.barandas?.tipo && nivel.barandas.tipo !== 'vidrio' ? ' ' + nivel.barandas.tipo : '') })));
     }
     if (modo === 'silueta') {
       const vEd = verticesEd();
