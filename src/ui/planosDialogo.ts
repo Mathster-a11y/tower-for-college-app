@@ -11,7 +11,7 @@
 import { estado } from './estado';
 import { juegoAEscala, gruposDePlantas, murosCortados, cortesConLetra, datosObra, ejesDe, type PedidoPlanos, type Lado, type AjusteDibujo } from '../planos/generar';
 import type { Dibujo } from '../planos/dibujo';
-import type { Cuadrante, ModoRelleno3D } from '../planos/lineas3d';
+import { NOMBRE_SISTEMA3D, COLOR_SISTEMA, type Cuadrante, type ModoRelleno3D } from '../planos/lineas3d';
 import { escalaEnHoja, armarLaminas, type Formato, type Pieza, type ModoRotulo, type Hoja } from '../planos/lamina';
 import { plantaExo, alzadoExo, corteExo, nudoYTabla, type BarraExo } from '../planos/exoPlano';
 import { pdfDeHojas } from '../planos/pdf';
@@ -22,7 +22,7 @@ import { ESCALAS } from '../planos/dibujo';
 const CLAVE = 'torre3d.planos';
 type Pref = PedidoPlanos & {
   formato: Formato; rotulo?: ModoRotulo; autor: string; curso?: string; revision?: string; caratula?: boolean; exoLaminas?: boolean;
-  axo?: boolean; aerea?: boolean; peaton?: boolean; plantaPersp?: boolean; cuadrante?: Cuadrante; nivelPersp?: number; modo3D?: ModoRelleno3D;
+  axo?: boolean; aerea?: boolean; peaton?: boolean; plantaPersp?: boolean; sistemas?: boolean; sombras?: boolean; proyeccion?: 'iso' | 'dimetrica'; cuadrante?: Cuadrante; nivelPersp?: number; modo3D?: ModoRelleno3D;
 };
 const PREF_INICIAL: Pref = { plantas: true, cortes: true, vistas: true, quinta: true, cimientos: true, fachada: false, formato: 'A3', escala: null, autor: '', caratula: true, exoLaminas: true, interrumpir: false, modo3D: 'lineas', rotulo: 'abajo' };
 const leer = (): Pref => { try { const x = JSON.parse(localStorage.getItem(CLAVE) ?? 'null'); if (x) return { ...PREF_INICIAL, ...x }; } catch { /* sin almacenamiento */ } return { ...PREF_INICIAL }; };
@@ -87,7 +87,7 @@ export function abrirPlanos() {
     cortesBox.append(mas, nota(`Las letras de los cortes siguen a las de los ejes (${ejesDe(p).filter(e => e.dir === 'y').map(e => e.nombre).join(', ') || '—'}), así no se repiten: los ejes llevan letras en un sentido y números en el otro.`));
   };
   pintarCortes();
-  const ladosBox = el('div', { className: 'pe-fila pe-cortes' });
+  const ladosBox = el('div', { className: 'pe-fila pe-lados' });
   (['sur', 'norte', 'este', 'oeste'] as Lado[]).forEach(l => {
     const i = el('input', { type: 'checkbox' }); i.checked = !pref.lados?.length || pref.lados.includes(l); i.setAttribute('aria-label', `Vista ${l}`);
     i.addEventListener('change', () => { const todos = (['sur', 'norte', 'este', 'oeste'] as Lado[]).filter(x => (x === l ? i.checked : !pref.lados?.length || pref.lados.includes(x))); pref.lados = todos.length === 4 ? null : todos; cambio(); });
@@ -113,8 +113,11 @@ export function abrirPlanos() {
     tilde('axo', 'Axonometría', 'isométrica, a escala (va también en la carátula)'), tilde('aerea', 'Perspectiva aérea', 'la torre entera'),
     tilde('peaton', 'Perspectiva de planta baja', 'desde la vereda, a la altura de los ojos'),
     tilde('plantaPersp', 'Corte perspectivado de una planta', 'la torre cortada a 1,20 m de la planta elegida, con lo cortado en negro y los ejes'),
+    tilde('sistemas', 'Despiece por sistemas', 'una axonometría por sistema (estructura, losas, fachada, exo) en la misma lámina, cada uno con su color'),
     el('div', { className: 'pe-fila' }, lab0('vistas', cu), lab0('planta', nv)),
-    segmentado<ModoRelleno3D>('estilo', [['lineas', 'Líneas', 'Blanco y negro: solo las aristas, sin las ocultas'], ['sombreado', 'Sombreado', 'Grises con luz, como una maqueta blanca, con las líneas encima'], ['color', 'Color', 'Los colores y materiales del 3D (vidrio, hormigón, el exo con sus esfuerzos), con las líneas encima']], pref.modo3D ?? 'lineas', v => { pref.modo3D = v; cambio(); }),
+    segmentado<ModoRelleno3D>('estilo', [['lineas', 'Líneas', 'Blanco y negro: solo las aristas, sin las ocultas'], ['sombreado', 'Sombreado', 'Grises con luz, como una maqueta blanca, con las líneas encima'], ['sistemas', 'Por sistemas', 'Pocos colores, uno por sistema (hormigón, losas, vidrio, exo), con la leyenda'], ['color', 'Color', 'Los colores y materiales del 3D (vidrio, hormigón, el exo con sus esfuerzos), con las líneas encima']], pref.modo3D ?? 'lineas', v => { pref.modo3D = v; cambio(); }),
+    segmentado<'iso' | 'dimetrica'>('proyección', [['iso', 'Isométrica', 'Los tres ejes iguales (30°)'], ['dimetrica', 'Dimétrica', 'Mirada más baja: se ve más fachada y menos techo']], pref.proyeccion ?? 'iso', v => { pref.proyeccion = v; cambio(); }),
+    tilde('sombras', 'Sombras proyectadas', 'con sombreado, sistemas o color: el sol desde el sudoeste, el mismo en todas las láminas'),
     nota('Salen de la axonometría de la derecha, con las capas que estén prendidas (por ejemplo, la fachada o el exo).'));
 
   // ---- 3 · cómo se dibuja
@@ -210,10 +213,11 @@ export function abrirPlanos() {
       js.push(pz); return pz;
     };
     if (raiz) {
-      const caja = L.cajaEdificio(raiz), c = pref.cuadrante ?? 'SO', nomC = { SO: 'sudoeste', SE: 'sudeste', NE: 'noreste', NO: 'noroeste' }[c], modo = pref.modo3D ?? 'lineas';
-      if (pref.axo) { const dd = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(caja, c), titulo: 'Axonometría', sub: `Isométrica desde el ${nomC}`, modo }); portada = sumar({ dibujo: dd, escala: escalaEnHoja(dd, pref.formato, pref.rotulo) }); }
-      if (pref.aerea) sumar({ dibujo: L.dibujoLineas(raiz, { camara: L.camaraAerea(caja, c), titulo: 'Perspectiva aérea', sub: `Desde el ${nomC}`, extras: L.veredaPara(caja, 6), recuadro: true, modo }), escala: 0 });
-      if (pref.peaton) sumar({ dibujo: L.dibujoLineas(raiz, { camara: L.camaraPeaton(caja, c), titulo: 'Perspectiva de planta baja', sub: 'Desde la vereda, con el ojo a 1,60 m', extras: L.veredaPara(caja), recuadro: true, modo }), escala: 0 });
+      const caja = L.cajaEdificio(raiz), c = pref.cuadrante ?? 'SO', nomC = { SO: 'sudoeste', SE: 'sudeste', NE: 'noreste', NO: 'noroeste' }[c], modo = pref.modo3D ?? 'lineas', sombras = !!pref.sombras, pr = pref.proyeccion ?? 'iso', nomPr = pr === 'iso' ? 'Isométrica' : 'Dimétrica';
+      const leyenda = (capas: string[]) => (modo === 'sistemas' ? ` · ${capas.filter(k => NOMBRE_SISTEMA3D[k]).map(k => NOMBRE_SISTEMA3D[k]).join(', ')}` : '');
+      if (pref.axo) { const dd = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(caja, c, pr), titulo: 'Axonometría', sub: `${nomPr} desde el ${nomC}${leyenda(Object.keys(NOMBRE_SISTEMA3D))}`, modo, sombras }); portada = sumar({ dibujo: dd, escala: escalaEnHoja(dd, pref.formato, pref.rotulo) }); }
+      if (pref.aerea) sumar({ dibujo: L.dibujoLineas(raiz, { camara: L.camaraAerea(caja, c), titulo: 'Perspectiva aérea', sub: `Desde el ${nomC}`, extras: L.veredaPara(caja, 6), recuadro: true, modo, sombras }), escala: 0 });
+      if (pref.peaton) sumar({ dibujo: L.dibujoLineas(raiz, { camara: L.camaraPeaton(caja, c), titulo: 'Perspectiva de planta baja', sub: 'Desde la vereda, con el ojo a 1,60 m', extras: L.veredaPara(caja), recuadro: true, modo, sombras }), escala: 0 });
       if (pref.plantaPersp) {
         const iN = pref.nivelPersp ?? p.niveles.findIndex(x => Math.abs(x.cota) < 1e-6), n = p.niveles[iN] ?? p.niveles[0], zc = n.cota + 1.2;
         // lo de arriba del corte y lo de abajo de la losa de ese piso no se dibujan: queda la planta sola
@@ -224,6 +228,14 @@ export function abrirPlanos() {
         const ejes = ejesDe(p).map(e => (e.dir === 'x' ? { a: new THREE.Vector3(e.v, y0, cc.z - m), b: new THREE.Vector3(e.v, y0, cc.z + m), nombre: e.nombre } : { a: new THREE.Vector3(cc.x - m, y0, -e.v), b: new THREE.Vector3(cc.x + m, y0, -e.v), nombre: e.nombre }));
         sumar({ dibujo: L.dibujoLineas(raiz, { camara: L.camaraPlantaPerspectivada(caja, zc), cortes, poche, ejes, titulo: `Corte perspectivado · ${n.nombre}`, sub: 'La torre cortada a 1,20 m del piso: lo cortado en negro, con los ejes', recuadro: true, modo }), escala: 0 });
       }
+      // el despiece por sistemas: una axonometría de cada uno, a la misma escala, en la misma lámina
+      if (pref.sistemas) {
+        const grupos: [string, string[]][] = [['Estructura de hormigón', ['Muros']], ['Losas y entrepiso', ['Losas', 'Entrepiso']], ['Fachada', ['Fachada', 'Barandas', 'Techo']], ...(p.exo ? [['Exoesqueleto', ['Exoesqueleto']] as [string, string[]]] : [])];
+        const cam = L.camaraAxonometrica(caja, c, pr), ds = grupos.map(([t, cs]) => L.dibujoLineas(raiz, { camara: cam, titulo: `Sistema · ${t}`, sub: `${nomPr} desde el ${nomC}`, capas: new Set(cs), modo: modo === 'lineas' ? 'sistemas' : modo, sombras }));
+        const e0 = Math.max(...ds.map(dd => escalaEnHoja(dd, pref.formato, pref.rotulo))), eS = ESCALAS.find(x => x >= e0 * 2) ?? e0;
+        ds.forEach(dd => sumar({ dibujo: dd, escala: eS }));
+        void COLOR_SISTEMA;
+      }
       // el análisis del exo: planta, alzados, esfuerzos, corte, axonometría del exo solo y los nudos con la tabla de barras
       if (p.exo && pref.exoLaminas !== false && exo?.length) {
         const viento = estado.dir === 'B' ? 'B' : 'A', serie = ESCALAS.filter(x => x >= 100);
@@ -231,7 +243,7 @@ export function abrirPlanos() {
         (['sur', 'este', 'norte', 'oeste'] as const).forEach(l => sumar(aEscala(e => alzadoExo(p, exo, l, { escala: e }), serie)));
         (['sur', 'este'] as const).forEach(l => sumar(aEscala(e => alzadoExo(p, exo, l, { escala: e, esfuerzos: true, viento }), serie)));
         sumar(aEscala(e => corteExo(p, exo, { escala: e }), serie));
-        const ax = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(caja, c), titulo: 'Axonometría del exoesqueleto', sub: `El exo y las losas, isométrica desde el ${nomC}`, capas: new Set(['Exoesqueleto', 'Losas']), modo });
+        const ax = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(caja, c, pr), titulo: 'Axonometría del exoesqueleto', sub: `El exo y las losas, ${nomPr.toLowerCase()} desde el ${nomC}`, capas: new Set(['Exoesqueleto', 'Losas']), modo, sombras });
         sumar({ dibujo: { ...ax, clase: 'exo' }, escala: escalaEnHoja(ax, pref.formato, pref.rotulo) });
         sumar(aEscala(e => nudoYTabla(p, exo, { escala: e }), [20, 25, 50]));
       } else if (p.exo && pref.exoLaminas !== false && raiz) avisos.push('Para las láminas del exo prendé la capa del exoesqueleto en la Vista 3D.');

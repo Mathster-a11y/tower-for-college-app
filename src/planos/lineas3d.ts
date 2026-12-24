@@ -82,7 +82,10 @@ function aristas(tris: V3[][], cam: THREE.Camera): { a: V3; b: V3; silueta: bool
 }
 
 /** el relleno de las vistas 3D: líneas (blanco y negro), sombreado (grises con luz) o color (los materiales del 3D) */
-export type ModoRelleno3D = 'lineas' | 'sombreado' | 'color';
+export type ModoRelleno3D = 'lineas' | 'sombreado' | 'sistemas' | 'color';
+/** los colores por sistema (pocos y apagados; sin rojo ni azul, que en la app son tracción y compresión) */
+export const COLOR_SISTEMA: Record<string, number> = { Muros: 0x9a9a94, Losas: 0xd9d7d0, Entrepiso: 0xbab7ae, Fachada: 0xbfe0d6, Barandas: 0x6f7377, Techo: 0xc9b9a0, Exoesqueleto: 0xc8963e, Artefactos: 0xa8a39a, Extra: 0xecebe6 };
+export const NOMBRE_SISTEMA3D: Record<string, string> = { Muros: 'Núcleo, tabiques y columnas (hormigón)', Losas: 'Losas', Fachada: 'Fachada (vidrio)', Exoesqueleto: 'Exoesqueleto (acero)', Techo: 'Techo', Barandas: 'Barandas' };
 export interface OpcionesLineas {
   camara: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   /** tamaño del búfer de profundidad (px) */
@@ -95,8 +98,10 @@ export interface OpcionesLineas {
   extras?: THREE.Object3D[];
   /** marco alrededor de la imagen (las perspectivas, que se cortan en el borde) */
   recuadro?: boolean;
-  /** cómo se rellenan las caras: solo líneas (blanco y negro), sombreado en grises o con los colores del 3D */
+  /** cómo se rellenan las caras: solo líneas (blanco y negro), sombreado en grises, por sistemas o con los colores del 3D */
   modo?: ModoRelleno3D;
+  /** sombras proyectadas (sol fijo desde el sudoeste, el mismo en todas las láminas) */
+  sombras?: boolean;
   /** líneas del mundo que se dibujan encima, sin tapar (los ejes en el piso de un corte perspectivado) */
   ejes?: { a: V3; b: V3; nombre: string }[];
   /** polígonos sobre el plano de corte (en el mundo) que se rellenan: lo cortado */
@@ -166,7 +171,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   });
   // sombreado o color: la imagen del 3D con la misma cámara, debajo de las líneas
   if (o.modo && o.modo !== 'lineas') {
-    const jpeg = imagen3D(raiz, cam, W, H, o.modo, o.capas ?? CAPAS_EDIFICIO, o.cortes ?? [], o.extras ?? []);
+    const jpeg = imagen3D(raiz, cam, W, H, o.modo, o.capas ?? CAPAS_EDIFICIO, o.cortes ?? [], o.extras ?? [], !!o.sombras);
     if (jpeg) limpias.unshift({ t: 'imagen', p0: aDib(0, 0), p1: aDib(W, H), jpeg, ancho: W, alto: H, capa: 'vista' });
   }
   if (o.recuadro) limpias.push({ t: 'poli', pts: [aDib(0, 0), aDib(W, 0), aDib(W, H), aDib(0, H)], cerrada: true, capa: 'vista' });
@@ -193,10 +198,11 @@ export function cajaEdificio(raiz: THREE.Object3D): THREE.Box3 {
 }
 export type Cuadrante = 'SO' | 'SE' | 'NE' | 'NO';
 /** axonometría isométrica (30° en el papel) desde un cuadrante; el sur es −y de la planta (+z del 3D) */
-export function camaraAxonometrica(caja: THREE.Box3, cu: Cuadrante): THREE.OrthographicCamera {
+/** «iso»: isométrica (los tres ejes iguales); «dimetrica»: la mirada más baja (≈ 20°), que muestra más fachada */
+export function camaraAxonometrica(caja: THREE.Box3, cu: Cuadrante, tipo: 'iso' | 'dimetrica' = 'iso'): THREE.OrthographicCamera {
   const c = caja.getCenter(new THREE.Vector3()), R = caja.getSize(new THREE.Vector3()).length() * 0.6 + 1;
   const sx = cu === 'SE' || cu === 'NE' ? 1 : -1, sz = cu === 'SO' || cu === 'SE' ? 1 : -1;
-  const d = new THREE.Vector3(sx, Math.SQRT2 * Math.tan(Math.atan(1 / Math.SQRT2)), sz).normalize();
+  const d = new THREE.Vector3(sx, tipo === 'dimetrica' ? 0.52 : Math.SQRT2 * Math.tan(Math.atan(1 / Math.SQRT2)), sz).normalize();
   const cam = new THREE.OrthographicCamera(-R, R, R * 0.75, -R * 0.75, 0.1, R * 8);
   cam.position.copy(c).addScaledVector(d, R * 3); cam.up.set(0, 1, 0); cam.lookAt(c);
   return cam;
@@ -270,24 +276,45 @@ export function barrasDel3D(raiz: THREE.Object3D): import('./exoPlano').BarraExo
  * exo con su esfuerzo) y «sombreado» en grises con una luz desde arriba a la izquierda, como una maqueta blanca. Lo que
  * no es del edificio (cotas, etiquetas, el terreno del 3D) no entra; los planos de corte recortan igual que las líneas.
  */
-function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[]): string | null {
+function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'sistemas' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[], sombras = false): string | null {
   try {
     const escena = new THREE.Scene(); escena.background = new THREE.Color(0xffffff);
     const copia = raiz.clone(true);
     copia.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite) return; if (!(capas.has(String(o.userData.capa ?? '')) || o.userData.capa === 'Extra') || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) o.visible = false; });
     escena.add(copia);
-    extras.forEach(x => escena.add(x.clone()));
+    extras.forEach(x => { const c = x.clone(); c.userData.capa = 'Extra'; escena.add(c); });
     const gris = new THREE.MeshLambertMaterial({ color: 0xf2f2ef, side: THREE.DoubleSide });
     if (modo === 'sombreado') escena.overrideMaterial = gris;
+    // por sistemas: cada capa con su color (el vidrio apenas transparente)
+    const mats = new Map<string, THREE.Material>();
+    if (modo === 'sistemas') escena.traverse(o => {
+      const m = o as THREE.Mesh; if (!m.isMesh) return;
+      const capa = String(o.userData.capa ?? 'Extra'); let mt = mats.get(capa);
+      if (!mt) mats.set(capa, (mt = new THREE.MeshLambertMaterial({ color: COLOR_SISTEMA[capa] ?? 0xdddddd, side: THREE.DoubleSide, transparent: capa === 'Fachada', opacity: capa === 'Fachada' ? 0.55 : 1 })));
+      m.material = mt;
+    });
+    const caja = new THREE.Box3().setFromObject(copia), cc = caja.getCenter(new THREE.Vector3()), R = caja.getSize(new THREE.Vector3()).length() * 0.6 + 2;
     escena.add(new THREE.AmbientLight(0xffffff, modo === 'sombreado' ? 0.55 : 0.7));
-    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : 1.3); sol.position.set(-1, 1.6, 0.8); escena.add(sol);
+    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : 1.3);
+    // el sol: desde el sudoeste, a 50° de altura (en el 3D el sur es +z y el oeste −x)
+    sol.position.copy(cc).add(new THREE.Vector3(-0.55, 1.15, 0.55).normalize().multiplyScalar(R * 2)); sol.target.position.copy(cc); escena.add(sol, sol.target);
+    if (sombras) {
+      sol.castShadow = true; sol.shadow.mapSize.set(4096, 4096);
+      const sc = sol.shadow.camera as THREE.OrthographicCamera; sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 0.1; sc.far = R * 5; sc.updateProjectionMatrix();
+      sol.shadow.bias = -0.0005;
+      escena.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      // el piso que recibe la sombra de la torre
+      const piso = new THREE.Mesh(new THREE.PlaneGeometry(R * 6, R * 6), new THREE.ShadowMaterial({ opacity: 0.28 }));
+      piso.rotation.x = -Math.PI / 2; piso.position.set(cc.x, Math.max(caja.min.y, 0) - 0.01, cc.z); piso.receiveShadow = true; escena.add(piso);
+    }
     const rel = new THREE.DirectionalLight(0xffffff, 0.35); rel.position.set(1, 0.4, -0.6); escena.add(rel);
     const lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
     const r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, preserveDrawingBuffer: true });
     r.setPixelRatio(1); r.setSize(W, H, false); r.localClippingEnabled = true; r.clippingPlanes = cortes;
+    if (sombras) { r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; }
     r.render(escena, cam);
     const url = lienzo.toDataURL('image/jpeg', 0.86);
-    r.dispose(); gris.dispose();
+    r.dispose(); gris.dispose(); mats.forEach(m => m.dispose());
     return url.split(',')[1] ?? null;
   } catch { return null; }
 }
