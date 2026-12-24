@@ -23,6 +23,7 @@ import { presenteEn, rectangulos, type Muro } from '../engine/modelo';
 import { espesorLosaEn, nombreLosa, tramoLosaEn } from '../engine/losasTipo';
 import { plantaDeNivel } from '../engine/silueta';
 import { cuerpoLosas } from './paneles';
+import { columnasConPunzonado, predimensionado, type Espesor, type Predimensionado, type Punzonado } from '../engine/predimEntrepiso';
 import {
   ABACO_POR_DEFECTO, CAPITEL_POR_DEFECTO, NOMBRE_JUSTIF, NOMBRE_TIPO_VIGA, VIGA_POR_DEFECTO, abacosDe, agrandar, avisosEntrepiso, capitelesDe, centroColumna,
   columnaLlegaA, contornoForma, contornoViga, distanciaViga, enCota, flechaViga, formaAbaco, idNuevo, largoViga, medioViga, nombresEntrepiso, vigasDe,
@@ -122,6 +123,52 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   };
   const elegirElemento = (e: { id: string; que: Que }) => { sel = e.id; que = e.que; ini = fin = null; armar(); ctx.redibujar(); };
   const vigaElegida = () => (sel ? vigasDe(estado.proyecto).find(v => v.id === sel) ?? null : null);
+  /** predimensionado (CIRSOC 201-25), una vez por cambio del proyecto */
+  let predim: { rev: number; r: Predimensionado } | null = null;
+  const pre = () => { if (!predim || predim.rev !== estado.revision) predim = { rev: estado.revision, r: predimensionado(estado.proyecto) }; return predim.r; };
+  const preNivel = () => pre().niveles.find(n => Math.abs(n.z - ctx.zNivel()) < 1e-6);
+  const pct = (x: number) => (isFinite(x) ? `${Math.round(x * 100)} %` : '—');
+  const chip = (ok: boolean, txt?: string) => mk('span', txt ?? (ok ? 'verifica' : 'no verifica'), `chip-estado ${ok ? 'verifica' : 'no-verifica'}`);
+  const filaEspesor = (e: Espesor) => { const d = mk('div', '', 'ep-control'); d.append(chip(e.ok), ` ${e.nombre}: ${f2(e.h)} m ${e.ok ? '≥' : '<'} ${f2(e.hMin)} m`); d.title = e.regla; d.append(mk('span', e.regla, 'ep-regla')); return d; };
+  const filaPunz = (x: Punzonado, detalle: boolean) => {
+    const d = mk('div', '', 'ep-control'); d.append(chip(x.ok, pct(x.uso)), ` ${x.columna} (${x.ubicacion}), ${x.seccion}: Vu ${f2(x.Vu)} t / φVc ${f2(x.phiVc)} t`);
+    if (detalle) d.append(mk('span', `d ${f2(x.d)} m · bo ${f2(x.bo)} m · β ${f2(x.beta)} · αs ${x.alfaS} · λs ${f2(x.lambdaS)} · vc ${f2(x.vc)} MPa · área ${f2(x.area)} m²${x.areaEstimada ? ' (de la grilla)' : ''}`, 'ep-regla'));
+    return d;
+  };
+  /** la verificación de predimensionado (CIRSOC 201-25) que corresponde a lo que se ve en la carta */
+  function bloquePredim(cual: 'losa' | 'columnas' | 'vigas' | Viga) {
+    const r = pre(), n = preNivel(), caja = mk('details', '', 'ep-predim');
+    const sum = mk('summary', 'Predimensionado (CIRSOC 201-25)');
+    caja.append(sum);
+    const cuerpo = mk('div');
+    if (cual === 'losa') {
+      if (n?.losa) cuerpo.append(filaEspesor(n.losa)); else cuerpo.append(mk('span', 'Espesor mínimo (8.3.1.1): solo para losas en dos direcciones que apoyan en columnas; este nivel no tiene columnas con su forma (Muros → Insertar pieza).', 'nota-chica'));
+      if (n?.abacos.length) n.abacos.forEach(a => cuerpo.append(filaEspesor(a)));
+      const peor = n?.punzonado.reduce<Punzonado | null>((m, x) => (!m || x.uso > m.uso ? x : m), null);
+      if (peor) cuerpo.append(mk('span', `Punzonado: la columna más cargada es ${peor.columna} (${pct(peor.uso)}); el detalle, con Ábaco o Capitel.`, 'nota-chica'));
+      const malas = r.vigas.filter(v => !v.ok).length;
+      const nv = r.vigas.length;
+      if (nv) cuerpo.append(mk('span', `Vigas (9.3.1.1): ${malas ? `${malas} de ${nv} no ${malas === 1 ? 'llega' : 'llegan'} a la altura mínima` : nv === 1 ? 'la viga llega a la altura mínima' : `las ${nv} llegan a la altura mínima`}.`, 'nota-chica'));
+    } else if (cual === 'columnas') {
+      if (!n?.punzonado.length) cuerpo.append(mk('span', 'Sin columnas en este nivel: el punzonado se controla en las columnas (Muros → Insertar pieza).', 'nota-chica'));
+      // el detalle de las cuentas, en la más cargada y en las que no verifican (las demás, en una línea)
+      [...(n?.punzonado ?? [])].sort((a, b) => b.uso - a.uso).forEach((x, i) => cuerpo.append(filaPunz(x, i === 0 || !x.ok)));
+      n?.abacos.forEach(a => cuerpo.append(filaEspesor(a)));
+    } else if (cual === 'vigas') {
+      if (!r.vigas.length) cuerpo.append(mk('span', 'Todavía no hay vigas.', 'nota-chica'));
+      r.vigas.forEach(v => cuerpo.append(filaEspesor(v)));
+    } else {
+      const v = r.vigas.find(x => x.nombre === (nombresEntrepiso(estado.proyecto).get(cual.id) ?? cual.id));
+      if (v) cuerpo.append(filaEspesor(v));
+    }
+    n?.notas.forEach(t => cuerpo.append(mk('span', t, 'nota-chica')));
+    cuerpo.append(mk('span', 'Controles de predimensionado: no reemplazan el cálculo de flechas ni el de la transferencia de momento. d = h − 30 mm; qu = 1,2 D + 1,6 L.', 'nota-chica'));
+    caja.append(cuerpo);
+    const hayMal = cual === 'losa' ? !!(n?.losa && !n.losa.ok) || !!n?.abacos.some(a => !a.ok) : cual === 'columnas' ? !!n?.punzonado.some(x => !x.ok) : cual === 'vigas' ? r.vigas.some(v => !v.ok) : false;
+    if (hayMal) sum.append(' ', chip(false, 'revisar'));
+    caja.open = true;
+    return caja;
+  }
 
   /** arrastre de la viga elegida: una punta, el medio (la flecha) o toda; mientras dura, la viga que se ve */
   let arrastre: { id: string; cual: 'a' | 'b' | 'flecha' | 'toda'; previa: Viga; desde: Punto; orig: Viga; movio: boolean } | null = null;
@@ -141,6 +188,7 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
     else if (que === 'losa') armarLosa();
     else if (que === 'viga') armarNuevaViga();
     else armarNuevoEnColumna();
+    panel.append(bloquePredim(elegido && 'a' in elegido && typeof elegido.a === 'object' ? elegido as Viga : que === 'losa' ? 'losa' : que === 'viga' ? 'vigas' : 'columnas'));
     if (que !== 'losa' || elegido) {
       // la opción de acople y los avisos
       const ac = mk('label', '', 'ep-acople');
@@ -429,6 +477,16 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
         if (arrastre?.id === v.id && arrastre.movio) g.append(el('text', { x: X(mx) + 10, y: Y(my) - 10, class: 'etiqueta ep-txt' }, arrastre.cual === 'flecha' ? (v.flecha ? `flecha ${f2(Math.abs(v.flecha))} m · ${f2(largoViga(v))} m` : 'recta') : `${f2(largoViga(v))} m`));
       }
     });
+    // con Ábaco, Capitel o Tipo de losa: el uso de punzonado de cada columna (22.6), junto a ella
+    if (activo && !ini && que !== 'viga') {
+      const usos = columnasConPunzonado(preNivel());
+      usos.forEach((x, id) => {
+        const m = cs.get(id); if (!m) return;
+        const t = el('text', { x: X(m.x) + 9, y: Y(m.y) + 14, class: `etiqueta ep-uso ${x.ok ? 'ok' : 'mal'}` }, pct(x.uso));
+        t.append(el('title', {}, `Punzonado de ${id} (${x.ubicacion}, ${x.seccion}): Vu ${f2(x.Vu)} t, φVc ${f2(x.phiVc)} t`));
+        g.append(t);
+      });
+    }
     if (activo && ini && cursor) {
       const b = fin ?? cursor, flecha = fin ? flechaDesde(ini, fin, cursor) || null : null;
       const vp: Viga = { id: '', a: ini, b, tipo: tipoViga, ancho: medidas.viga.ancho, alto: medidas.viga.alto, flecha, justif };

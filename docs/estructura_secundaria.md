@@ -37,7 +37,20 @@
   - selección: tocar una viga, un ábaco o un capitel lo elige desde cualquier herramienta del grupo y desde «Elegir»;
   - una viga que llega a otra viga cuenta como apoyada (aviso de apoyo).
 
-Queda: punzonado y espesores mínimos (verificaciones del 201-25, opcionales).
+- **Predimensionado con el CIRSOC 201-25 (24/12, `engine/predimEntrepiso.ts`):** en la carta del entrepiso, según la
+  herramienta, y el uso de punzonado junto a cada columna en la planta (con Tipo de losa, Ábaco o Capitel).
+  - Espesor mínimo de losas en dos direcciones sin vigas interiores (8.3.1.1, Tabla 8.3.1.1, fy = 420 MPa): ℓn/30,
+    ℓn/33 o ℓn/36 según el panel (exterior sin viga de borde, con viga de borde o interior) y si tiene ábaco; mínimos
+    de 120 mm sin ábacos y 100 mm con ábacos. ℓn sale de la grilla de columnas del nivel (luz libre larga). Para las
+    losas macizas, sin vigas y casetonadas; las de una dirección, de viguetas o colaborantes no se controlan acá.
+  - Altura mínima de vigas (9.3.1.1): ℓ/16, ℓ/18,5, ℓ/21 o ℓ/8; las columnas y muros que la viga cruza cortan la luz y
+    la hacen continua, y una viga que sigue en línea también.
+  - Ábacos (8.2.4): espesor ≥ h/4 y extensión ≥ ℓ/6 desde el eje; si no cumple, la losa no se cuenta «con ábaco».
+  - Punzonado sin armadura de corte (22.6): secciones críticas a d/2 de la columna (o del capitel) y del borde del ábaco
+    (22.6.4.1), columnas circulares y poligonales como cuadradas de igual área (22.6.4.1.2), vc de la Tabla 22.6.5.2 con
+    λs (22.5.5.1.3) y αs = 40/30/20 (22.6.5.3), φ = 0,75; Vu = (1,2 D + 1,6 L) · (área de influencia − área dentro de
+    la sección). d = h − 30 mm. Sin la transferencia de momento (8.4.4.2).
+  - Pruebas en `predimEntrepiso.test.ts`, con las cuentas hechas a mano.
 
 ## Decisiones del usuario (12/12)
 

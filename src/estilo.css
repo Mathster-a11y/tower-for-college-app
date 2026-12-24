@@ -1266,6 +1266,14 @@ button.peligro { color: var(--mal); }
 .planta .ep-punta-tir { fill: var(--field, #fff); stroke: var(--elegido); stroke-width: 2; cursor: move; }
 .entrepiso-panel .ep-sub { display: block; font: 600 11.5px var(--fuente); color: var(--ink2); margin: 8px 0 2px; }
 .entrepiso-panel .ep-puntas { display: grid; grid-template-columns: auto auto; gap: 2px 8px; }
+.entrepiso-panel .ep-predim { margin: 8px 0 4px; border-top: 1px solid var(--rule, var(--edge)); padding-top: 6px; }
+.entrepiso-panel .ep-predim summary { font: 600 12px var(--fuente); cursor: pointer; }
+.entrepiso-panel .ep-control { font-size: 12px; margin: 5px 0; line-height: 1.35; }
+.entrepiso-panel .ep-regla { display: block; color: var(--dim); font-size: 11px; margin-left: 2px; }
+.entrepiso-panel .ep-predim .nota-chica { display: block; margin-top: 4px; }
+.planta .ep-uso { font-size: 10.5px; font-weight: 600; paint-order: stroke; stroke: var(--field, #fff); stroke-width: 3px; }
+.planta .ep-uso.ok { fill: var(--ok); }
+.planta .ep-uso.mal { fill: var(--mal); }
 .entrepiso-panel .losas-tramos .fila-acciones { flex-wrap: wrap; }
 .planta .ep-txt { font-size: 10.5px; fill: var(--ink2); }
 .planta .entrepiso-planta:not(.activo) .ep-txt { opacity: .75; }
