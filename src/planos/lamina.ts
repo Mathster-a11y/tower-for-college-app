@@ -3,7 +3,7 @@
  * milímetros de papel (origen abajo a la izquierda). El PDF y la vista previa dibujan estas primitivas; el DXF va en
  * metros, directo del dibujo (dxf.ts).
  */
-import { CAPAS, anchoTextoMm, cajaDibujo, ESCALAS, fm, fNivel, type Dibujo, type Entidad, type P, type TipoLinea } from './dibujo';
+import { CAPAS, PATRONES, anchoTextoMm, cajaDibujo, ESCALAS, fm, fNivel, type Dibujo, type Entidad, type P, type TipoLinea } from './dibujo';
 
 export type Prim =
   | { t: 'trazo'; pts: P[]; cerrado: boolean; grosor: number; tipo: TipoLinea; gris: number }
@@ -58,14 +58,10 @@ export function aPapel(d: Dibujo, n: number, ox: number, oy: number, x0: number,
       }
       case 'area': {
         const pp = e.pts.map(X), hh = (e.huecos ?? []).map(h => h.map(X));
-        if (e.relleno === 'macizo') out.push({ t: 'relleno', pts: pp, huecos: hh, gris: 0.32 });
-        else if (e.relleno === 'vidrio') out.push({ t: 'relleno', pts: pp, huecos: hh, gris: 0.93 });
-        else if (e.relleno === 'claro') out.push({ t: 'relleno', pts: pp, huecos: hh, gris: 0.86 });
-        else if (e.relleno === 'hormigon' || e.relleno === 'tierra') {
-          // hormigón: rayado a 45° cada 2 mm de papel; tierra: a 45° cada 1,2 mm, más fino
-          const r = CAPAS.rayado, paso = e.relleno === 'hormigon' ? 2 : 1.2;
-          rayar(pp, hh, 45, paso).forEach(([a, b]) => out.push({ t: 'trazo', pts: [a, b], cerrado: false, grosor: r.grosor, tipo: 'continua', gris: r.gris }));
-        }
+        const pat = e.relleno ? PATRONES[e.relleno] : null;
+        if (pat?.gris !== undefined) out.push({ t: 'relleno', pts: pp, huecos: hh, gris: pat.gris });
+        // los rayados: cada raya cada «paso» mm del papel (se ven iguales a cualquier escala)
+        pat?.rayas?.forEach(({ ang, paso }) => rayar(pp, hh, ang, paso).forEach(([a, b]) => out.push({ t: 'trazo', pts: [a, b], cerrado: false, grosor: CAPAS.rayado.grosor, tipo: 'continua', gris: CAPAS.rayado.gris })));
         if (e.borde !== false) { trazo(e.pts, true, e.capa); (e.huecos ?? []).forEach(h => trazo(h, true, e.capa)); }
         break;
       }
@@ -131,7 +127,7 @@ function rotulo(x1: number, y0: number, r: DatosRotulo, plano: string, escala: s
   const W = 185, H = 50, x0 = x1 - W, out: Prim[] = [];
   const caja = (a: number, b: number, c: number, d: number, g = 0.5) => out.push({ t: 'trazo', pts: [{ x: a, y: b }, { x: c, y: b }, { x: c, y: d }, { x: a, y: d }], cerrado: true, grosor: g, tipo: 'continua', gris: 0 });
   // (un texto que no entra en su casilla se achica hasta entrar)
-  const tx = (x: number, y: number, s: string, alto: number, negrita = false, ancla: 'inicio' | 'medio' | 'fin' = 'inicio', max = W - 4) => { const w = anchoTextoMm(s, alto, negrita); out.push({ t: 'texto', p: { x, y }, s, alto: w > max ? alto * (max / w) : alto, ancla, rot: 0, negrita, gris: 0 }); };
+  const tx = (x: number, y: number, s: string, alto: number, negrita = false, ancla: 'inicio' | 'medio' | 'fin' = 'inicio', max = W - 4) => { const w = anchoTextoMm(s, alto, negrita) * 1.08; out.push({ t: 'texto', p: { x, y }, s, alto: w > max ? alto * (max / w) : alto, ancla, rot: 0, negrita, gris: 0 }); };
   caja(x0, y0, x1, y0 + H, 0.7);
   // filas: obra (arriba), plano, y abajo escala · fecha · dibujó · lámina
   caja(x0, y0 + 34, x1, y0 + H, 0.35); caja(x0, y0 + 16, x1, y0 + 34, 0.35);

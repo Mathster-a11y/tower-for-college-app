@@ -43,7 +43,8 @@ export function abrirPlanos() {
     tilde('cimientos', 'Planta de cimientos', 'la platea con el arranque de muros y columnas'),
     tilde('cortes', 'Cortes A-A y B-B', 'por los ejes x = 0 e y = 0, con niveles y cotas'),
     tilde('vistas', 'Vistas', 'las cuatro fachadas con la carpintería'),
-    tilde('quinta', 'Quinta fachada', 'la planta de techos'));
+    tilde('quinta', 'Quinta fachada', 'la planta de techos'),
+    tilde('fachada', 'Corte de fachada con detalle constructivo', 'arranque, piso tipo y coronamiento a 1:20 o 1:25, con referencias numeradas'));
   const tilde3 = (k: 'axo' | 'aerea' | 'peaton' | 'plantaPersp', t: string, det: string) => {
     const l = document.createElement('label'); l.className = 'campo-linea'; const i = document.createElement('input'); i.type = 'checkbox'; i.checked = !!pref[k];
     i.addEventListener('change', () => { pref[k] = i.checked; });

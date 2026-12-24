@@ -16,6 +16,7 @@ import { tramosBaranda } from '../engine/barandas';
 import { geometriaTecho } from '../engine/techo';
 import { bandasFachada, calcularPaneleria } from '../engine/carpinteria';
 import type { Guia } from '../engine/guias';
+import { corteFachada } from './detalle';
 import { cajaDibujo, fm, nombreCorto, type Dibujo, type Entidad, type P } from './dibujo';
 
 type Ents = Entidad[];
@@ -323,6 +324,8 @@ export function plantaCimientos(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
 // ------------------------------------------------------------------ el juego de planos
 export interface PedidoPlanos {
   plantas: boolean; cortes: boolean; vistas: boolean; quinta: boolean; cimientos: boolean;
+  /** corte de fachada con detalle constructivo (escala de detalle) */
+  fachada?: boolean;
   /** escala fija (1:n) para todos; vacío: la que entra, la misma para todos los dibujos de un tipo */
   escala?: number | null;
 }
@@ -334,6 +337,7 @@ export function dibujosPedidos(p: Proyecto, q: PedidoPlanos): { clase: string; h
   if (q.cortes) { out.push({ clase: 'corte', hacer: esc => corteArq(p, 'x', 0, 'Corte A-A', { escala: esc }) }); out.push({ clase: 'corte', hacer: esc => corteArq(p, 'y', 0, 'Corte B-B', { escala: esc }) }); }
   if (q.vistas) (['sur', 'norte', 'este', 'oeste'] as Lado[]).forEach(l => out.push({ clase: 'corte', hacer: esc => vistaArq(p, l, { escala: esc }) }));
   if (q.quinta) out.push({ clase: 'planta', hacer: esc => quintaFachada(p, { escala: esc }) });
+  if (q.fachada) out.push({ clase: 'detalle', hacer: esc => corteFachada(p, { escala: esc }) });
   return out;
 }
 /**
@@ -343,8 +347,15 @@ export function dibujosPedidos(p: Proyecto, q: PedidoPlanos): { clase: string; h
 export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo) => number): { dibujo: Dibujo; escala: number }[] {
   const ds = dibujosPedidos(p, q);
   const porClase = new Map<string, number>();
-  if (!q.escala) ds.forEach(x => { const e = escalaDe(x.hacer(100)); porClase.set(x.clase, Math.max(porClase.get(x.clase) ?? 0, e)); });
-  return ds.map(x => { const e = q.escala ?? porClase.get(x.clase) ?? 100; return { dibujo: x.hacer(e), escala: e }; });
+  // el detalle va siempre a la escala de detalle que entra (1:20, 1:25 o 1:50), aunque se pida una escala fija
+  // (textos, burbujas y cotas miden mm del papel: a otra escala el dibujo cambia; se repite hasta que la escala no cambia)
+  ds.forEach(x => {
+    if (q.escala && x.clase !== 'detalle') return;
+    let e = escalaDe(x.hacer(x.clase === 'detalle' ? 20 : 100));
+    for (let k = 0; k < 4; k++) { const e2 = escalaDe(x.hacer(e)); if (e2 <= e) break; e = e2; }
+    porClase.set(x.clase, Math.max(porClase.get(x.clase) ?? 0, e));
+  });
+  return ds.map(x => { const e = (x.clase === 'detalle' ? null : q.escala) ?? porClase.get(x.clase) ?? 100; return { dibujo: x.hacer(e), escala: e }; });
 }
 /** compatibilidad: los dibujos a 1:100 */
 export function juegoDePlanos(p: Proyecto, q: PedidoPlanos): Dibujo[] { return dibujosPedidos(p, q).map(x => x.hacer(q.escala ?? 100)); }

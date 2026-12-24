@@ -3,7 +3,7 @@
  * tabla de colores) y su tipo de línea, y cada dibujo al lado del anterior con su título. Las cotas van «explotadas»
  * (líneas y texto) y los rellenos de lo cortado como sólidos o como rayado de líneas, para que lo abra cualquier CAD.
  */
-import { CAPAS, cajaDibujo, fm, fNivel, type Dibujo, type Entidad, type P } from './dibujo';
+import { CAPAS, PATRONES, cajaDibujo, fm, fNivel, type Dibujo, type Entidad, type P } from './dibujo';
 import { rayar } from './lamina';
 import { triangular, limpiar } from '../engine/interseccion';
 
@@ -43,13 +43,13 @@ export function dxfDeDibujos(dibujos: Dibujo[], escala = 100): string {
         case 'circulo': g(0, 'CIRCLE'); g(8, capa(e)); g(10, T(e.c).x); g(20, T(e.c).y); g(30, 0); g(40, e.r); break;
         case 'area': {
           const pts = e.pts.map(T), hh = (e.huecos ?? []).map(h => h.map(T));
-          if (e.relleno === 'macizo' && !hh.length) {
-            // relleno macizo: triángulos SOLID (R12 no tiene HATCH)
+          const pat = e.relleno ? PATRONES[e.relleno] : null;
+          if (pat?.gris !== undefined && pat.gris < 0.5 && !hh.length) {
+            // relleno oscuro (poché, metal): triángulos SOLID (R12 no tiene HATCH)
             triangular(limpiar(pts)).forEach(([a, b, cc]) => { g(0, 'SOLID'); g(8, CAPAS.rayado.nombre); g(10, a.x); g(20, a.y); g(30, 0); g(11, b.x); g(21, b.y); g(31, 0); g(12, cc.x); g(22, cc.y); g(32, 0); g(13, cc.x); g(23, cc.y); g(33, 0); });
-          } else if (e.relleno === 'hormigon' || e.relleno === 'tierra' || (e.relleno === 'macizo' && hh.length)) {
-            // rayado a 45°: el paso de 2 mm del papel, en metros a la escala del plano
-            rayar(pts, hh, 45, (e.relleno === 'tierra' ? 1.2 : 2) * k).forEach(([a, b]) => linea(a, b, CAPAS.rayado.nombre));
-          }
+          } else if (pat?.gris !== undefined && pat.gris < 0.5) rayar(pts, hh, 45, 0.6 * k).forEach(([a, b]) => linea(a, b, CAPAS.rayado.nombre));
+          // los rayados, con el paso del papel pasado a metros a la escala del plano
+          pat?.rayas?.forEach(({ ang, paso }) => rayar(pts, hh, ang, paso * k).forEach(([a, b]) => linea(a, b, CAPAS.rayado.nombre)));
           if (e.borde !== false) { poli(pts, true, capa(e)); hh.forEach(h => poli(h, true, capa(e))); }
           break;
         }

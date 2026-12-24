@@ -41,7 +41,18 @@ export type NombreCapa = keyof typeof CAPAS;
  * relleno de un área: «macizo» (el poché de lo cortado a escala chica, gris oscuro), «hormigon» (rayado a 45° de la
  * IRAM para el hormigón, a escala grande), «tierra» (rayado del terreno), «vidrio» (gris muy claro) o nada
  */
-export type Relleno = 'macizo' | 'hormigon' | 'tierra' | 'vidrio' | 'claro' | null;
+export type Relleno = 'macizo' | 'hormigon' | 'tierra' | 'vidrio' | 'claro' | 'mortero' | 'aislacion' | 'ceramico' | 'metal' | 'yeso' | null;
+/**
+ * cómo se pinta cada relleno (rayados de materiales en corte, como en la IRAM 4507): un gris de fondo y rayas a un
+ * ángulo cada «paso» mm de papel. Hormigón a 45°; tierra a 45°, fino; mortero y contrapiso a 135°; aislación
+ * cuadriculada fina; cerámico a 45° muy junto; metal casi negro; yeso y vidrio en gris claro.
+ */
+export const PATRONES: Record<Exclude<Relleno, null>, { gris?: number; rayas?: { ang: number; paso: number }[] }> = {
+  macizo: { gris: 0.32 }, vidrio: { gris: 0.93 }, claro: { gris: 0.86 }, yeso: { gris: 0.9 }, metal: { gris: 0.12 },
+  hormigon: { rayas: [{ ang: 45, paso: 2 }] }, tierra: { rayas: [{ ang: 45, paso: 1.2 }] },
+  mortero: { rayas: [{ ang: 135, paso: 1.6 }] }, aislacion: { rayas: [{ ang: 45, paso: 1.1 }, { ang: 135, paso: 1.1 }] },
+  ceramico: { rayas: [{ ang: 45, paso: 0.8 }] },
+};
 
 export type Entidad =
   | { t: 'linea'; a: P; b: P; capa: NombreCapa }
