@@ -2715,3 +2715,4 @@ dialog.tarjeta.planos-dialogo.planos-editor, dialog.tarjeta.planos-dialogo.plano
 .planos-editor .tarjeta-botones { position: sticky; bottom: -18px; background: var(--fondo, #fff); padding: 8px 0 10px; z-index: 1; border-top: 1px solid var(--linea, #e3e6ea); }
 .planos-editor .pe-lados { margin-left: 22px; }
 .planos-editor .pe-cortes > button { justify-self: start; width: auto; }
+.planos-editor .pe-mini { border-radius: 4px; }
