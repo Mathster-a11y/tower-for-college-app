@@ -2672,3 +2672,18 @@ svg .nudo-ext { stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 3 2; po
 .losas-tramos .tramo-losa { border: 1px solid var(--edge); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; display: grid; gap: 4px; }
 .losas-tramos .tramo-losa input.n { width: 64px; }
 .losas-tramos .tramo-losa select { max-width: 100%; }
+
+/* Exportar → Planos de arquitectura (su propio diseño: no la grilla de ícono y texto de las tarjetas de aviso) */
+dialog.tarjeta.planos-dialogo { display: block; width: min(620px, 94vw); max-height: 92vh; overflow: auto; }
+.planos-dialogo .tarjeta-cuerpo { display: block; width: 100%; max-width: none; }
+.planos-dialogo h2 { margin: 0 0 6px; }
+.planos-dialogo fieldset.planos-que { border: 1px solid var(--linea, #d8dde2); border-radius: 6px; padding: 6px 10px 8px; margin: 10px 0; display: grid; gap: 6px; }
+.planos-dialogo .campo-linea { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.planos-dialogo .campo-linea .nota-chica { flex: 1 1 260px; }
+.planos-dialogo .planos-fila { display: flex; flex-wrap: wrap; gap: 14px; margin: 6px 0; }
+.planos-dialogo .campo-esq { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.planos-dialogo .campo-esq input[type=text] { width: 18em; }
+.planos-dialogo .tarjeta-botones { display: flex; gap: 8px; justify-content: flex-start; margin-top: 10px; }
+.planos-dialogo .campo-linea { flex-wrap: nowrap; }
+.planos-dialogo .campo-linea input[type=checkbox] { width: auto; flex: 0 0 auto; margin: 0 4px 0 0; }
+.planos-dialogo .campo-linea .nota-chica { flex: 1 1 auto; margin: 0; }

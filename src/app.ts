@@ -852,6 +852,7 @@ $('b-presentacion').addEventListener('click', () => { cerrarMenus(); if (!result
 $('b-desglose-pptx').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('armar el PowerPoint')) return; mensaje('Armando el PowerPoint…'); descargarPPTX().then(n => mensaje(`Desglose en PowerPoint: ${n} diapositivas. ${AVISO_LETRA_PPTX}`)).catch(e => fallo('No se pudo armar el PowerPoint', e)); });
 $('b-recorrido').addEventListener('click', () => { cerrarMenus(); recorrido(0); });
 recorridoSiEsPrimeraVez();
+$('b-planos').addEventListener('click', () => { cerrarMenus(); void import('./ui/planosDialogo').then(m => m.abrirPlanos()).catch(e => fallo('No se pudieron armar los planos', e)); });
 $('b-lamina').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('imprimir la lámina')) return; imprimirLaminas().catch(e => fallo('No se pudo armar la lámina', e)); });
 
 // «Mis proyectos»: versiones en el navegador
