@@ -332,7 +332,7 @@ export function bulgeTresPuntos(a: Punto, m: Punto, b: Punto): number {
 export function caminoDesdeCAD(e: import('./cad').Entidad, id: string, nombre: string): Camino {
   if (e.t === 'linea') return { id, nombre, v: [{ ...e.a }, { ...e.b }], cerrado: false };
   if (e.t === 'poli') return { id, nombre, v: e.v.map(q => ({ ...q })), cerrado: e.cerrada };
-  if (e.t === 'circulo') return { id, nombre, v: [{ x: e.c.x + e.r, y: e.c.y, b: 1 }, { x: e.c.x - e.r, y: e.c.y, b: 1 }], cerrado: true };
+  if (e.t === 'circulo') { const k = Math.SQRT2 - 1; return { id, nombre, v: [{ x: e.c.x + e.r, y: e.c.y, b: k }, { x: e.c.x, y: e.c.y + e.r, b: k }, { x: e.c.x - e.r, y: e.c.y, b: k }, { x: e.c.x, y: e.c.y - e.r, b: k }], cerrado: true }; }
   const a0 = (e.a0 * Math.PI) / 180; let a1 = (e.a1 * Math.PI) / 180;
   if (a1 <= a0) a1 += 2 * Math.PI;
   const th = a1 - a0;

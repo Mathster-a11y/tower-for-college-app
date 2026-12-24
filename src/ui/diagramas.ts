@@ -400,6 +400,8 @@ export function graficoTensiones(v: import('../engine/flexocompresion').VerifPie
     });
     svg.append(el('circle', { cx: X(0), cy: yC, r: 3, class: 'd-pieza-g' })); }
   const rotulosMuro: { id: string; x: number; w: number; fila: number }[] = [];
+  // (un rótulo «viento al revés» por zona: los tramos de un muro partido o de un tubo caen casi en el mismo punto y se pisaban)
+  const rotulosReves: { x: number; y: number }[] = [];
   tramos.forEach(({ m, lejos, cerca }) => {
     (['desc', 'carg'] as const).forEach(k => {
       const [a, b] = m[k].map(x => x / 10);
@@ -437,7 +439,11 @@ export function graficoTensiones(v: import('../engine/flexocompresion').VerifPie
       const anchoT = 'viento al revés'.length * 6.7, xp = X(lejos);
       const lado = xp + 7 + anchoT < ancho - 2 ? 'start' : xp - 7 - anchoT > 2 ? 'end' : 'middle';
       const tx = lado === 'start' ? xp + 7 : lado === 'end' ? xp - 7 : Math.min(ancho - 2 - anchoT / 2, Math.max(2 + anchoT / 2, xp));
-      svg.append(el('text', { x: tx, y: Y(m.cargReves / 10) + (lado === 'middle' ? -9 : 4), class: 'd-eje', 'text-anchor': lado }, 'viento al revés'));
+      const ty = Y(m.cargReves / 10) + (lado === 'middle' ? -9 : 4);
+      if (!rotulosReves.some(r => Math.abs(r.y - ty) < 14 && Math.abs(r.x - xp) < anchoT)) {
+        rotulosReves.push({ x: xp, y: ty });
+        svg.append(el('text', { x: tx, y: ty, class: 'd-eje', 'text-anchor': lado }, 'viento al revés'));
+      }
     }
     // el nombre del muro abajo: uno solo por muro (un muro partido tiene varios tramos) y en otra fila si toca a otro
     const xm = X((lejos + cerca) / 2), w = m.id.length * 6.8 + 6;

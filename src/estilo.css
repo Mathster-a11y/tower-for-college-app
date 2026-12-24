@@ -1915,7 +1915,7 @@ canvas.tunel2d.arrastrable:active { cursor: grabbing; }
 .galeria-formas svg polygon { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 1.2; }
 .galeria-formas button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); }
 .campos-forma { display: flex; flex-direction: column; }
-.planta .lado-saliente { stroke: var(--elegido, #e8a317); stroke-width: 5; stroke-linecap: round; opacity: .8; pointer-events: none; }
+.planta .lado-saliente { fill: none; stroke: var(--elegido, #e8a317); stroke-width: 5; stroke-linecap: round; opacity: .8; pointer-events: none; }
 .planta .trazo-losa polyline { fill: color-mix(in srgb, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 2; }
 .planta .trazo-losa .cierre { stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 4; }
 .planta .trazo-losa circle { fill: var(--lienzo); stroke: var(--accent); stroke-width: 1.5; }

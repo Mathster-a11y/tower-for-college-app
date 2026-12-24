@@ -3260,8 +3260,10 @@ export function montarPlanta(cont: HTMLElement) {
     const c0 = estado.calculo;
     const r = c0.valores;
     const xA = r?.rotA.J7, yB = r?.rotB.J7;
-    if (xA !== undefined && isFinite(xA) && estado.dir === 'A') svg.appendChild(el('line', { x1: X(xA), y1: Y(-n), x2: X(xA), y2: Y(n), class: 'inercia' }));
-    if (yB !== undefined && isFinite(yB) && estado.dir === 'B') svg.appendChild(el('line', { x1: X(-n), y1: Y(yB), x2: X(n), y2: Y(yB), class: 'inercia' }));
+    // (con su nombre al tocarla o pasar el mouse: sola, una raya naranja sin rótulo no se entendía)
+    const ejeCR = (l: SVGElement, d: 'A' | 'B', v: number) => { l.appendChild(el('title', {}, `Eje del centro de rigidez para el viento ${d} (${d === 'A' ? 'x' : 'y'} = ${v.toFixed(2).replace('.', ',')} m): la línea por la que pasa la resultante de la rigidez de las piezas. Si el viento no pasa por ella, la planta rota (rototraslación).`)); svg.appendChild(l); };
+    if (xA !== undefined && isFinite(xA) && estado.dir === 'A') ejeCR(el('line', { x1: X(xA), y1: Y(-n), x2: X(xA), y2: Y(n), class: 'inercia' }), 'A', xA);
+    if (yB !== undefined && isFinite(yB) && estado.dir === 'B') ejeCR(el('line', { x1: X(-n), y1: Y(yB), x2: X(n), y2: Y(yB), class: 'inercia' }), 'B', yB);
     if (xA !== undefined && yB !== undefined && isFinite(xA) && isFinite(yB)) {
       const cr = el('circle', { cx: X(xA), cy: Y(yB), r: 5, class: 'cr' });
       cr.appendChild(el('title', {}, `Centro de rigidez: x = ${xA.toFixed(2)} m, y = ${yB.toFixed(2)} m (cruce de los ejes de inercia)`));
@@ -3494,7 +3496,9 @@ export function montarPlanta(cont: HTMLElement) {
       }
       if (!trazo && lados[dc.lado] && (dc.abierto ?? true)) {
         const a = w[dc.lado], b2 = w[(dc.lado + 1) % w.length];
-        svg.append(el('line', { x1: X(a.x), y1: Y(a.y), x2: X(b2.x), y2: Y(b2.y), class: 'lado-saliente' }));
+        // (un lado curvo se marca por su arco, no por la cuerda: si no, cruza la losa en diagonal)
+        const pl = puntosSilueta([a, { x: b2.x, y: b2.y }], 4);
+        svg.append(el('polyline', { points: pl.map(q => `${X(q.x).toFixed(1)},${Y(q.y).toFixed(1)}`).join(' '), class: 'lado-saliente' }));
       }
       if (trazo) {
         const g = el('g', { class: 'trazo-losa' });
@@ -3983,9 +3987,16 @@ export function montarPlanta(cont: HTMLElement) {
     const v = antihorario(trazo.map(q => ({ x: q.x, y: q.y })));
     if (seCruza(v)) { await avisar('error', 'El contorno se cruza', 'Dos lados de la losa se cruzan. Borrá los últimos vértices (Retroceso) y seguí por otro lado.'); return; }
     trazo = null; trazoCursor = null;
-    estado.cambiar(pp => { const nv = pp.niveles[iNivel]; nv.silueta = v; if (dc.bl) { const c = cajaSilueta(v); nv.B = +c.B.toFixed(2); nv.L = +c.L.toFixed(2); } });
+    // la primera losa del proyecto (ningún otro nivel tiene la suya ni hay perfil o loft) la usan todos los niveles: si
+    // no, en un proyecto en blanco los pisos de arriba seguían con el rectángulo B × L y la torre no tomaba la forma
+    const p0 = estado.proyecto;
+    const primera = !p0.perfilTorre && !p0.lofts?.length && !p0.niveles.some((n, k) => k !== iNivel && n.silueta && n.silueta.length >= 3);
+    estado.cambiar(pp => {
+      if (primera) { igualarLosas(pp, v, dc.bl); return; }
+      const nv = pp.niveles[iNivel]; nv.silueta = v; if (dc.bl) { const c = cajaSilueta(v); nv.B = +c.B.toFixed(2); nv.L = +c.L.toFixed(2); }
+    });
     indicar(INDIC.silueta);
-    mensaje(`Losa dibujada: ${v.length} vértices, ${areaSilueta(v).toFixed(1).replace('.', ',')} m². Ajustala arrastrando los vértices o con «Herramientas CAD…».`);
+    mensaje(`Losa dibujada: ${v.length} vértices, ${areaSilueta(v).toFixed(1).replace('.', ',')} m²${primera ? '; es la primera, así que la usan todos los niveles (después se cambia cada una, o con un perfil o un loft)' : ''}. Ajustala arrastrando los vértices o con «Herramientas CAD…».`);
   };
   svg.addEventListener('pointerdown', ev => {
     if (modo !== 'silueta' || !trazo || ev.button !== 0) return;

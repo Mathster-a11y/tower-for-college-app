@@ -13,6 +13,7 @@
 import { estado } from './estado';
 import type { Muro } from '../engine/modelo';
 import { rectangulos, tipoDe } from '../engine/modelo';
+import { plantaDeNivel, puntosSilueta } from '../engine/silueta';
 import { fmt } from './estado';
 import { activarResaltado, colorPar, letra } from './bow';
 import type { Tam } from './diagramas';
@@ -123,11 +124,20 @@ export function dibujoRototraslacion(d: DatosRotoPlano, paso: Paso, tam: Tam = {
   const horario = d.Xr > 0;
   const gira = Math.abs(d.Xr) > 1e-3 && Math.abs(d.Mt) > 1e-9;
   // planta girada por la rotación (exagerada) en los pasos 3 y 4
+  // la planta: la losa de PB con su forma (curvas incluidas) si está dibujada; si no, el rectángulo T × S de la planilla
+  const formaPB = (() => {
+    const p = estado.proyecto, i = p.niveles.findIndex(n => Math.abs(n.cota) < 1e-6);
+    if (i < 0 || !p.niveles.some(n => n.silueta && n.silueta.length >= 3)) return null;
+    const v = plantaDeNivel(p, i).silueta;
+    return puntosSilueta(v, 6).map(q => ts(q)).map(q => `${X(q.t).toFixed(1)},${Y(q.s).toFixed(1)}`).join(' ');
+  })();
+  const fondo = (cl: string, extra: Record<string, string> = {}) => formaPB ? el('polygon', { points: formaPB, class: cl, ...extra })
+    : el('rect', { x: X(-d.T / 2), y: Y(d.S / 2), width: d.T * k, height: d.S * k, class: cl, ...extra });
   if (paso >= 3 && gira) {
     const ang = horario ? 4 : -4;
-    g.append(el('rect', { x: X(-d.T / 2), y: Y(d.S / 2), width: d.T * k, height: d.S * k, class: 'rt-girada', transform: `rotate(${ang} ${X(d.Xr)} ${Y(d.Yr)})` }));
+    g.append(fondo('rt-girada', { transform: `rotate(${ang} ${X(d.Xr)} ${Y(d.Yr)})` }));
   }
-  g.append(el('rect', { x: X(-d.T / 2), y: Y(d.S / 2), width: d.T * k, height: d.S * k, class: 'rt-planta' }));
+  g.append(fondo('rt-planta'));
   const enPieza = new Map<string, string>();
   [...d.paralelos, ...d.perpendiculares].forEach(p => p.muros.forEach(m => enPieza.set(m.id, p.nombre)));
   d.muros.forEach(m => {

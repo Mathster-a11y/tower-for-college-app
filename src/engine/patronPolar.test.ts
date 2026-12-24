@@ -11,7 +11,8 @@ describe('patrón polar (pozos de luz, muescas, balcones repetidos)', () => {
     expect(r.length).toBe(18);                                         // 3 vértices por pozo
     expect(r.filter(v => v.b).length).toBe(6);                         // los 6 arcos entre pozos
     const apice = r[1];
-    expect(Math.hypot(apice.x, apice.y)).toBeCloseTo(0.63 * R, 3);
+    // (al centímetro: el círculo va en cuatro cuartos y el pozo se ubica sobre el arco que le toca)
+    expect(Math.hypot(apice.x, apice.y)).toBeCloseTo(0.63 * R, 2);
     expect((Math.atan2(apice.y, apice.x) * 180) / Math.PI).toBeCloseTo(10, 3);
     // el mismo contorno que el ejemplo hecho a mano (la losa del piso 0 rotada: el ejemplo gira 5° por piso)
     const ej = ejemploGherkin().niveles.find(n => Math.abs(n.cota - 2 * 4.15) < 1e-6)!;     // piso 2: centro de los pozos en 20°

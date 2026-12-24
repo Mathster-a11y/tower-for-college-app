@@ -13,7 +13,7 @@ import { cajaSilueta, carpinteriaDeNivel, plantaDeNivel, type Vertice } from '..
 import { nivelBase } from '../engine/perfil_torre';
 import { nivelesDeLoft } from '../engine/loft';
 import { presenteEn, rectangulos, type Proyecto } from '../engine/modelo';
-import { anguloPlano, type PlanoCorte } from '../engine/planos_corte';
+import { anguloPlano, semiplano, type PlanoCorte } from '../engine/planos_corte';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag: string, a: Record<string, string | number> = {}, txt?: string) => { const e = document.createElementNS(NS, tag); Object.entries(a).forEach(([k, v]) => e.setAttribute(k, String(v))); if (txt !== undefined) e.textContent = txt; return e as SVGElement; };
@@ -218,7 +218,11 @@ export function montarCorte(cont: HTMLElement, mensaje: (t: string) => void) {
           if (objetivo === 'losas') nuevo.antes = px.niveles.map(n => ({ cota: n.cota, silueta: n.silueta ? n.silueta.map(v => ({ ...v })) : null, B: n.B ?? null, L: n.L ?? null }));
           ponerPlanos(px, [...planosDe(px), nuevo]);
         });
-        mensaje(`Plano ${id} a ${f2(anguloPlano({ id, eje, a, b }))}°: ${objetivo === 'envolvente' ? 'la envolvente queda recortada (las losas no se tocan)' : 'las losas que cruza quedan recortadas'}. Cambiá el lado con ⇅ o movelo con sus manijas (□).`);
+        // las losas que el plano deja enteras de su lado de afuera no se borran solas (puede ser una corona): se dice cuáles
+        const pl = planosDe(estado.proyecto).find(x => x.id === id);
+        const fuera = objetivo === 'losas' && pl ? estado.proyecto.niveles.filter(n => n.cota >= -1e-6 && (() => { const sp = semiplano(pl, n.cota); return 'todo' in sp && sp.todo; })()).map(n => n.nombre) : [];
+        const txtFuera = fuera.length ? ` ${fuera.length === 1 ? 'La losa' : 'Las losas'} ${fuera.join(', ')} ${fuera.length === 1 ? 'queda' : 'quedan'} entera${fuera.length === 1 ? '' : 's'} del lado que saca el plano: no se borran solas (pueden ser una corona); si no van, quitá esos niveles en «Niveles».` : '';
+        mensaje(`Plano ${id} a ${f2(anguloPlano({ id, eje, a, b }))}°: ${objetivo === 'envolvente' ? 'la envolvente queda recortada (las losas no se tocan)' : 'las losas que cruza quedan recortadas'}. Cambiá el lado con ⇅ o movelo con sus manijas (□).${txtFuera}`);
       }
       return;
     }

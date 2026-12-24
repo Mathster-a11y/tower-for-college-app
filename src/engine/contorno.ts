@@ -23,9 +23,14 @@ export function areaConSigno(vs: Anillo): number {
 export function rectangulo(cx: number, cy: number, ax: number, ay: number): Anillo {
   return [{ x: cx - ax / 2, y: cy - ay / 2 }, { x: cx + ax / 2, y: cy - ay / 2 }, { x: cx + ax / 2, y: cy + ay / 2 }, { x: cx - ax / 2, y: cy + ay / 2 }].map(limpio);
 }
-/** círculo exacto: dos semicírculos (bulge 1) */
+/**
+ * círculo exacto: cuatro cuartos de círculo (bulge = tan(90°/4) = √2 − 1). Con cuatro vértices es un contorno como
+ * cualquier otro: los controles de «al menos tres vértices» de la planta, el 3D, el viento y el perfil lo aceptan (con
+ * dos semicírculos lo descartaban y la losa salía como el rectángulo B × L).
+ */
+export const BULGE_CUARTO = Math.SQRT2 - 1;
 export function circulo(cx: number, cy: number, r: number): Anillo {
-  return [{ x: cx + r, y: cy, b: 1 }, { x: cx - r, y: cy, b: 1 }].map(limpio);
+  return [{ x: cx + r, y: cy, b: BULGE_CUARTO }, { x: cx, y: cy + r, b: BULGE_CUARTO }, { x: cx - r, y: cy, b: BULGE_CUARTO }, { x: cx, y: cy - r, b: BULGE_CUARTO }].map(limpio);
 }
 /** polígono regular de n lados; «r» es el radio del círculo circunscrito (o inscrito si «inscrito» es false) */
 export function poligonoRegular(cx: number, cy: number, r: number, n: number, ang0 = -90, alCirculo: 'circunscrito' | 'inscrito' = 'circunscrito'): Anillo {
