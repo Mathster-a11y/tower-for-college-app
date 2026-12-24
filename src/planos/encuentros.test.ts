@@ -18,8 +18,12 @@ describe('líneas de encuentro entre piezas', () => {
     const largas = ls.filter(l => l.a.distanceTo(l.b) > 0.5);
     const claves = new Set(largas.map(l => `${(l.a.y + 0).toFixed(1).replace("-0.0", "0.0")}|${l.a.x.toFixed(2)}`));
     expect(claves).toEqual(new Set(['0.0|-0.15', '0.0|0.15', '0.2|-0.15', '0.2|0.15']));
-    const total = largas.reduce((s, l) => s + l.a.distanceTo(l.b), 0);
-    expect(total).toBeCloseTo(16, 1);
+    // cada una de las cuatro cubre los 4 m del muro (z de −2 a 2), sin huecos
+    for (const k of claves) {
+      const iv = ls.filter(l => `${(l.a.y + 0).toFixed(1).replace('-0.0', '0.0')}|${l.a.x.toFixed(2)}` === k).map(l => [Math.min(l.a.z, l.b.z), Math.max(l.a.z, l.b.z)]).sort((a, b) => a[0] - b[0]);
+      let fin = -2; for (const [a, b] of iv) { expect(a).toBeLessThanOrEqual(fin + 1e-6); fin = Math.max(fin, b); }
+      expect(fin).toBeCloseTo(2, 5);
+    }
   });
   it('dos piezas que no se tocan no dan líneas; la fachada no cuenta', () => {
     const a = caja(0, 0, 0, 1, 1, 1), b = caja(3, 0, 0, 4, 1, 1);
