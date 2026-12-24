@@ -31,3 +31,21 @@ describe('el 3D en pocas mallas', () => {
     expect(fundirTramos(v)).toHaveLength(2);
   });
 });
+
+import { normalFachada } from './juntarBarras';
+describe('los tubos alineados con la fachada', () => {
+  const c = new THREE.Vector3(0, 0, 0), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  it('una diagonal o una viga de la cara x = 10: la normal es +x, aunque la barra no esté en el medio de la cara', () => {
+    expect(normalFachada(V(10, 0, -8), V(10, 4, -4), c, true).toArray().map(v => +v.toFixed(6))).toEqual([1, 0, 0]);
+    expect(normalFachada(V(10, 4, -8), V(10, 4, -2), c, true).toArray().map(v => +v.toFixed(6))).toEqual([1, 0, 0]);
+  });
+  it('una columna fuera del medio de su cara y la de una esquina: con los ejes de la planta', () => {
+    expect(normalFachada(V(10, 0, -7), V(10, 4, -7), c, true).toArray().map(v => +v.toFixed(6))).toEqual([1, 0, 0]);
+    const esq = normalFachada(V(10, 0, 10), V(10, 4, 10), c, true);
+    expect(Math.abs(esq.x) === 1 || Math.abs(esq.z) === 1).toBe(true);
+  });
+  it('en una torre curva, la columna mira hacia afuera desde el centro', () => {
+    const n = normalFachada(V(7, 0, 7), V(7, 4, 7), c, false);
+    expect(n.x).toBeCloseTo(Math.SQRT1_2, 6); expect(n.z).toBeCloseTo(Math.SQRT1_2, 6);
+  });
+});

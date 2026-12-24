@@ -19,6 +19,11 @@ export function juntarBarras(objs: THREE.Object3D[], padre: THREE.Object3D): THR
   // el centro de la torre (en planta): las caras de los tubos miran hacia afuera desde ahí
   const caja = new THREE.Box3(); objs.forEach(o => { if ((o as THREE.Mesh).isMesh) caja.expandByObject(o); });
   const centro = caja.isEmpty() ? new THREE.Vector3() : caja.getCenter(new THREE.Vector3());
+  // ¿torre de caras rectas con los ejes? (las barras que no son verticales corren a lo largo de x o de z)
+  let ortogonal = true;
+  objs.forEach(o => { const m = o as THREE.Mesh, g = m.geometry as THREE.CylinderGeometry | undefined; if (!ortogonal || !m.isMesh || g?.type !== 'CylinderGeometry') return; m.updateMatrixWorld(true);
+    const A = new THREE.Vector3(0, -g.parameters.height / 2, 0).applyMatrix4(m.matrixWorld), B = new THREE.Vector3(0, g.parameters.height / 2, 0).applyMatrix4(m.matrixWorld), d = B.sub(A);
+    const h = Math.hypot(d.x, d.z); if (h > 0.05 * d.length() && Math.min(Math.abs(d.x), Math.abs(d.z)) > 0.05 * h) ortogonal = false; });
   objs.forEach(o => {
     const m = o as THREE.Mesh, g = m.geometry as THREE.CylinderGeometry | undefined;
     if (!m.isMesh || !g || g.type !== 'CylinderGeometry' || Array.isArray(m.material)) return;
@@ -28,7 +33,7 @@ export function juntarBarras(objs: THREE.Object3D[], padre: THREE.Object3D): THR
     const esc0 = new THREE.Vector3(); m.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), esc0);
     let e = porMat.get(m.material); if (!e) porMat.set(m.material, (e = { pos: [], nor: [], partes: [], barras: [] }));
     const ini = e.pos.length / 3;
-    tuboCuadrado(e.pos, e.nor, A0, B0, pr.radiusTop * esc0.x, centro);
+    tuboCuadrado(e.pos, e.nor, A0, B0, pr.radiusTop * esc0.x, centro, ortogonal);
     e.partes.push({ ruta: [...((m.userData.ruta as string[] | undefined) ?? []), m.name || 'Barra'], ini, fin: e.pos.length / 3 });
     e.barras.push({ a: { x: A0.x, y: -A0.z, z: A0.y }, b: { x: B0.x, y: -B0.z, z: B0.y }, r: pr.radiusTop * esc0.x, clase: claseDe(m.name || ''), nombre: m.name, ...(typeof m.userData.N === 'number' ? { N: m.userData.N } : {}) });
     viejas.add(m.geometry); padre.remove(m);
@@ -49,13 +54,25 @@ export function juntarBarras(objs: THREE.Object3D[], padre: THREE.Object3D): THR
  * con su normal. Una cara mira hacia afuera de la torre (la horizontal desde el centro, sin la parte a lo largo de la
  * barra), así el perfil queda paralelo a la fachada como en obra.
  */
-export function tuboCuadrado(pos: number[], nor: number[], A: THREE.Vector3, B: THREE.Vector3, r: number, centro: THREE.Vector3) {
+/**
+ * La normal de la fachada en una barra (horizontal, hacia afuera): una diagonal o una viga está en el plano de su cara,
+ * que contiene la barra y la vertical, así que la normal es la horizontal perpendicular a la barra. Una columna no define
+ * su cara: en una torre de caras rectas (ortogonal) va con los ejes de la planta (también en las esquinas), en una curva,
+ * hacia afuera desde el centro.
+ */
+export function normalFachada(A: THREE.Vector3, B: THREE.Vector3, centro: THREE.Vector3, ortogonal: boolean): THREE.Vector3 {
+  const d = B.clone().sub(A).normalize(), mid = A.clone().add(B).multiplyScalar(0.5), fuera = new THREE.Vector3(mid.x - centro.x, 0, mid.z - centro.z);
+  const h = Math.hypot(d.x, d.z);
+  let n: THREE.Vector3;
+  if (h > 0.05) n = new THREE.Vector3(-d.z, 0, d.x).normalize();
+  else if (ortogonal) n = Math.abs(fuera.x) >= Math.abs(fuera.z) ? new THREE.Vector3(Math.sign(fuera.x) || 1, 0, 0) : new THREE.Vector3(0, 0, Math.sign(fuera.z) || 1);
+  else n = fuera.lengthSq() > 1e-9 ? fuera.clone().normalize() : new THREE.Vector3(1, 0, 0);
+  if (n.dot(fuera) < 0) n.negate();
+  return n;
+}
+export function tuboCuadrado(pos: number[], nor: number[], A: THREE.Vector3, B: THREE.Vector3, r: number, centro: THREE.Vector3, ortogonal = true) {
   const d = B.clone().sub(A); if (d.lengthSq() < 1e-12) return; d.normalize();
-  const mid = A.clone().add(B).multiplyScalar(0.5), n = new THREE.Vector3(mid.x - centro.x, 0, mid.z - centro.z);
-  if (n.lengthSq() < 1e-9) n.set(1, 0, 0);
-  n.normalize().addScaledVector(d, -n.dot(d));
-  if (n.lengthSq() < 1e-9) { n.set(1, 0, 0).addScaledVector(d, -d.x); }
-  n.normalize();
+  const n = normalFachada(A, B, centro, ortogonal);
   const w = new THREE.Vector3().crossVectors(d, n).normalize();
   // las cuatro caras: afuera (+n), un costado (+w), adentro (−n), el otro costado (−w)
   const caras: [THREE.Vector3, THREE.Vector3][] = [[n, w], [w, n.clone().negate()], [n.clone().negate(), w.clone().negate()], [w.clone().negate(), n]];
