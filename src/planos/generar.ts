@@ -740,14 +740,14 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
       E.push({ t: 'area', pts: rect(q.x - r, q.y - r, q.x + r, q.y + r), relleno: 'metal', capa: 'corte', color: R });
       nE++;
     });
-    if (nE) { const u = { nombre: 'Exoesqueleto de acero (barras cortadas; vigas de borde en trazos)', n: nE, secciones: new Set<string>([`tubos de ${Math.round(Math.max(...o.exo.map(b => b.r)) * 200)} cm máx.`]) }; usados.set('E', u); }
+    if (nE) { const u = { nombre: 'Exoesqueleto de acero (vigas de borde en trazos)', n: nE, secciones: new Set<string>([`tubos de ${Math.round(Math.max(...o.exo.map(b => b.r)) * 200)} cm máx.`]) }; usados.set('E', u); }
   }
   // ejes y cotas
   const c0 = cajaDibujo({ titulo: '', entidades: E, escala: esc });
   E.push(...ejesPlanta(ejesDe(p), c0, mm, 18 * mm));
-  // la leyenda: a la derecha de la planta, un renglón por tipo, con su muestra
-  const c1 = cajaDibujo({ titulo: '', entidades: E, escala: esc }), lx = c1.x1 + 10 * mm;
-  let ly = c1.y1 - 4 * mm;
+  // la leyenda: debajo de la planta (así la planta entra en una columna angosta), un renglón por tipo, con su muestra
+  const c1 = cajaDibujo({ titulo: '', entidades: E, escala: esc }), lx = c1.x0;
+  let ly = c1.y0 - 22 * mm;
   E.push({ t: 'texto', p: { x: lx, y: ly }, s: 'ESTRUCTURA PRINCIPAL', alto: 2.8, capa: 'textos', negrita: true }); ly -= 4 * mm;
   E.push({ t: 'texto', p: { x: lx, y: ly }, s: 'en rojo: estructura (no indica esfuerzos)', alto: 2, capa: 'textos' }); ly -= 6 * mm;
   (['N', 'T', 'C', 'V', 'A', 'E'] as const).forEach(k => {
@@ -982,7 +982,7 @@ export function dibujosPedidos(p: Proyecto, q: PedidoPlanos, exo?: BarraExo[] | 
  * cada clase se busca la primera escala de la serie en la que todos sus dibujos, armados a esa escala, entran en la
  * hoja. El detalle va de 1:20 a 1:50 y los ampliados de 1:5 a 1:10; la escala fija de los planos no manda sobre ellos.
  */
-export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo) => number, exo?: BarraExo[] | null): { dibujo: Dibujo; escala: number; clave: string }[] {
+export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo) => number, exo?: BarraExo[] | null): { dibujo: Dibujo; escala: number; clave: string; rehacer: (esc: number) => Dibujo }[] {
   const ds = dibujosPedidos(p, q, exo);
   const porClase = new Map<string, number>();
   [...new Set(ds.map(x => x.clase))].forEach(cl => {
@@ -992,14 +992,15 @@ export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo)
     const e = serie.find(e => xs.every(x => escalaDe(x.hacer(e)) <= e)) ?? serie[serie.length - 1];
     porClase.set(cl, e);
   });
-  const out: { dibujo: Dibujo; escala: number; clave: string }[] = [];
+  const out: { dibujo: Dibujo; escala: number; clave: string; rehacer: (esc: number) => Dibujo }[] = [];
   ds.forEach(x => {
     let e = porClase.get(x.clase) ?? 100, d = x.hacer(e);
     const clave = d.titulo, aj = q.ajustes?.[clave];
     if (aj?.quitar) return;
     if (aj?.escala && aj.escala !== e) { e = aj.escala; d = x.hacer(e); }
-    if (aj?.titulo?.trim()) d = { ...d, titulo: aj.titulo.trim() };
-    out.push({ dibujo: d, escala: e, clave });
+    const tit = aj?.titulo?.trim();
+    if (tit) d = { ...d, titulo: tit };
+    out.push({ dibujo: d, escala: e, clave, rehacer: esc => { const d2 = x.hacer(esc); return tit ? { ...d2, titulo: tit } : d2; } });
   });
   return out;
 }

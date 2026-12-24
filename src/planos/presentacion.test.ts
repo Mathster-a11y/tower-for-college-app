@@ -48,3 +48,21 @@ describe('planta de estructura', () => {
     expect(tx).toMatch(/V1 · 25×60/);
   });
 });
+
+import { laminaPresentacion } from './lamina';
+import { corteArq, plantaArq } from './generar';
+describe('lámina de presentación', () => {
+  it('vertical, con la dominante, el apoyo vuelto a armar a su escala y la banda de título', () => {
+    const p = ejemploGuia(), g = gruposDePlantas(p)[1];
+    const corte = { dibujo: corteArq(p, 'x', 0, 'Corte C-C', { escala: 200 }), escala: 200, rehacer: (e: number) => corteArq(p, 'x', 0, 'Corte C-C', { escala: e }) };
+    const pl = { dibujo: plantaArq(p, g.i, g.nombre, { escala: 200 }), escala: 200, rehacer: (e: number) => plantaArq(p, g.i, g.nombre, { escala: e }) };
+    const h = laminaPresentacion('A3', { titulo: 'La estructura', epigrafe: 'El corte general y la planta tipo.', dominante: corte, apoyo: [pl] }, { obra: p.nombre, autor: '', fecha: '', codigo: 'PR-01', n: 1, de: 1 });
+    expect(h.alto).toBeGreaterThan(h.ancho);
+    const tx = h.prims.filter(x => x.t === 'texto').map(x => (x as { s: string }).s);
+    expect(tx).toContain('LA ESTRUCTURA');
+    expect(tx.some(t => /^ESC\. 1:\d+$/.test(t) || /1:\d+/.test(t))).toBe(true);
+    // nada fuera de la hoja
+    const fuera = h.prims.filter(x => x.t === 'trazo' && x.pts.some(q => q.x < 0 || q.y < 0 || q.x > h.ancho || q.y > h.alto));
+    expect(fuera.map(x => JSON.stringify((x as { pts: unknown[] }).pts).slice(0, 160))).toEqual([]);
+  });
+});

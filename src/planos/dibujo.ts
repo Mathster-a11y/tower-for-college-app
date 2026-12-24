@@ -88,6 +88,8 @@ export interface Dibujo {
   norte?: number | null;
   /** la cota y (m) que se alinea con la de los demás dibujos de la fila de una lámina (el terreno de las vistas) */
   ref?: number;
+  /** notas a poner con flecha (las anclas ya en coordenadas del dibujo): ver ponerNotas en lineas3d.ts */
+  notas?: { p: P; titulo: string; sub?: string }[];
 }
 
 /** la caja que ocupa un dibujo (m), con las cotas y textos aproximados */

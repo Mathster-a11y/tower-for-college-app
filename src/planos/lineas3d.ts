@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import { zlibSync } from 'fflate';
-import type { Dibujo, Entidad, P } from './dibujo';
+import { cajaDibujo, type Dibujo, type Entidad, type P } from './dibujo';
 
 export const CAPAS_EDIFICIO = new Set(['Losas', 'Muros', 'Fachada', 'Techo', 'Barandas', 'Entrepiso', 'Exoesqueleto', 'Artefactos']);
 type V3 = THREE.Vector3;
@@ -140,7 +140,13 @@ function aristas(tris: V3[][], cam: THREE.Camera): { a: V3; b: V3; silueta: bool
 }
 
 /** el relleno de las vistas 3D: líneas (blanco y negro), sombreado (grises con luz) o color (los materiales del 3D) */
-export type ModoRelleno3D = 'lineas' | 'sombreado' | 'sistemas' | 'color';
+export type ModoRelleno3D = 'lineas' | 'sombreado' | 'sistemas' | 'estructura' | 'color';
+/**
+ * «estructura»: la estructura (núcleo, tabiques, columnas, vigas y el exo) en rojo y todo lo demás en grises cálidos,
+ * como en las láminas de referencia. El rojo aquí es «estructura», no tracción (excepción pedida por el usuario, anotada
+ * en CLAUDE.md, como la planta de estructura); el subtítulo del dibujo lo aclara.
+ */
+export const COLOR_ESTRUCTURA: Record<string, number> = { Muros: 0xc62828, Exoesqueleto: 0xc62828, Entrepiso: 0xd0605c, Losas: 0xeae7e2, Fachada: 0xf3f2ef, Barandas: 0xbcb8b1, Techo: 0xdedad3, Artefactos: 0xcfcac2, Extra: 0xf1efeb };
 /** los colores por sistema (pocos y apagados; sin rojo ni azul, que en la app son tracción y compresión) */
 export const COLOR_SISTEMA: Record<string, number> = { Muros: 0x9a9a94, Losas: 0xd9d7d0, Entrepiso: 0xbab7ae, Fachada: 0xbfe0d6, Barandas: 0x6f7377, Techo: 0xc9b9a0, Exoesqueleto: 0xc8963e, Artefactos: 0xa8a39a, Extra: 0xecebe6 };
 export const NOMBRE_SISTEMA3D: Record<string, string> = { Muros: 'Núcleo, tabiques y columnas (hormigón)', Losas: 'Losas', Fachada: 'Fachada (vidrio)', Exoesqueleto: 'Exoesqueleto (acero)', Techo: 'Techo', Barandas: 'Barandas' };
@@ -161,6 +167,11 @@ export interface OpcionesLineas {
    * a escala (1 unidad = 1 m), así el corte perspectivado tiene escala como un corte (vale en el plano de corte).
    */
   distPlano?: number;
+  /**
+   * notas con flecha por capa (sistema y materialidad): el ancla es un punto visible de esa capa, del lado derecho y a media
+   * altura de lo que se ve; ponerNotas las dibuja después, cuando se conoce la escala
+   */
+  notas?: { capa: string; titulo: string; sub?: string }[];
   /** marco alrededor de la imagen (las perspectivas, que se cortan en el borde) */
   recuadro?: boolean;
   /** cómo se rellenan las caras: solo líneas (blanco y negro), sombreado en grises, por sistemas o con los colores del 3D */
@@ -230,6 +241,20 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
     }
     cerrar();
   });
+  // las anclas de las notas: para cada capa, un punto visible (no tapado), del lado derecho y cerca del medio en altura
+  const anclas: { p: P; titulo: string; sub?: string }[] = [];
+  (o.notas ?? []).forEach(nt => {
+    const ps = piezas.filter(pz => pz.capa === nt.capa);
+    let mejor: { x: number; y: number; sc: number } | null = null;
+    ps.forEach(pz => { for (let k = pz.ini; k < pz.fin; k += Math.max(1, Math.floor((pz.fin - pz.ini) / 60))) {
+      const t = tris[k], c = t[0].clone().add(t[1]).add(t[2]).multiplyScalar(1 / 3), q = proy(c), xi = Math.round(q.x), yi = Math.round(q.y);
+      if (xi < 2 || yi < 2 || xi >= W - 2 || yi >= H - 2 || q.z < 0 || q.z > 1 || q.z > prof(xi, yi) + eps * 4) continue;
+      const sc = q.x / W - Math.abs(q.y / H - 0.5) * 0.8;
+      if (!mejor || sc > mejor.sc) mejor = { x: q.x, y: q.y, sc };
+    } });
+    const m = mejor as { x: number; y: number; sc: number } | null;
+    if (m) anclas.push({ p: aDib(m.x, m.y), titulo: nt.titulo, sub: nt.sub });
+  });
   // 3 · lo cortado, relleno
   (o.poche ?? []).forEach(pol => { const a2 = (pp: V3[]) => pp.map(p => { const q = proy(p); return aDib(q.x, q.y); }); const ext = Array.isArray(pol) ? pol : pol.ext, hs = Array.isArray(pol) ? [] : pol.huecos; const pts = a2(ext); if (pts.length >= 3) E.push({ t: 'area', pts, ...(hs.length ? { huecos: hs.map(a2) } : {}), relleno: 'macizo', capa: 'vista' }); });   // (borde fino: uno grueso engorda la losa en el dibujo)
   // las líneas cortas sueltas (ruido de un píxel) no se dibujan; las polilíneas se simplifican
@@ -245,7 +270,31 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
     if (jpeg) limpias.unshift({ t: 'imagen', p0: aDib(0, 0), p1: aDib(W, H), jpeg: jpeg.jpeg, alfa: jpeg.alfa, png: jpeg.png, ancho: W, alto: H, capa: 'vista' });
   }
   if (o.recuadro) limpias.push({ t: 'poli', pts: [aDib(0, 0), aDib(W, 0), aDib(W, H), aDib(0, H)], cerrada: true, capa: 'vista' });
-  return { titulo: o.titulo, sub: o.sub, entidades: limpias, norte: null, clase: 'imagen', sinEscala: !orto && !o.distPlano };
+  return { titulo: o.titulo, sub: o.sub, entidades: limpias, norte: null, clase: 'imagen', sinEscala: !orto && !o.distPlano, ...(anclas.length ? { notas: anclas } : {}) };
+}
+
+/**
+ * Las notas con flecha, a la escala 1:esc: una columna de textos a la derecha del dibujo, ordenada por la altura de las
+ * anclas (así las flechas no se cruzan), con el nombre en negrita y la materialidad debajo; cada flecha sale de un punto
+ * sobre el elemento, va en diagonal y termina en horizontal junto al texto.
+ */
+export function ponerNotas(d: Dibujo, esc: number): Dibujo {
+  if (!d.notas?.length) return d;
+  const mm = esc / 1000, c = cajaDibujo({ ...d, notas: undefined, entidades: d.entidades.filter(e => e.t !== 'texto') }), xCol = c.x1 + 14 * mm, paso = 10 * mm;
+  const ns = [...d.notas].sort((a, b) => b.p.y - a.p.y);
+  // las alturas de los textos: cerca de su ancla, sin pisarse
+  const ys: number[] = [];
+  ns.forEach((n, k) => { let y = Math.min(n.p.y, c.y1 - 2 * mm); if (k > 0) y = Math.min(y, ys[k - 1] - paso); ys.push(y); });
+  const bajo = c.y0 + 2 * mm; if (ys.length && ys[ys.length - 1] < bajo) { const sube = bajo - ys[ys.length - 1]; for (let k = 0; k < ys.length; k++) ys[k] += sube; }
+  const E: Entidad[] = [...d.entidades];
+  ns.forEach((n, k) => {
+    const y = ys[k];
+    E.push({ t: 'circulo', c: n.p, r: 0.7 * mm, capa: 'contorno', relleno: 'macizo' });
+    E.push({ t: 'poli', pts: [n.p, { x: xCol - 4 * mm, y: y + 0.9 * mm }, { x: xCol - 1 * mm, y: y + 0.9 * mm }], cerrada: false, capa: 'vista' });
+    E.push({ t: 'texto', p: { x: xCol, y }, s: n.titulo, alto: 2.5, capa: 'textos', negrita: true });
+    if (n.sub) E.push({ t: 'texto', p: { x: xCol, y: y - 3.6 * mm }, s: n.sub, alto: 2, capa: 'textos' });
+  });
+  return { ...d, entidades: E, notas: undefined };
 }
 
 /** Douglas–Peucker: saca los puntos alineados de una polilínea */
@@ -379,7 +428,7 @@ export function barrasDel3D(raiz: THREE.Object3D): import('./exoPlano').BarraExo
  * exo con su esfuerzo) y «sombreado» en grises con una luz desde arriba a la izquierda, como una maqueta blanca. Lo que
  * no es del edificio (cotas, etiquetas, el terreno del 3D) no entra; los planos de corte recortan igual que las líneas.
  */
-function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'sistemas' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[], sombras = false): { jpeg: string; alfa: string; png: string } | null {
+function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'sistemas' | 'estructura' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[], sombras = false): { jpeg: string; alfa: string; png: string } | null {
   // con planos de corte no hay sombras: lo que el corte saca seguiría tirando sombra sobre la losa cortada y el piso
   if (cortes.length) sombras = false;
   try {
@@ -392,15 +441,16 @@ function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number,
     if (modo === 'sombreado') escena.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.material = gris; });   // (no overrideMaterial: taparía el piso que recibe la sombra)
     // por sistemas: cada capa con su color (el vidrio apenas transparente)
     const mats = new Map<string, THREE.Material>();
-    if (modo === 'sistemas') escena.traverse(o => {
+    const paleta = modo === 'estructura' ? COLOR_ESTRUCTURA : COLOR_SISTEMA, planos = modo === 'sistemas' || modo === 'estructura';
+    if (planos) escena.traverse(o => {
       const m = o as THREE.Mesh; if (!m.isMesh) return;
       const capa = String(o.userData.capa ?? 'Extra'); let mt = mats.get(capa);
-      if (!mt) mats.set(capa, (mt = new THREE.MeshLambertMaterial({ color: COLOR_SISTEMA[capa] ?? 0xdddddd, side: THREE.DoubleSide, transparent: capa === 'Fachada', opacity: capa === 'Fachada' ? 0.55 : 1 })));
+      if (!mt) mats.set(capa, (mt = new THREE.MeshLambertMaterial({ color: paleta[capa] ?? 0xdddddd, side: THREE.DoubleSide, transparent: capa === 'Fachada', opacity: capa === 'Fachada' ? 0.55 : 1 })));
       m.material = mt;
     });
     const caja = new THREE.Box3().setFromObject(copia), cc = caja.getCenter(new THREE.Vector3()), R = caja.getSize(new THREE.Vector3()).length() * 0.6 + 2;
-    escena.add(new THREE.AmbientLight(0xffffff, modo === 'sombreado' ? 0.55 : modo === 'sistemas' ? 1.6 : 0.7));
-    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : modo === 'sistemas' ? 0.9 : 1.3);
+    escena.add(new THREE.AmbientLight(0xffffff, modo === 'sombreado' ? 0.55 : planos ? 1.6 : 0.7));
+    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : planos ? 0.9 : 1.3);
     // el sol: desde el sudoeste, a 50° de altura (en el 3D el sur es +z y el oeste −x)
     sol.position.copy(cc).add(new THREE.Vector3(-0.55, 1.15, 0.55).normalize().multiplyScalar(R * 2)); sol.target.position.copy(cc); escena.add(sol, sol.target);
     if (sombras) {

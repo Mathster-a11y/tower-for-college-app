@@ -213,16 +213,19 @@ export function zonasHoja(formato: Formato, rot: ModoRotulo = 'abajo') {
 }
 
 /** el título de un dibujo, debajo: el nombre subrayado, la escala, la escala gráfica y el norte chico si lo tiene */
-function tituloDibujo(d: Dibujo, n: number, tx: number, ty: number): Prim[] {
+function tituloDibujo(d: Dibujo, n: number, tx: number, ty: number, maxAncho = Infinity): Prim[] {
   const out: Prim[] = [], T = d.titulo.toUpperCase(), largoT = anchoTextoMm(T, 4.5, true);
   out.push({ t: 'texto', p: { x: tx, y: ty }, s: T, alto: 4.5, ancla: 'inicio', rot: 0, negrita: true, gris: 0 });
   out.push({ t: 'trazo', pts: [{ x: tx, y: ty - 1.5 }, { x: tx + largoT, y: ty - 1.5 }], cerrado: false, grosor: 0.5, tipo: 'continua', gris: 0 });
+  // si no entra en un renglón (una columna angosta), la escala, la escala gráfica y el norte van en el de abajo
+  const dos = anchoTitulo(d, n) > maxAncho, yE = dos ? ty - 6 : ty;
   const esc = d.sinEscala ? 'SIN ESCALA' : `ESC. 1:${n}`;
-  out.push({ t: 'texto', p: { x: tx + largoT + 4, y: ty }, s: esc, alto: 3.2, ancla: 'inicio', rot: 0, negrita: false, gris: 0 });
-  let x = tx + largoT + 8 + anchoTextoMm(esc, 3.2);
-  if (!d.sinEscala) { out.push(...escalaGrafica({ x, y: ty - 0.5 }, n)); x += 4 * (PASOS_EG.find(m => m * 1000 / n >= 8) ?? 50) * 1000 / n + 12; }
-  if (d.norte !== null && d.norte !== undefined) out.push(...norte({ x: x + 4, y: ty + 1 }, d.norte, 4.5));
-  if (d.sub) out.push({ t: 'texto', p: { x: tx, y: ty - 5.5 }, s: d.sub, alto: 2.2, ancla: 'inicio', rot: 0, negrita: false, gris: 0 });
+  let x = dos ? tx : tx + largoT + 4;
+  out.push({ t: 'texto', p: { x, y: yE }, s: esc, alto: 3.2, ancla: 'inicio', rot: 0, negrita: false, gris: 0 });
+  x += 4 + anchoTextoMm(esc, 3.2);
+  if (!d.sinEscala) { out.push(...escalaGrafica({ x, y: yE - 0.5 }, n)); x += 4 * (PASOS_EG.find(m => m * 1000 / n >= 8) ?? 50) * 1000 / n + 12; }
+  if (d.norte !== null && d.norte !== undefined) out.push(...norte({ x: x + 4, y: yE + 1 }, d.norte, 4.5));
+  if (d.sub) out.push({ t: 'texto', p: { x: tx, y: yE - 5.5 }, s: d.sub, alto: 2.2, ancla: 'inicio', rot: 0, negrita: false, gris: 0 });
   return out;
 }
 const anchoTitulo = (d: Dibujo, n: number) => anchoTextoMm(d.titulo.toUpperCase(), 4.5, true) + 12 + anchoTextoMm(d.sinEscala ? 'SIN ESCALA' : `ESC. 1:${n}`, 3.2) + (d.sinEscala ? 0 : 4 * (PASOS_EG.find(m => m * 1000 / n >= 8) ?? 50) * 1000 / n + 14) + (d.norte != null ? 14 : 0);
@@ -257,7 +260,8 @@ export function lamina(d: Dibujo, o: OpcionesLamina, r: DatosRotulo): Hoja {
 }
 
 // ------------------------------------------------------------------ láminas con varios dibujos
-export interface Pieza { dibujo: Dibujo; escala: number }
+/** «rehacer»: el mismo dibujo armado a otra escala (textos, cotas y notas miden mm del papel), para poder cambiarla */
+export interface Pieza { dibujo: Dibujo; escala: number; rehacer?: (esc: number) => Dibujo }
 /** qué dibujos comparten lámina y con qué código: plantas · cimientos y techos · cortes · vistas · detalle · 3D · exo */
 export function grupoDe(d: Dibujo): { clave: string; codigo: string; nombre: string } {
   switch (d.clase) {
@@ -458,4 +462,76 @@ function caratula(formato: Formato, r: Omit<DatosRotulo, 'n' | 'de'>, indice: { 
   }
   prims.push(...(rm === 'columna' ? rotuloColumna(F, { ...r, codigo: 'CA-00', n: 1, de: total }, 'Carátula e índice', '—') : rotulo(F.ancho - m.der, m.aba, { ...r, codigo: 'CA-00', n: 1, de: total }, 'Carátula e índice', '—')));
   return { ancho: F.ancho, alto: F.alto, prims, nombre: 'Carátula' };
+}
+
+// ------------------------------------------------------------------ láminas de presentación
+export interface PedidoPresentacion {
+  titulo: string; epigrafe: string;
+  /** la imagen que domina la lámina (columna izquierda, grande) */
+  dominante: Pieza;
+  /** las piezas de apoyo, apiladas en la columna derecha */
+  apoyo: Pieza[];
+  /** una pieza apaisada a todo el ancho, abajo (el corte perspectivado de un piso) */
+  abajo?: Pieza | null;
+}
+/**
+ * Una lámina de presentación en vertical: una imagen dominante a la izquierda (casi dos tercios del ancho), las piezas de
+ * apoyo apiladas a la derecha, una franja a todo el ancho abajo si hace falta y la banda de título con el epígrafe al pie,
+ * junto al rótulo. Cada pieza guarda su escala si entra en su lugar; si no, va a la escala normalizada que entra (y lo
+ * dice su título); las perspectivas se ajustan al lugar.
+ */
+export function laminaPresentacion(formato: Formato, q: PedidoPresentacion, r: DatosRotulo): Hoja {
+  const f = formato.endsWith('v') ? formato : girada(formato), F = FORMATOS[f], m = MARGEN, s = F.ancho / 594;
+  const prims: Prim[] = [marcoHoja(F)];
+  const x0 = m.izq + 12 * s, x1 = F.ancho - m.der - 12 * s, yTop = F.alto - m.arr - 12 * s, yBanda = m.aba + ROT_H, yBot = yBanda + 16 * s;
+  const W = x1 - x0, gap = 10 * s;
+  const hAbajo = q.abajo ? (() => { const c = cajaDibujo(q.abajo!.dibujo), asp = (c.x1 - c.x0) / Math.max(0.01, c.y1 - c.y0); return Math.min((yTop - yBot) * 0.34, W / asp + TITULO_H + 10); })() : 0;
+  const yMedio = yBot + (hAbajo ? hAbajo + gap : 0);
+  const wIzq = q.apoyo.length ? W * 0.6 : W;
+  /** pone una pieza en la celda (x, y, w, h), con su título debajo */
+  const poner = (pz: Pieza, x: number, y: number, w: number, h: number) => {
+    const hu = h - TITULO_H - 2;
+    if (hu <= 5 || w <= 5) return;
+    const nec = (d: Dibujo) => { const c = cajaDibujo(d); return Math.max((c.x1 - c.x0) * 1000 / w, (c.y1 - c.y0) * 1000 / hu); };
+    // cada pieza, a la escala normalizada más grande que entra en su lugar (en una lámina de presentación el dibujo llena
+    // su lugar); si se puede, el dibujo se vuelve a armar a esa escala, así sus textos y notas no se pisan
+    let d = pz.dibujo, n: number;
+    if (d.sinEscala) n = nec(d) * 1.02;
+    else {
+      n = ESCALAS.find(e => e >= nec(d)) ?? nec(d);
+      if (pz.rehacer) for (let k = 0; k < 6; k++) { const d2 = pz.rehacer(n), n2 = nec(d2); d = d2; if (n2 <= n * 1.001) break; const sig = ESCALAS.find(e => e > n); if (!sig) break; n = sig; }
+    }
+    const c = cajaDibujo(d), wd = (c.x1 - c.x0) * 1000, hd = (c.y1 - c.y0) * 1000;
+    const ox = x + (w - wd / n) / 2, oy = y + TITULO_H + (hu - hd / n) / 2;
+    prims.push(...aPapel(d, n, ox, oy, c.x0, c.y0, minTexto(f)));
+    // el título entra en su lugar: se corre a la izquierda y, si igual no entra, va sin el paréntesis
+    let dT = d; if (anchoTitulo(dT, n) > w && dT.titulo.includes(' (')) dT = { ...dT, titulo: dT.titulo.split(' (')[0] };
+    const tx = Math.max(x, Math.min(ox, x + w - anchoTitulo(dT, n)));
+    prims.push(...tituloDibujo(dT, n, tx, oy - 9, x + w - tx));
+  };
+  // dos disposiciones: en columnas (la dominante a la izquierda, el apoyo apilado a la derecha) o en filas (la dominante
+  // arriba a todo el ancho y el apoyo en una fila debajo); se elige la que deja más grande a la dominante
+  const cD = cajaDibujo(q.dominante.dibujo), aspD = (cD.x1 - cD.x0) / Math.max(0.01, cD.y1 - cD.y0), hTot = yTop - yMedio;
+  const lado = (w: number, h: number) => Math.min(w, h * aspD);       // el ancho que alcanza la dominante en una celda
+  const enFilas = q.apoyo.length > 0 && lado(W, hTot * 0.58) > lado(wIzq, hTot) * 1.15;
+  if (enFilas) {
+    const hD = hTot * 0.58, hA = hTot - hD - gap, wa = (W - gap * (q.apoyo.length - 1)) / q.apoyo.length;
+    poner(q.dominante, x0, yTop - hD, W, hD);
+    q.apoyo.forEach((pz, k) => poner(pz, x0 + k * (wa + gap), yMedio, wa, hA));
+  } else {
+    poner(q.dominante, x0, yMedio, wIzq, hTot);
+    if (q.apoyo.length) { const hc = hTot / q.apoyo.length; q.apoyo.forEach((pz, k) => poner(pz, x0 + wIzq + gap, yTop - hc * (k + 1), W - wIzq - gap, hc)); }
+  }
+  if (q.abajo) poner(q.abajo, x0, yBot, W, hAbajo);
+  // la banda de título, al pie y a la izquierda del rótulo
+  const xT = m.izq + 12 * s, anchoBanda = F.ancho - m.der - ROT_W - xT - 10 * s;
+  prims.push({ t: 'trazo', pts: [{ x: xT, y: yBanda + 4 * s }, { x: x1, y: yBanda + 4 * s }], cerrado: false, grosor: 0.7, tipo: 'continua', gris: 0 });
+  const altoT = Math.min(11 * s, (anchoBanda / Math.max(8, q.titulo.length)) * 1.55);
+  prims.push({ t: 'texto', p: { x: xT, y: yBanda - 16 * s }, s: q.titulo.toUpperCase(), alto: altoT, ancla: 'inicio', rot: 0, negrita: true, gris: 0 });
+  const palabras = q.epigrafe.split(' '), lineas: string[] = []; let ln = '';
+  const maxC = Math.floor(anchoBanda / (3.4 * s * 0.55));
+  palabras.forEach(w => { if ((ln + ' ' + w).trim().length > maxC) { lineas.push(ln.trim()); ln = w; } else ln += ' ' + w; }); if (ln.trim()) lineas.push(ln.trim());
+  lineas.slice(0, 3).forEach((t, k) => prims.push({ t: 'texto', p: { x: xT, y: yBanda - 24 * s - k * 5 * s }, s: t, alto: 3.4 * s, ancla: 'inicio', rot: 0, negrita: false, gris: 0.25 }));
+  prims.push(...rotulo(F.ancho - m.der, m.aba, r, q.titulo, 'INDICADAS'));
+  return { ancho: F.ancho, alto: F.alto, prims, nombre: q.titulo };
 }
