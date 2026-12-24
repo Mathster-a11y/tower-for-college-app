@@ -43,7 +43,7 @@ export interface Barandas {
 export const ALTO_BARANDA = 1;
 
 /** los puntos del lado k del contorno (de v[k] a v[k+1], con los del arco o la Bézier en el medio) */
-export function puntosDeLado(v: Vertice[], k: number, grados = 6): Punto[] {
+export function puntosDeLado(v: Vertice[], k: number, grados = 2): Punto[] {
   const n = v.length, a = v[((k % n) + n) % n], b = v[(k + 1) % n];
   // un contorno de dos vértices: el lado a → b (con su curva) y la vuelta b → a recta, que no agrega puntos
   return puntosSilueta([a, { x: b.x, y: b.y }], grados);

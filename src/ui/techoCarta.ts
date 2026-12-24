@@ -28,7 +28,7 @@ const icono = (t: TipoTecho) => {
 /** la planta de la azotea donde apoya el techo (la carpintería si la hay, si no la losa) */
 export function baseTecho(): { x: number; y: number }[] {
   const p = estado.proyecto, i = p.niveles.reduce((m, n, k) => (n.cota > p.niveles[m].cota ? k : m), 0);
-  return puntosSilueta(carpinteriaDeNivel(p, i)?.v ?? plantaDeNivel(p, i).silueta, 4);
+  return puntosSilueta(carpinteriaDeNivel(p, i)?.v ?? plantaDeNivel(p, i).silueta, 2);
 }
 
 export function seccionTecho(ab: { abierto: boolean }): HTMLElement {

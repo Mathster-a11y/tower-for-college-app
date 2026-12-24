@@ -7,6 +7,7 @@
  * Coordenadas de three: (x, z, −y), con el corrimiento de cada nivel (torre con perfil).
  */
 import * as THREE from 'three';
+import { suavizar } from './suave3d';
 import type { Proyecto } from '../engine/modelo';
 import { esColumna, formaColumna } from '../engine/renumerar';
 import { espesorLosaEn } from '../engine/losasTipo';
@@ -89,7 +90,7 @@ export function mallasEntrepiso(p: Proyecto, colorHormigon: number, colorTinta: 
   const matL = new THREE.LineBasicMaterial({ color: colorTinta, transparent: true, opacity: 0.55 });
   ([[vigas, 'Vigas'], [abacos, 'Ábacos'], [capiteles, 'Capiteles']] as const).forEach(([a, nombre]) => {
     if (!a.pos.length) return;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a.pos, 3)); g.computeVertexNormals();
+    const g = suavizar((() => { const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(a.pos, 3)); return g0; })());
     const ms = new THREE.Mesh(g, mat); ms.userData.partes = a.partes; ms.userData.ruta = ['Entrepiso', nombre];
     out.push({ obj: ms, nombre });
     const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(a.lin, 3));

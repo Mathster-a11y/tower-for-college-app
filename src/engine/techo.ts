@@ -145,7 +145,7 @@ export function geometriaTecho(base: Punto[], t: Techo): GeometriaTecho {
       break;
     }
     case 'boveda': {
-      const n = 24, cortes = Array.from({ length: n + 1 }, (_, i) => w0 + ((w1 - w0) * i) / n);
+      const n = 48, cortes = Array.from({ length: n + 1 }, (_, i) => w0 + ((w1 - w0) * i) / n);
       zEn = p => { const s = (W(p) - wm) / hw; return H * Math.sqrt(Math.max(0, 1 - s * s)); };
       fajas(cortes, p => zEn(p));
       break;
@@ -168,7 +168,7 @@ export function geometriaTecho(base: Punto[], t: Techo): GeometriaTecho {
     }
     case 'piramidal': case 'cupula': {
       // en abanico desde el centro: cada lado del borde con el centro (piramidal: planos; cúpula: anillos)
-      const n = t.tipo === 'piramidal' ? 1 : 12;
+      const n = t.tipo === 'piramidal' ? 1 : 24;
       const zr = (r: number) => (t.tipo === 'piramidal' ? H * (1 - r) : H * Math.sqrt(Math.max(0, 1 - r * r)));
       const en = (p: Punto, r: number): P3 => ({ x: c.x + (p.x - c.x) * r, y: c.y + (p.y - c.y) * r, z: zr(r) });
       for (let i = 0; i < q.length; i++) {

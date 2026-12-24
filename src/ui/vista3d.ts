@@ -14,6 +14,7 @@ import { enPlanta } from '../engine/perfil';
 import { desplazar, movimientoEn, type Rototraslacion3D } from '../engine/diagramas';
 import { carpinteriaDeNivel, plantaDeNivel, puntosSilueta } from '../engine/silueta';
 import { geometriaTecho, NOMBRE_TECHO } from '../engine/techo';
+import { suavizar } from './suave3d';
 import { bloqueHastaPiel, cortarEnBloques, cortarEnLosas, dentroPoligono, distanciaBorde, type Bloque, type LosaCorte } from '../engine/cortePiel';
 import { limpiar, triangular } from '../engine/interseccion';
 import { medir } from './medidor';
@@ -609,7 +610,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     };
     const malla = (pos: number[], mat: THREE.Material, nombre: string, ruta: string[]) => {
       if (!pos.length) return;
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+      const g = suavizar((() => { const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return g0; })());
       const m = new THREE.Mesh(g, mat); m.name = nombre; m.userData.ruta = ruta; capa(m, 'Barandas', nombre); grupo.add(m);
     };
     p.niveles.forEach((n, iN) => {
@@ -711,7 +712,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const vidrio = new THREE.MeshStandardMaterial({ color: new THREE.Color(tono?.color ?? css('--dim', '#8a949e')), transparent: true, opacity: tono?.opacidad ?? 0.28, roughness: 0.15, metalness: tono?.metal ?? 0.1, side: THREE.DoubleSide, depthWrite: false });
     // «partes»: qué triángulos son de cada piso o paño (la vista dibuja una malla sola; al exportar a SketchUp, cada parte es un grupo)
     type Parte = { ruta: string[]; ini: number; fin: number };
-    const malla = (pos: number[], mat: THREE.Material, partes?: Parte[]) => { if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); const ms = new THREE.Mesh(g, mat); if (partes) ms.userData.partes = partes; grupo.add(ms); };
+    const malla = (pos: number[], mat: THREE.Material, partes?: Parte[]) => { if (!pos.length) return; const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const g = suavizar(g0); const ms = new THREE.Mesh(g, mat); if (partes) ms.userData.partes = partes; grupo.add(ms); };
     const piso = (z: number) => { const n = p.niveles.find(q => Math.abs(q.cota - z) < 0.02); return n ? `piso ${n.nombre}` : `z = ${z.toFixed(2)} m`; };
     const parte = (l: Parte[], pos: number[], ruta: string[], f: () => void) => { const ini = pos.length / 3; f(); if (pos.length / 3 > ini) l.push({ ruta, ini, fin: pos.length / 3 }); };
     const lineas = (lin: number[], color: string, opacidad: number) => { if (!lin.length) return; const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(lin, 3)); grupo.add(new THREE.LineSegments(gl, new THREE.LineBasicMaterial({ color: new THREE.Color(color), transparent: opacidad < 1, opacity: opacidad }))); };
@@ -901,13 +902,13 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const p = estado.proyecto, t = p.techo!;
     const iTop = p.niveles.reduce((m, n, i) => (n.cota > p.niveles[m].cota ? i : m), 0), nTop = p.niveles[iTop];
     const v = carpinteriaDeNivel(p, iTop)?.v ?? plantaDeNivel(p, iTop).silueta;
-    const g = geometriaTecho(puntosSilueta(v, 4), t);
+    const g = geometriaTecho(puntosSilueta(v, 2), t);
     if (!g.caras.length) return;
     const z0 = nTop.cota, dx = nTop.dx ?? 0, dy = nTop.dy ?? 0;
     const v3 = (q: { x: number; y: number; z: number }) => [q.x + dx, z0 + q.z, -(q.y + dy)];
     const pos: number[] = [];
     g.caras.forEach(tr => tr.forEach(q => pos.push(...v3(q))));
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const geo0 = new THREE.BufferGeometry(); geo0.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const geo = suavizar(geo0);
     const cub = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--techo', '#7c868f')), roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
     capa(cub, 'Techo', `Techo ${NOMBRE_TECHO[t.tipo].toLowerCase()}`); grupo.add(cub);
     // las aristas vivas (cumbrera, limatesas, borde): no las de la triangulación
@@ -916,7 +917,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     if (g.cierres.length) {
       const pc: number[] = [];
       g.cierres.forEach(([a, b, c, d]) => pc.push(...v3(a), ...v3(b), ...v3(c), ...v3(a), ...v3(c), ...v3(d)));
-      const gc = new THREE.BufferGeometry(); gc.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); gc.computeVertexNormals();
+      const gc0 = new THREE.BufferGeometry(); gc0.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); const gc = suavizar(gc0);
       const mat = t.cierre === 'opaco'
         ? new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), roughness: 0.8, side: THREE.DoubleSide })
         : new THREE.MeshStandardMaterial({ color: 0x8fb3cc, transparent: true, opacity: 0.3, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
