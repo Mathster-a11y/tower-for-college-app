@@ -11,6 +11,7 @@ import { tangenteEntreArcos } from '../engine/tangente';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
 import { jMuros, nombresLibres, piezaPropia, sacarDePieza, separarPieza, separarPiezasDe, unirEnPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
+import { seccionTecho } from './techoCarta';
 import { estado, COLORES } from './estado';
 import { areaMuro, cajaMuro, dInterior, huecoEn, huella, presenteEn, rectangulos, tipoDe, type HuecoLosa, type Muro, type Nivel, type Proyecto } from '../engine/modelo';
 import { calarMuro, cerrarVano, fijarPasoGrilla, imanarNodo, inferir, muroDesdeTramo, nodosMuro, seTocan, tuboEnTabiques, type GuiaInferencia, type Punto } from '../engine/dibujo';
@@ -442,6 +443,7 @@ export function montarPlanta(cont: HTMLElement) {
   let trazo: Punto[] | null = null, trazoCursor: Punto | null = null;
   /** perfil de la torre: la sección abierta y el punto elegido */
   const pfLosas = { abierto: false, sel: null as number | null }, pfEnv = { abierto: true, sel: null as number | null };
+  const techoAb = { abierto: false };
   const lft = { abierto: false, otra: null as number | null, medias: [] as number[], tipo: 'recto' as 'recto' | 'suave', giro: 0, bl: true };
   const esq = { abierto: false, tipo: 'redondeada' as TipoEsquina, a: 2, b: 2, que: 'losa' as 'ambas' | 'losa' | 'carpinteria', queCarp: 'carpinteria' as 'ambas' | 'losa' | 'carpinteria', todos: true };
   let calib: Punto[] = [];
@@ -1272,6 +1274,7 @@ export function montarPlanta(cont: HTMLElement) {
       ...usarForma,
       seccionPerfil(),
       seccionLoft(),
+      seccionTecho(techoAb),
     ] : [
       Object.assign(document.createElement('div'), { className: 'sec-sub', textContent: 'Vértices' }),
       filaV,
@@ -2569,7 +2572,8 @@ export function montarPlanta(cont: HTMLElement) {
         ['Recta: seguir', 'La misma planta en toda la altura', () => { vistos.add('forma'); irA(siguiente('forma')); }],
         ['Perfil (ahusada, barril, retorcida…)', 'El alzado de la torre: cómo se escala, se corre o gira la planta con la altura', () => { pfLosas.abierto = true; pestLosa = 'altura'; editaCarp = false; if (modo !== 'silueta') ponerModo('silueta'); else { pintarLosaCarp(modo); armarPanelSil(); } }],
         ['Loft entre dos losas', 'Las losas de en medio pasan suave de una forma a otra', () => { lft.abierto = true; pestLosa = 'altura'; editaCarp = false; if (modo !== 'silueta') ponerModo('silueta'); else { pintarLosaCarp(modo); armarPanelSil(); } }],
-        ['Recortar con un plano', 'Un plano inclinado que recorta las losas (en el corte de la torre)', () => bCorte.click()]] },
+        ['Recortar con un plano', 'Un plano inclinado que recorta las losas (en el corte de la torre)', () => bCorte.click()],
+        ['Techo de remate', 'Una cubierta arriba de la azotea: a dos aguas, invertida, a cuatro aguas, bóveda, cúpula…', () => { techoAb.abierto = true; pestLosa = 'altura'; editaCarp = false; if (modo !== 'silueta') ponerModo('silueta'); else { pintarLosaCarp(modo); armarPanelSil(); } }]] },
     { id: 'carp', nombre: 'Carpintería', ayuda: 'El contorno al que le pega el viento: por piso (de losa a losa) o envolvente, o a mano.',
       hecho: () => { const p = estado.proyecto; return tramosCarpinteria(p).length > 0 || p.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3); },
       acciones: () => [['Abrir Carpintería', 'La carta de la carpintería: tramos, plana o curva, panelería', () => { if (!(modo === 'silueta' && editaCarp)) bCarp.click(); }]] },

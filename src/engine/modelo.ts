@@ -382,6 +382,8 @@ export interface Proyecto {
   carpinteriaFija?: boolean | null;
   /** la envolvente diseñada aparte de las losas: la usan los tramos «Envolvente» (vacío = la piel sigue el borde de las losas) */
   envolvente?: import('./envolvente').Envolvente | null;
+  /** techo de remate arriba de la azotea (a dos aguas, invertido, cúpula…): solo de diseño, no entra en el cálculo (techo.ts) */
+  techo?: import('./techo').Techo | null;
   /** panelería de la carpintería: montantes cada «modulo» m, antepecho opaco y travesaños intermedios (vacío = sin paneles) */
   paneleria?: import('./carpinteria').Paneleria | null;
   /** planos que recortan las losas (la corona a 45° del Citicorp), dibujados en el corte de la torre (planos_corte.ts) */

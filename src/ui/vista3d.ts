@@ -12,7 +12,9 @@ import { estado, COLORES, fmt } from './estado';
 import { cambiosDeEspesor, entraEnCalculo, huecoEn, muroEn, rectangulos, tipoDe } from '../engine/modelo';
 import { enPlanta } from '../engine/perfil';
 import { desplazar, movimientoEn, type Rototraslacion3D } from '../engine/diagramas';
-import { plantaDeNivel } from '../engine/silueta';
+import { carpinteriaDeNivel, plantaDeNivel, puntosSilueta } from '../engine/silueta';
+import { geometriaTecho, NOMBRE_TECHO } from '../engine/techo';
+import { cortarEnLosas, dentroPoligono, distanciaBorde, type LosaCorte } from '../engine/cortePiel';
 import { medir } from './medidor';
 import { ALTO_BARANDA, tramosBaranda } from '../engine/barandas';
 import { circuloFino, discretizarCurva } from '../engine/curvas';
@@ -326,6 +328,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     // piel que la fachada (tramo por tramo: sin vidrio donde no hay carpintería, como la plaza del Citicorp, y bien unida
     // aunque el contorno cambie de forma, como una corona recortada), en vidrio liviano y sin la panelería
     else if (estado.capas.losas && !def && !roto && p.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3)) { const n0 = grupo.children.length; agregarFachada(true); grupo.children.slice(n0).forEach(o => capa(o, 'Fachada', 'Carpintería')); }
+    // techo de remate (techo.ts): la cubierta arriba de la azotea y sus cierres verticales; solo de diseño
+    if (estado.capas.losas && !roto && p.techo && p.techo.tipo !== 'plano') agregarTecho();
     // muros
     const papeles = estado.calculo.asig?.papeles ?? {};
     const h = top - fondoCota;
@@ -680,13 +684,68 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     const parte = (l: Parte[], pos: number[], ruta: string[], f: () => void) => { const ini = pos.length / 3; f(); if (pos.length / 3 > ini) l.push({ ruta, ini, fin: pos.length / 3 }); };
     const lineas = (lin: number[], color: string, opacidad: number) => { if (!lin.length) return; const gl = new THREE.BufferGeometry(); gl.setAttribute('position', new THREE.Float32BufferAttribute(lin, 3)); grupo.add(new THREE.LineSegments(gl, new THREE.LineBasicMaterial({ color: new THREE.Color(color), transparent: opacidad < 1, opacity: opacidad }))); };
     const v3 = (q: { x: number; y: number; z?: number }, z = q.z ?? 0) => { const c = corr(z); return [q.x + c.x, z, -(q.y + c.y)]; };
+    // el vidrio se interrumpe en cada losa (cortePiel.ts): es el dibujo, la carpintería sigue siendo una sola. Las losas
+    // con su espesor y su planta; lo que pasa por delante del canto es frente de losa (ciego)
+    const losasC: LosaCorte[] = [];
+    {
+      const juntas = losasJuntas(p);
+      p.niveles.forEach((n, i) => {
+        if (n.sinLosa || n.cota < -1e-6) return;
+        losasC.push({ zb: n.cota - espesorLosaEn(p, n.cota), zt: n.cota, pol: discretizarCurva(plantaDeNivel(p, i).silueta) });
+        juntas.filter(j => j.i === i).forEach(j => losasC.push({ zb: j.z - espesorLosaEn(p, j.z), zt: j.z, pol: discretizarCurva(j.v) }));
+      });
+    }
+    const aPlanta = (x: number, h: number, z: number) => { const c = corr(h); return { x: x - c.x, y: -z - c.y }; };
+    const frentes: number[] = [], pFrente: Parte[] = [];
+    /** la malla de la piel cortada en las losas (cada parte por separado, para que siga siendo su grupo al exportar) */
+    const mallaPiel = (pos: number[], mat: THREE.Material, partes: Parte[] | undefined, conFrente = true) => {
+      if (!pos.length) return;
+      const out: number[] = [], nuevas: Parte[] = [];
+      const tramo = (ini: number, fin: number, ruta: string[] | null) => {
+        const r = cortarEnLosas(pos.slice(ini * 3, fin * 3), losasC, { aPlanta });
+        // (de a uno: con «push(...arr)» una fachada grande pasa el límite de argumentos)
+        const sumar = (d: number[], o: number[]) => { for (let k = 0; k < o.length; k++) d.push(o[k]); };
+        const i0 = out.length / 3; sumar(out, r.fuera); if (!conFrente) sumar(out, r.frente);
+        if (ruta && out.length / 3 > i0) nuevas.push({ ruta, ini: i0, fin: out.length / 3 });
+        if (conFrente && r.frente.length) { const f0 = frentes.length / 3; sumar(frentes, r.frente); if (ruta) pFrente.push({ ruta: [...ruta, 'Frente de losa'], ini: f0, fin: frentes.length / 3 }); }
+      };
+      let cur = 0;
+      [...(partes ?? [])].sort((x, y) => x.ini - y.ini).forEach(pa => { if (pa.ini > cur) tramo(cur, pa.ini, null); tramo(pa.ini, pa.fin, pa.ruta); cur = pa.fin; });
+      if (cur < pos.length / 3) tramo(cur, pos.length / 3, null);
+      malla(out, mat, partes ? nuevas : undefined);
+    };
+    const matFrente = () => new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), roughness: 0.7, metalness: 0.2, side: THREE.DoubleSide });
+    /**
+     * marcos de remate: donde el vidrio llega a una losa, un perfil horizontal arriba de la losa (el de abajo del paño) y
+     * otro debajo de la losa de arriba (el de arriba del paño), por todo el contorno de la carpintería a esa altura;
+     * no donde la losa no llega a la piel (pasa de largo)
+     */
+    const remates: [{ x: number; y: number; z: number }, { x: number; y: number; z: number }, number][] = [];
+    bandas.forEach(bd => {
+      const H = bd.z1 - bd.z0; if (H <= 1e-6 || bd.a.length !== bd.b.length) return;
+      losasC.forEach(s => {
+        ([[s.zt, 1], [s.zb, -1]] as const).forEach(([h, lado]) => {
+          // la cara de arriba de una losa es el remate de abajo de la banda que arranca ahí; la de abajo, el de arriba
+          if (lado === 1 ? (h < bd.z0 - 1e-6 || h >= bd.z1 - 1e-6) : (h <= bd.z0 + 1e-6 || h > bd.z1 + 1e-6)) return;
+          const t = (h - bd.z0) / H, anillo = bd.a.map((q, i) => ({ x: q.x + (bd.b[i].x - q.x) * t, y: q.y + (bd.b[i].y - q.y) * t }));
+          const llega = (q: { x: number; y: number }) => dentroPoligono(s.pol, q.x, q.y) || distanciaBorde(s.pol, q.x, q.y) <= 1;
+          for (let i = 0; i < anillo.length; i++) {
+            const a0 = anillo[i], a1 = anillo[(i + 1) % anillo.length];
+            if (bd.modo === 'continua' && bd.montantes && i === anillo.length - 1) continue;
+            if (!llega({ x: (a0.x + a1.x) / 2, y: (a0.y + a1.y) / 2 })) continue;
+            remates.push([{ ...a0, z: h }, { ...a1, z: h }, lado]);
+          }
+        });
+      });
+    });
     // donde la carpintería toca las losas, abajo y arriba de cada piso: una línea del color de la losa (así se lee dónde
     // empieza y termina el vidrio de cada piso)
     {
       const enc: number[] = [], vistos = new Set<string>();
       const anillo = (q: { x: number; y: number }[], z: number) => { const k = `${z.toFixed(3)}|${q.length}|${q[0]?.x.toFixed(3)}`; if (vistos.has(k)) return; vistos.add(k); for (let j = 0; j < q.length; j++) enc.push(...v3(q[j], z + 0.02), ...v3(q[(j + 1) % q.length], z + 0.02)); };
       bandas.forEach(bd => { anillo(bd.a, bd.z0); anillo(bd.b, bd.z1); });
-      lineas(enc, css('--losa', '#0c8a73'), 0.85);
+      // (con los marcos, el encuentro lo dibujan los remates)
+      if (!estado.capas.marcos) lineas(enc, css('--losa', '#0c8a73'), 0.85);
     }
     /**
      * marcos: cada montante, travesaño y parteluz es un perfil rectangular de «cara» × «prof», con la cara exterior en
@@ -694,7 +753,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
      */
     const marcos = (r: ReturnType<typeof calcularPaneleria>, mc: { cara: number; prof: number }) => {
       const pm: number[] = [], partesM: Parte[] = [];
-      const perfil = (a: { x: number; y: number; z?: number }, b: { x: number; y: number; z?: number }, cara: number) => {
+      const perfil = (a: { x: number; y: number; z?: number }, b: { x: number; y: number; z?: number }, cara: number, sale = 0.01) => {
         const A = new THREE.Vector3(...v3(a)), B = new THREE.Vector3(...v3(b)), d = B.clone().sub(A), L = d.length();
         if (L < 1e-4) return;
         d.divideScalar(L);
@@ -703,7 +762,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         // la normal (horizontal, hacia afuera) sin la parte a lo largo del perfil; el ancho, perpendicular a las dos
         const n = nh.normalize().addScaledVector(d, -nh.dot(d)); if (n.lengthSq() < 1e-9) return; n.normalize();
         const w = new THREE.Vector3().crossVectors(d, n).normalize().multiplyScalar(cara / 2);
-        const fuera = n.clone().multiplyScalar(0.01), dentro = n.clone().multiplyScalar(-(mc.prof - 0.01));
+        const fuera = n.clone().multiplyScalar(sale), dentro = n.clone().multiplyScalar(-(mc.prof - 0.01));
         const esq = [w.clone().add(fuera), w.clone().negate().add(fuera), w.clone().negate().add(dentro), w.clone().add(dentro)];
         for (let k = 0; k < 4; k++) {
           const p0 = A.clone().add(esq[k]), p1 = A.clone().add(esq[(k + 1) % 4]), q0 = B.clone().add(esq[k]), q1 = B.clone().add(esq[(k + 1) % 4]);
@@ -713,7 +772,14 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       parte(partesM, pm, ['Marcos', 'Montantes'], () => r.montantes.forEach(([a, b]) => perfil(a, b, mc.cara)));
       parte(partesM, pm, ['Marcos', 'Travesaños'], () => r.travesanos.forEach(([a, b]) => perfil(a, b, mc.cara)));
       parte(partesM, pm, ['Marcos', 'Parteluces'], () => r.secundarios.forEach(([a, b]) => perfil(a, b, mc.cara * 0.6)));
-      malla(pm, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--marco', '#4b525a')), roughness: 0.45, metalness: 0.6 }), partesM);
+      // (las dos caras: según el sentido del perfil, la vuelta de las caras de un travesaño queda al revés que la de un montante)
+      mallaPiel(pm, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--marco', '#4b525a')), roughness: 0.45, metalness: 0.6, side: THREE.DoubleSide }), partesM, false);
+      // remates contra las losas: un perfil más alto que el marco (1,5 veces la cara), apoyado sobre la losa o colgado de
+      // ella, que sobresale 3,5 cm del vidrio (por delante de los montantes); en aluminio claro, para que se lea el encuentro de la carpintería con la losa
+      const ini = pm.length, cr = mc.cara * 1.5;
+      remates.forEach(([a, b, lado]) => perfil({ ...a, z: a.z + lado * cr / 2 }, { ...b, z: b.z + lado * cr / 2 }, cr, 0.035));
+      const pr = pm.splice(ini);
+      if (pr.length) malla(pr, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--remate', '#a9b1b8')), roughness: 0.35, metalness: 0.7, side: THREE.DoubleSide }), [{ ruta: ['Marcos', 'Remates contra las losas'], ini: 0, fin: pr.length / 3 }]);
     };
     // sin panelería propia, los marcos se dibujan con una modulación de vista (paños de 1,5 m, perfil de 5 × 10 cm):
     // solo para ver la carpintería; no cambia el proyecto
@@ -722,8 +788,9 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     if (liviano) {
       const pos: number[] = [], partes: Parte[] = [];
       bandas.forEach(bd => parte(partes, pos, [`Carpintería ${piso(bd.z0)}`], () => { const m = bd.a.length; for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); } }));
-      malla(pos, new THREE.MeshStandardMaterial({ color: 0x8fb3cc, transparent: true, opacity: 0.16, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }), partes);
+      mallaPiel(pos, new THREE.MeshStandardMaterial({ color: 0x8fb3cc, transparent: true, opacity: 0.16, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false }), partes);
       if (estado.capas.marcos) marcos(calcularPaneleria(bandas, pnVista), mcVista);
+      malla(frentes, matFrente(), pFrente);
       return;
     }
     if (p.paneleria && p.paneleria.modulo > 0) {
@@ -746,9 +813,10 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         r.travesanos.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
         r.secundarios.forEach(([a, b]) => lin.push(...v3(a), ...v3(b)));
       }
-      malla(vid, vidrio, pVid);
-      malla(opa, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), transparent: true, opacity: 0.6, roughness: 0.8, side: THREE.DoubleSide }), pOpa);
+      mallaPiel(vid, vidrio, pVid);
+      mallaPiel(opa, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), transparent: true, opacity: 0.6, roughness: 0.8, side: THREE.DoubleSide }), pOpa);
       if (lin.length) lineas(lin, css('--ink', '#1f2328'), 0.55);
+      malla(frentes, matFrente(), pFrente);
       return;
     }
     const pos: number[] = [], lin: number[] = [], partes: Parte[] = [];
@@ -758,8 +826,42 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const paso = Math.max(1, Math.round(m / 24));
       for (let j = 0; j < m; j += paso) lin.push(...v3(bd.a[j], bd.z0), ...v3(bd.b[j], bd.z1));
     });
-    malla(pos, vidrio, partes);
+    mallaPiel(pos, vidrio, partes);
     if (estado.capas.marcos) marcos(calcularPaneleria(bandas, pnVista), mcVista); else lineas(lin, css('--ink2', '#556'), 0.35);
+    malla(frentes, matFrente(), pFrente);
+  }
+
+  /**
+   * techo de remate sobre la azotea: la cubierta (gris de chapa, con sus cumbreras y limatesas marcadas) y los cierres
+   * verticales (hastiales, el lado alto de un agua, la cara de cada diente) en vidrio o ciegos. Apoya en la carpintería
+   * de la azotea si la hay (la piel), o en la losa.
+   */
+  function agregarTecho() {
+    const p = estado.proyecto, t = p.techo!;
+    const iTop = p.niveles.reduce((m, n, i) => (n.cota > p.niveles[m].cota ? i : m), 0), nTop = p.niveles[iTop];
+    const v = carpinteriaDeNivel(p, iTop)?.v ?? plantaDeNivel(p, iTop).silueta;
+    const g = geometriaTecho(puntosSilueta(v, 4), t);
+    if (!g.caras.length) return;
+    const z0 = nTop.cota, dx = nTop.dx ?? 0, dy = nTop.dy ?? 0;
+    const v3 = (q: { x: number; y: number; z: number }) => [q.x + dx, z0 + q.z, -(q.y + dy)];
+    const pos: number[] = [];
+    g.caras.forEach(tr => tr.forEach(q => pos.push(...v3(q))));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const cub = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--techo', '#7c868f')), roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    capa(cub, 'Techo', `Techo ${NOMBRE_TECHO[t.tipo].toLowerCase()}`); grupo.add(cub);
+    // las aristas vivas (cumbrera, limatesas, borde): no las de la triangulación
+    const ar = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 12), new THREE.LineBasicMaterial({ color: new THREE.Color(css('--ink', '#1f2328')), transparent: true, opacity: 0.6 }));
+    capa(ar, 'Techo', 'Aristas del techo'); grupo.add(ar);
+    if (g.cierres.length) {
+      const pc: number[] = [];
+      g.cierres.forEach(([a, b, c, d]) => pc.push(...v3(a), ...v3(b), ...v3(c), ...v3(a), ...v3(c), ...v3(d)));
+      const gc = new THREE.BufferGeometry(); gc.setAttribute('position', new THREE.Float32BufferAttribute(pc, 3)); gc.computeVertexNormals();
+      const mat = t.cierre === 'opaco'
+        ? new THREE.MeshStandardMaterial({ color: new THREE.Color(css('--ink2', '#5f6b76')), roughness: 0.8, side: THREE.DoubleSide })
+        : new THREE.MeshStandardMaterial({ color: 0x8fb3cc, transparent: true, opacity: 0.3, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+      const ci = new THREE.Mesh(gc, mat);
+      capa(ci, 'Techo', 'Cierres del techo'); grupo.add(ci);
+    }
   }
 
   /** torre sin deformar (trazos), eje del CR deformado y flecha curva del giro en la azotea */

@@ -11,6 +11,7 @@
  * La hoja «T3D» (el proyecto en JSON) queda como respaldo; si están estas tablas, mandan ellas.
  */
 import { entrepisoValido } from '../engine/entrepiso';
+import { techoValido } from '../engine/techo';
 import type { Cota, GrupoDib, HuecoLosa, Muro, Nivel, Proyecto, RolMolde, TipoElemento } from '../engine/modelo';
 import type { VerticePerfil } from '../engine/perfil';
 import type { Guia } from '../engine/guias';
@@ -191,6 +192,9 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
     (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (entrepisoValido(x)) p.entrepiso = x; } catch { /* no es JSON */ } }],
   ['Cargas permanentes adicionales (t/m²)', 'con losas por tramos: contrapiso, solado, cielorraso y tabiquería, además del peso propio (vacío = 0,22)',
     p => p.cirsoc101?.Dadicional ?? null, (p, v) => { const x = num(v); if (x !== null && x >= 0) p.cirsoc101 = { ...(p.cirsoc101 ?? {}), Dadicional: x }; }],
+  ['Techo de remate', 'la cubierta arriba de la azotea, en JSON: { tipo (una-agua, dos-aguas, mariposa, cuatro-aguas, piramidal, boveda, cupula, sierra), altura, giro, dientes, cierre (vidrio u opaco) }; solo de diseño; vacío = azotea plana',
+    p => (p.techo ? JSON.stringify(p.techo) : null),
+    (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (techoValido(x)) p.techo = x; } catch { /* no es JSON */ } }],
   ['Envolvente', 'la piel diseñada aparte de las losas, en JSON: planta (vértices en la losa base), perfil (como «Perfil de la torre») y planos (como «Planos de corte»); vacío = la piel sigue el borde de las losas',
     p => (p.envolvente ? JSON.stringify(p.envolvente) : null),
     (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (x && Array.isArray(x.planta) && x.planta.length >= 3 && x.perfil && Array.isArray(x.perfil.puntos)) p.envolvente = x; } catch { /* no es JSON */ } }],
@@ -296,7 +300,7 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
   p.sitio = { ...p.sitio }; p.fundacion = { ...p.fundacion };
   delete p.areasAuto;
   delete p.exo;
-  delete p.perfilTorre; delete p.carpinteriaRetiro; delete p.planosCorte; delete p.carpinteriaTramos; delete p.paneleria; delete p.carpinteriaFija; delete p.gruposPorPieza; delete p.envolvente;
+  delete p.perfilTorre; delete p.carpinteriaRetiro; delete p.planosCorte; delete p.carpinteriaTramos; delete p.paneleria; delete p.carpinteriaFija; delete p.gruposPorPieza; delete p.envolvente; delete p.techo;
   for (const g of leerHoja(H(T.proyecto))) {
     const d = DATOS.find(x => norm(x[0]) === norm(g('Dato')));
     if (d) d[3](p, g('Valor'));

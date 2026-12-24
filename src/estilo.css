@@ -1947,6 +1947,11 @@ canvas.tunel2d.arrastrable:active { cursor: grabbing; }
 
 /* perfil de la torre (alzado) y carpintería que sigue a la losa */
 .galeria-perfiles { display: flex; flex-wrap: wrap; gap: 4px; }
+/* techo de remate: los tipos con su alzado */
+.galeria-techos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 6px 0; }
+.galeria-techos button { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; padding: 4px 2px; line-height: 1.15; min-width: 0; white-space: normal; text-align: center; }
+.galeria-techos button svg { color: var(--ink2); }
+.galeria-techos button[aria-pressed="true"] svg { color: currentColor; }
 .galeria-perfiles button { font-size: 11px; padding: 2px 8px; }
 .alzado-perfil { width: 100%; max-width: 280px; height: auto; align-self: center; touch-action: none; background: var(--lienzo); border: 1px solid var(--hair); border-radius: 6px; cursor: crosshair; }
 .alzado-perfil .nivel { stroke: var(--hair); stroke-width: 1; }

@@ -16,6 +16,7 @@
  * Es código puro (sin DOM), así se prueba con vitest.
  */
 import { entrepisoValido } from './entrepiso';
+import { techoValido } from './techo';
 import { cortarCiclosGrupos } from './grupos';
 import { normalizarProyecto, type Muro, type Nivel, type Proyecto } from './modelo';
 import { IDS_METODO, METODOS, type IdMetodo } from './metodos/tipos';
@@ -193,6 +194,7 @@ export function leerProyecto(x: unknown): Lectura {
     if (!ok) error('Las losas por tramos están dañadas (cada tramo: desde, tipo y espesor).');
   }
   if (!nulo(q.entrepiso) && !entrepisoValido(q.entrepiso)) error('El entrepiso está dañado (vigas, ábacos o capiteles con datos que faltan o no son números).');
+  if (!nulo(q.techo) && !techoValido(q.techo)) error('El techo de remate está dañado (tipo, altura, giro o cierre).');
   if (!nulo(q.cirsoc101)) {
     const c = q.cirsoc101;
     if (!esObj(c)) error('Las cargas CIRSOC 101-25 están dañadas.');
