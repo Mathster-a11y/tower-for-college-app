@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ejemploGuia, ejemploCiticorp } from '../engine/modelo';
 import { torresPrueba } from '../engine/torresPrueba';
-import { ejesDe, juegoAEscala, plantaArq, corteArq, unir, gruposDePlantas } from './generar';
+import { ejesDe, juegoAEscala, plantaArq, corteArq, unir, gruposDePlantas, letrasCorte } from './generar';
 import { escalaEnHoja, repartir, armarLaminas, FORMATOS, type Formato } from './lamina';
 import { pdfDeHojas } from './pdf';
 import { plantaExo, alzadoExo, nudoYTabla, type BarraExo } from './exoPlano';
@@ -16,6 +16,13 @@ describe('planos: revisión de presentación', () => {
     expect(ex.map(e => e.nombre)).toEqual(ex.map((_, k) => String(k + 1)));
     expect(ey[0].nombre).toBe('A');
     for (let k = 1; k < ex.length; k++) expect(ex[k].v).toBeGreaterThan(ex[k - 1].v);
+  });
+  it('los cortes llevan letras que no usan los ejes (no hay dos «A» en el mismo plano)', () => {
+    for (const p of [ejemploGuia(), torresPrueba()[4], ejemploCiticorp()]) {
+      const ejes = new Set(ejesDe(p).map(e => e.nombre)), ls = letrasCorte(p, 3);
+      ls.forEach(l => expect(ejes.has(l)).toBe(false));
+      expect(new Set(ls).size).toBe(3);
+    }
   });
   it('los muros que se tocan salen como una sola pieza rayada', () => {
     const u = unir([{ pts: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 0.2 }, { x: 0, y: 0.2 }] }, { pts: [{ x: 1.9, y: 0 }, { x: 2.1, y: 0 }, { x: 2.1, y: 3 }, { x: 1.9, y: 3 }] }]);

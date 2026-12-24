@@ -81,6 +81,8 @@ function aristas(tris: V3[][], cam: THREE.Camera): { a: V3; b: V3; silueta: bool
   return out;
 }
 
+/** el relleno de las vistas 3D: líneas (blanco y negro), sombreado (grises con luz) o color (los materiales del 3D) */
+export type ModoRelleno3D = 'lineas' | 'sombreado' | 'color';
 export interface OpcionesLineas {
   camara: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   /** tamaño del búfer de profundidad (px) */
@@ -93,6 +95,10 @@ export interface OpcionesLineas {
   extras?: THREE.Object3D[];
   /** marco alrededor de la imagen (las perspectivas, que se cortan en el borde) */
   recuadro?: boolean;
+  /** cómo se rellenan las caras: solo líneas (blanco y negro), sombreado en grises o con los colores del 3D */
+  modo?: ModoRelleno3D;
+  /** líneas del mundo que se dibujan encima, sin tapar (los ejes en el piso de un corte perspectivado) */
+  ejes?: { a: V3; b: V3; nombre: string }[];
   /** polígonos sobre el plano de corte (en el mundo) que se rellenan: lo cortado */
   poche?: V3[][];
   /** ortogonal: 1 unidad del mundo = 1 m del dibujo (axonometría a escala); en perspectiva, sin escala */
@@ -153,6 +159,16 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   (o.poche ?? []).forEach(pol => { const pts = pol.map(p => { const q = proy(p); return aDib(q.x, q.y); }); if (pts.length >= 3) E.push({ t: 'area', pts, relleno: 'macizo', capa: 'corte' }); });
   // las líneas cortas sueltas (ruido de un píxel) no se dibujan; las polilíneas se simplifican
   const limpias = E.filter(e => e.t !== 'poli' || e.pts.length > 2 || Math.hypot(e.pts[1].x - e.pts[0].x, e.pts[1].y - e.pts[0].y) > 2.5 * kx).map(e => (e.t === 'poli' ? { ...e, pts: simplificar(e.pts, kx * 0.4) } : e));
+  (o.ejes ?? []).forEach(e => {
+    const a = proy(e.a), b = proy(e.b);
+    if (a.z < 0 || a.z > 1 || b.z < 0 || b.z > 1) return;
+    limpias.push({ t: 'linea', a: aDib(a.x, a.y), b: aDib(b.x, b.y), capa: 'ejes' }, { t: 'texto', p: aDib(a.x, a.y), s: e.nombre, alto: 3, capa: 'textos', ancla: 'medio', negrita: true, fondo: true });
+  });
+  // sombreado o color: la imagen del 3D con la misma cámara, debajo de las líneas
+  if (o.modo && o.modo !== 'lineas') {
+    const jpeg = imagen3D(raiz, cam, W, H, o.modo, o.capas ?? CAPAS_EDIFICIO, o.cortes ?? [], o.extras ?? []);
+    if (jpeg) limpias.unshift({ t: 'imagen', p0: aDib(0, 0), p1: aDib(W, H), jpeg, ancho: W, alto: H, capa: 'vista' });
+  }
   if (o.recuadro) limpias.push({ t: 'poli', pts: [aDib(0, 0), aDib(W, 0), aDib(W, H), aDib(0, H)], cerrada: true, capa: 'vista' });
   return { titulo: o.titulo, sub: o.sub, entidades: limpias, norte: null, clase: 'imagen', sinEscala: !orto };
 }
@@ -244,7 +260,34 @@ export function barrasDel3D(raiz: THREE.Object3D): import('./exoPlano').BarraExo
     const esc = new THREE.Vector3(); m.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), esc);
     const nom = (m.name || '').toLowerCase(), clase = nom.startsWith('columna') ? 'columna' : nom.startsWith('diagonal') ? 'diagonal' : nom.startsWith('viga') ? 'viga' : nom.startsWith('anillo') ? 'anillo' : 'barra';
     const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
-    out.push({ a: { x: A.x, y: -A.z, z: A.y }, b: { x: B.x, y: -B.z, z: B.y }, r: g.parameters.radiusTop * esc.x, clase, color: mat?.color ? '#' + mat.color.getHexString() : undefined, nombre: m.name });
+    out.push({ a: { x: A.x, y: -A.z, z: A.y }, b: { x: B.x, y: -B.z, z: B.y }, r: g.parameters.radiusTop * esc.x, clase, color: mat?.color ? '#' + mat.color.getHexString() : undefined, nombre: m.name, ...(typeof o.userData.N === 'number' ? { N: o.userData.N } : {}) });
   });
   return out;
+}
+
+/**
+ * La imagen (JPEG, base64) del edificio visto desde la cámara: «color» con los materiales del 3D (vidrio, hormigón, el
+ * exo con su esfuerzo) y «sombreado» en grises con una luz desde arriba a la izquierda, como una maqueta blanca. Lo que
+ * no es del edificio (cotas, etiquetas, el terreno del 3D) no entra; los planos de corte recortan igual que las líneas.
+ */
+function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[]): string | null {
+  try {
+    const escena = new THREE.Scene(); escena.background = new THREE.Color(0xffffff);
+    const copia = raiz.clone(true);
+    copia.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite) return; if (!(capas.has(String(o.userData.capa ?? '')) || o.userData.capa === 'Extra') || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) o.visible = false; });
+    escena.add(copia);
+    extras.forEach(x => escena.add(x.clone()));
+    const gris = new THREE.MeshLambertMaterial({ color: 0xf2f2ef, side: THREE.DoubleSide });
+    if (modo === 'sombreado') escena.overrideMaterial = gris;
+    escena.add(new THREE.AmbientLight(0xffffff, modo === 'sombreado' ? 0.55 : 0.7));
+    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : 1.3); sol.position.set(-1, 1.6, 0.8); escena.add(sol);
+    const rel = new THREE.DirectionalLight(0xffffff, 0.35); rel.position.set(1, 0.4, -0.6); escena.add(rel);
+    const lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
+    const r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, preserveDrawingBuffer: true });
+    r.setPixelRatio(1); r.setSize(W, H, false); r.localClippingEnabled = true; r.clippingPlanes = cortes;
+    r.render(escena, cam);
+    const url = lienzo.toDataURL('image/jpeg', 0.86);
+    r.dispose(); gris.dispose();
+    return url.split(',')[1] ?? null;
+  } catch { return null; }
 }

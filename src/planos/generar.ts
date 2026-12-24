@@ -21,7 +21,7 @@ import { contornoViga, enCota, vigasDe } from '../engine/entrepiso';
 import { tramosBaranda } from '../engine/barandas';
 import { geometriaTecho } from '../engine/techo';
 import { bandasFachada, calcularPaneleria, tramoEn } from '../engine/carpinteria';
-import { union } from '../engine/poligonos';
+import { union, diferencia, interseccion as interPol } from '../engine/poligonos';
 import type { GuiaRecta } from '../engine/guias';
 import { corteFachada } from './detalle';
 import type { BarraExo } from './exoPlano';
@@ -42,8 +42,14 @@ function plantaMuro(m: Muro, hSobrePiso: number): { pts: P[]; huecos?: P[][] }[]
   return solidosEnAltura(m, hSobrePiso).map(pts => ({ pts }));
 }
 
+/** un corte general: el plano y = c («x»: se dibuja x a lo ancho, mirando hacia +y) o x = c («y»: mirando hacia −x) */
+export interface CorteDef { eje: 'x' | 'y'; c: number; letra?: string }
+/** los cortes por defecto: por los ejes x = 0 e y = 0 */
+export const CORTES_POR_DEFECTO: CorteDef[] = [{ eje: 'x', c: 0 }, { eje: 'y', c: 0 }];
 export interface OpcionesPlano {
   escala?: number;
+  /** los cortes generales que se marcan en las plantas (con su letra) */
+  cortes?: (CorteDef & { letra: string })[];
   /** cómo se rellena la estructura cortada: rayado de hormigón sobre gris (vacío) o relleno oscuro (poché) */
   relleno?: 'rayado' | 'macizo';
   /** las barras del exoesqueleto (del 3D) para dibujarlas en plantas, cortes y vistas */
@@ -105,6 +111,23 @@ function cruceSur(sil: P[]): number | null {
   let y: number | null = null;
   sil.forEach((a, k) => { const b = sil[(k + 1) % sil.length]; if ((a.x <= 0) !== (b.x <= 0)) { const t = a.x / (a.x - b.x), yy = a.y + (b.y - a.y) * t; if (y === null || yy < y) y = yy; } });
   return y;
+}
+
+/** la superficie cubierta de una planta: la losa menos sus huecos (m²) */
+export function superficieCubierta(p: Proyecto, i: number): number {
+  const n = p.niveles[i]; if (n.sinLosa) return 0;
+  const a = Math.abs(areaPol(puntosSilueta(plantaDeNivel(p, i).silueta, 3)));
+  const h = (p.huecosLosa ?? []).filter(x => huecoEn(x, n.cota) && x.v.length >= 3).reduce((s2, x) => s2 + Math.abs(areaPol(x.v)), 0);
+  return Math.max(0, a - h) * Math.max(1, n.pisos ?? 1);
+}
+/** los datos de la obra para la carátula: altura, pisos, superficie y estructura */
+export function datosObra(p: Proyecto): string[] {
+  const ord = nivelesOrden(p), sobre = ord.filter(x => x.n.cota > 1e-6), bajo = ord.filter(x => x.n.cota < -1e-6);
+  const pisos = sobre.reduce((s2, x) => s2 + Math.max(1, x.n.pisos ?? 1), 0) - (sobre.length ? 1 : 0);
+  const total = ord.reduce((s2, x) => s2 + superficieCubierta(p, x.i), 0);
+  const out = [`Altura: ${fm(zTope(p))} m sobre la planta baja`, `Planta baja, ${pisos} pisos y azotea${bajo.length ? ` · ${bajo.length} subsuelo${bajo.length > 1 ? 's' : ''}` : ''}`, `Superficie cubierta total: ${fm(total)} m²`];
+  out.push(`Estructura: núcleo y tabiques de hormigón armado${p.exo ? ' con exoesqueleto de acero' : ''}; platea de ${fm(p.fundacion.a1)} × ${fm(p.fundacion.b1)} m`);
+  return out;
 }
 
 // ------------------------------------------------------------------ ejes
@@ -231,12 +254,28 @@ function cadena(vs: number[], fijo: number, dir: 'x' | 'y', d: number, minimo: n
   }
   return out;
 }
-/** las marcas de los cortes A-A (y = 0, mirando hacia +y) y B-B (x = 0, mirando hacia −x): la traza en trazo y punto,
- *  los extremos gruesos con la flecha de hacia dónde se mira y la letra */
-function marcasCorte(c: { x0: number; y0: number; x1: number; y1: number }, mm: number, d: number): Ents {
+/**
+ * Las letras de los cortes: las que siguen a las de los ejes (si los ejes van de A a D, los cortes son E-E, F-F…), así
+ * un corte nunca tiene la letra de un eje y no se confunden (los ejes llevan letras en un sentido y números en el otro).
+ */
+export function letrasCorte(p: Proyecto, n: number): string[] {
+  const usadas = new Set(ejesDe(p).map(e => e.nombre));
+  const libres = LETRAS.split('').filter(l => !usadas.has(l));
+  const k0 = Math.max(0, ...ejesDe(p).filter(e => e.dir === 'y').map(e => LETRAS.indexOf(e.nombre) + 1));
+  const despues = libres.filter(l => LETRAS.indexOf(l) >= k0);
+  return Array.from({ length: n }, (_, k) => (despues[k] ?? libres[k] ?? `C${k + 1}`));
+}
+/** los cortes con su letra (los pedidos o los de siempre) */
+export function cortesConLetra(p: Proyecto, cs: CorteDef[] = CORTES_POR_DEFECTO): (CorteDef & { letra: string })[] {
+  const ls = letrasCorte(p, cs.length);
+  return cs.map((c, k) => ({ ...c, letra: c.letra || ls[k] }));
+}
+/** las marcas de los cortes: la traza en trazo y punto, los extremos gruesos con la flecha de hacia dónde se mira y la letra */
+function marcasCorte(c: { x0: number; y0: number; x1: number; y1: number }, mm: number, d: number, cortes: (CorteDef & { letra: string })[]): Ents {
   const out: Ents = [], L = 8 * mm, fl = 3 * mm;
-  ([['A', 'x', { x: 0, y: 1 }], ['B', 'y', { x: -1, y: 0 }]] as const).forEach(([letra, eje, mira]) => {
-    const [a, b] = eje === 'x' ? [{ x: c.x0 - d, y: 0 }, { x: c.x1 + d, y: 0 }] : [{ x: 0, y: c.y0 - d }, { x: 0, y: c.y1 + d }];
+  cortes.forEach(({ letra, eje, c: pos }) => {
+    const mira = eje === 'x' ? { x: 0, y: 1 } : { x: -1, y: 0 };
+    const [a, b] = eje === 'x' ? [{ x: c.x0 - d, y: pos }, { x: c.x1 + d, y: pos }] : [{ x: pos, y: c.y0 - d }, { x: pos, y: c.y1 + d }];
     out.push({ t: 'linea', a, b, capa: 'ejes' });
     [a, b].forEach((q, k) => {
       const t = eje === 'x' ? { x: k === 0 ? 1 : -1, y: 0 } : { x: 0, y: k === 0 ? 1 : -1 };
@@ -273,7 +312,10 @@ export function plantaArq(p: Proyecto, i: number, titulo?: string, o: OpcionesPl
   // la carpintería: el vidrio en dos líneas (cara de afuera y de adentro del marco) y los montantes como cuadritos
   const carp = carpinteriaDeNivel(p, i)?.v;
   if (carp && carp.length >= 3) {
-    const c = puntosSilueta(carp as Vertice[], 3), prof = Math.max(0.05, p.paneleria?.marco?.prof ?? 0.08);
+    let c = puntosSilueta(carp as Vertice[], 3);
+    const prof = Math.max(0.05, p.paneleria?.marco?.prof ?? 0.08);
+    // al ras del borde de la losa se taparía con el borde: se dibuja apenas adentro (6 cm), como se ve en planta
+    if (c.every(q => sil.some((a, k) => distSeg(q, a, sil[(k + 1) % sil.length]) < 0.05))) c = haciaAdentro(c, 0.06);
     E.push({ t: 'poli', pts: c, cerrada: true, capa: 'carpinteria' }, { t: 'poli', pts: haciaAdentro(c, prof), cerrada: true, capa: 'carpinteria' });
     try {
       const pn = p.paneleria && p.paneleria.modulo > 0 ? p.paneleria : { modulo: 1.5 };
@@ -316,7 +358,7 @@ export function plantaArq(p: Proyecto, i: number, titulo?: string, o: OpcionesPl
   const tr = tramoEn(p, z), ret = tr?.modo === 'losa' ? Math.max(0, tr.retiro ?? p.carpinteriaRetiro ?? 0) : 0;
   if (ret > 0.04 && carp) E.push({ t: 'cota', a: { x: (c0.x0 + c0.x1) / 2 + 2, y: c0.y0 }, b: { x: (c0.x0 + c0.x1) / 2 + 2, y: c0.y0 + ret }, d: 0, capa: 'cotas', texto: fm(ret) });
   E.push(...ejesPlanta(es, c0, mm, 22 * mm));
-  E.push(...marcasCorte(c0, mm, 26 * mm));
+  E.push(...marcasCorte(c0, mm, 26 * mm, o.cortes ?? cortesConLetra(p)));
   // dónde pasa el corte de fachada (en la planta tipo): una traza corta en la fachada sur y su burbuja «CF»
   if (esTipo(p, i)) {
     const ySur = cruceSur(sil);
@@ -326,10 +368,21 @@ export function plantaArq(p: Proyecto, i: number, titulo?: string, o: OpcionesPl
       E.push({ t: 'circulo', c: { x: 0, y: ySur - 4 * mm - r }, r, capa: 'textos' }, { t: 'texto', p: { x: 0, y: ySur - 4 * mm - r - 1.1 * mm }, s: 'CF', alto: 2.6, capa: 'textos', ancla: 'medio', negrita: true });
     }
   }
+  // planta baja: la vereda, la línea municipal, el acceso y el nivel de vereda (ubicación de referencia)
+  if (Math.abs(z) < 1e-6 && !n.sinLosa) {
+    const ver = haciaAdentro(sil, -3), ys = sil.map(v => v.y), ySur = Math.min(...ys), xs = sil.map(v => v.x);
+    E.push({ t: 'poli', pts: ver, cerrada: true, capa: 'lejos' }, { t: 'texto', p: { x: (Math.min(...xs) + Math.max(...xs)) / 2 + 5, y: ySur - 1.6 }, s: 'VEREDA', alto: 2.2, capa: 'textos', ancla: 'medio' });
+    E.push({ t: 'linea', a: { x: Math.min(...xs) - 6, y: ySur - 3 }, b: { x: Math.max(...xs) + 6, y: ySur - 3 }, capa: 'ejes' }, { t: 'texto', p: { x: Math.min(...xs) - 6, y: ySur - 3 + 1.2 * mm }, s: 'L.M.', alto: 2.5, capa: 'textos', negrita: true });
+    const xa = (Math.min(...xs) + Math.max(...xs)) / 2 - 3, f = 2.5 * mm;
+    E.push({ t: 'area', pts: [{ x: xa, y: ySur - 0.15 }, { x: xa - f, y: ySur - 0.15 - 1.8 * f }, { x: xa + f, y: ySur - 0.15 - 1.8 * f }], relleno: 'metal', capa: 'vista', borde: false }, { t: 'texto', p: { x: xa, y: ySur - 0.3 - 1.8 * f - 3 * mm }, s: 'ACCESO', alto: 2.5, capa: 'textos', ancla: 'medio', negrita: true });
+    E.push({ t: 'nivel', p: { x: Math.max(...xs) + 1, y: ySur - 1.5 }, valor: -0.12, capa: 'cotas', nombre: 'vereda' });
+  }
   // el nivel del piso terminado, adentro de la planta, en un lugar libre
   const q = puntoLibre(sil, cortados.map(s => s.pts), { x: c0.x0 + (c0.x1 - c0.x0) * 0.2, y: c0.y0 + (c0.y1 - c0.y0) * 0.2 });
   E.push({ t: 'nivel', p: q, valor: z, capa: 'cotas', nombre: 'NPT' });
-  return { titulo: titulo ?? `Planta ${n.nombre}`, sub: `Nivel ${fm(z)} m · plano de corte a 1,20 m del piso`, entidades: E, escala: esc, norte: 90, clase: 'planta' };
+  const sup = superficieCubierta(p, i), nPl = gruposDePlantas(p).find(g => g.niveles.includes(i))?.niveles.length ?? 1;
+  const supTxt = sup > 0 ? ` · superficie cubierta ${fm(sup)} m²${nPl > 1 ? ` por planta (${nPl} plantas: ${fm(sup * nPl)} m²)` : ''}` : '';
+  return { titulo: titulo ?? `Planta ${n.nombre}`, sub: `Nivel ${fm(z)} m · corte a 1,20 m${supTxt}`, entidades: E, escala: esc, norte: 90, clase: 'planta' };
 }
 
 // ------------------------------------------------------------------ cortes
@@ -428,7 +481,7 @@ export function corteArq(p: Proyecto, eje: EjeCorteArq, c: number, titulo: strin
     });
   }
   E.push({ t: 'linea', a: { x: w0 - ext - 4, y: 0 }, b: { x: w1 + ext + 4, y: 0 }, capa: 'terreno' });
-  // en el corte B-B (x = 0) la fachada sur está a la derecha: el recuadro del corte de fachada sobre el piso tipo
+  // en el corte por x = 0 la fachada sur está a la derecha: el recuadro del corte de fachada sobre el piso tipo
   if (eje === 'y' && Math.abs(c) < 1e-6) {
     const gT = gruposDePlantas(p).filter(x => p.niveles[x.i].cota > 0.5).sort((a, b) => b.niveles.length - a.niveles.length)[0];
     const iT = gT?.i, ySur = iT !== undefined ? cruceSur(puntosSilueta(plantaDeNivel(p, iT).silueta, 3)) : null;
@@ -548,6 +601,58 @@ function aristasVivas(caras: { x: number; y: number; z: number }[][]): [{ x: num
   return out;
 }
 
+// ------------------------------------------------------------------ cortes y vistas interrumpidos
+/**
+ * Los pisos tipo de una torre alta, interrumpidos: del grupo de plantas iguales más largo (8 o más niveles) se dejan los
+ * dos primeros y los dos últimos y el medio se saca, con dos líneas de quiebre (como se dibuja una torre alta en una hoja
+ * chica). Las cotas que cruzan el corte conservan su medida real; los niveles de arriba bajan con el dibujo.
+ */
+export function tramoInterrumpido(p: Proyecto): { zA: number; zB: number } | null {
+  const g = gruposDePlantas(p).filter(x => x.niveles.length >= 8).sort((a, b) => b.niveles.length - a.niveles.length)[0];
+  if (!g) return null;
+  const cs = g.niveles.map(i => p.niveles[i].cota).sort((a, b) => a - b);
+  return { zA: cs[2] + 0.6, zB: cs[cs.length - 2] - 0.6 };
+}
+export function interrumpir(d: Dibujo, zA: number, zB: number): Dibujo {
+  const mm = (d.escala ?? 100) / 1000, hueco = 10 * mm, baja = zB - zA - hueco, out: Entidad[] = [];
+  const Y = (y: number) => (y >= zB ? y - baja : y);
+  const recorta = (a: P, b: P): [P, P][] => {
+    // el segmento en las dos ventanas (abajo de zA y arriba de zB), ya bajado
+    const res: [P, P][] = [];
+    for (const [y0, y1] of [[-Infinity, zA], [zB, Infinity]] as [number, number][]) {
+      const lo = Math.max(y0, Math.min(a.y, b.y)), hi = Math.min(y1, Math.max(a.y, b.y));
+      if (hi < lo - 1e-9) continue;
+      if (Math.abs(b.y - a.y) < 1e-9) { if (a.y >= y0 && a.y <= y1) res.push([{ x: a.x, y: Y(a.y) }, { x: b.x, y: Y(b.y) }]); continue; }
+      const t = (y: number) => (y - a.y) / (b.y - a.y), pa = { x: a.x + (b.x - a.x) * t(lo), y: lo }, pb = { x: a.x + (b.x - a.x) * t(hi), y: hi };
+      res.push([{ x: pa.x, y: Y(pa.y) }, { x: pb.x, y: Y(pb.y) }]);
+    }
+    return res;
+  };
+  const c = cajaDibujo(d);
+  d.entidades.forEach(e => {
+    if (e.t === 'linea') recorta(e.a, e.b).forEach(([a, b]) => out.push({ ...e, a, b }));
+    else if (e.t === 'poli') { for (let k = 0; k + 1 < e.pts.length + (e.cerrada ? 1 : 0); k++) recorta(e.pts[k], e.pts[(k + 1) % e.pts.length]).forEach(([a, b]) => out.push({ t: 'linea', a, b, capa: e.capa, ...(e.color ? { color: e.color } : {}) })); }
+    else if (e.t === 'area') {
+      for (const [y0, y1] of [[c.y0 - 1, zA], [zB, c.y1 + 1]] as [number, number][]) {
+        const r = interPol([e.pts.map(q => [q.x, q.y] as [number, number]), ...(e.huecos ?? []).map(h => h.map(q => [q.x, q.y] as [number, number]))], [[[c.x0 - 1, y0], [c.x1 + 1, y0], [c.x1 + 1, y1], [c.x0 - 1, y1]]]);
+        (r ?? []).forEach(poly => out.push({ ...e, pts: poly[0].slice(0, -1).map(([x, y]) => ({ x, y: Y(y) })), huecos: poly.slice(1).map(h => h.slice(0, -1).map(([x, y]) => ({ x, y: Y(y) }))) }));
+      }
+    } else if (e.t === 'cota') {
+      const ya = e.a.y, yb = e.b.y, cruza = (Math.min(ya, yb) < zA && Math.max(ya, yb) > zB);
+      if ((ya > zA && ya < zB) || (yb > zA && yb < zB)) return;
+      out.push({ ...e, a: { x: e.a.x, y: Y(ya) }, b: { x: e.b.x, y: Y(yb) }, ...(cruza && !e.texto ? { texto: fm(Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y)) } : {}) });
+    } else if (e.t === 'imagen') { out.push(e); } else {
+      const q = e.t === 'circulo' ? e.c : e.p;
+      if (q.y > zA && q.y < zB) return;
+      if (e.t === 'circulo') out.push({ ...e, c: { x: q.x, y: Y(q.y) } }); else out.push({ ...e, p: { x: q.x, y: Y(q.y) } } as Entidad);
+    }
+  });
+  // las dos líneas de quiebre, de punta a punta
+  const quiebre = (y: number) => { const xm = (c.x0 + c.x1) / 2, a = 3 * mm; out.push({ t: 'poli', pts: [{ x: c.x0, y }, { x: xm - a, y }, { x: xm - a / 2, y: y + a }, { x: xm + a / 2, y: y - a }, { x: xm + a, y }, { x: c.x1, y }], cerrada: false, capa: 'vista' }); };
+  quiebre(zA + 1 * mm); quiebre(zA + hueco - 1 * mm);
+  return { ...d, entidades: out, sub: `${d.sub ?? ''} · pisos tipo interrumpidos entre ${fm(zA)} y ${fm(zB)} m` };
+}
+
 // ------------------------------------------------------------------ quinta fachada y cimientos
 /** una flecha de pendiente de a hacia b con su porcentaje */
 function flechaPendiente(a: P, b: P, mm: number, texto: string): Ents {
@@ -559,6 +664,7 @@ function flechaPendiente(a: P, b: P, mm: number, texto: string): Ents {
 /** la planta de techos: la azotea con su parapeto, pendientes y embudos, la sala de máquinas, el techo y las terrazas */
 export function quintaFachada(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
   const esc = o.escala ?? 100, mm = esc / 1000, E: Ents = [], ord = nivelesOrden(p).filter(x => x.n.cota >= 0), top = zTope(p);
+  let notaQuinta = '';
   (p.contexto?.edificios ?? []).forEach(v => { if (v.v.length >= 3) E.push({ t: 'poli', pts: v.v, cerrada: true, capa: 'lejos' }); });
   ord.forEach(({ n, i }) => { if (!n.sinLosa && n.cota !== top) E.push({ t: 'poli', pts: puntosSilueta(plantaDeNivel(p, i).silueta, 3), cerrada: true, capa: 'lejos' }); });
   const iTop = p.niveles.findIndex(n => n.cota === top), sil = puntosSilueta(plantaDeNivel(p, iTop).silueta, 3);
@@ -579,7 +685,7 @@ export function quintaFachada(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
       E.push({ t: 'circulo', c: emb, r: 0.12, capa: 'vista' }, { t: 'linea', a: { x: emb.x - 0.12, y: emb.y }, b: { x: emb.x + 0.12, y: emb.y }, capa: 'vista' });
       E.push(...flechaPendiente({ x: emb.x + (cx - emb.x) * 0.55, y: emb.y + (cy - emb.y) * 0.55 }, { x: emb.x + (cx - emb.x) * 0.12, y: emb.y + (cy - emb.y) * 0.12 }, mm, 'i = 1,5 %'));
     });
-    E.push({ t: 'texto', p: { x: cx, y: Math.min(...ys) + 2.5 * mm + 1.2 }, s: 'EMBUDOS Ø 110 MM · MEMBRANA CON PROTECCIÓN DE BALDOSAS', alto: 1.9, capa: 'textos', ancla: 'medio' });
+    notaQuinta = 'Azotea: embudos Ø 110 mm cerca de las esquinas, pendiente mínima 1,5 %, membrana con protección de baldosas';
   }
   // la sala de máquinas y el tanque sobre el núcleo (lo que sobresale de la azotea)
   p.muros.filter(m => presente(m, top - 0.5, p) && tipoDe(m) === 'tubo-rect').forEach(m => {
@@ -589,10 +695,27 @@ export function quintaFachada(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
   });
   tramosBaranda(plantaDeNivel(p, iTop).silueta, p.niveles[iTop].barandas).forEach(t => E.push({ t: 'poli', pts: t.puntos, cerrada: t.cerrado, capa: 'vista' }));
   (p.huecosLosa ?? []).filter(h => huecoEn(h, top) && h.v.length >= 3).forEach(h => E.push({ t: 'poli', pts: h.v.map(q => ({ x: q.x, y: q.y })), cerrada: true, capa: 'vista' }));
+  // las terrazas de los retiros: lo que una losa sale por fuera de la de arriba, con su nombre y su nivel
+  const ordT = nivelesOrden(p).filter(x => x.n.cota >= 0 && !x.n.sinLosa);
+  ordT.forEach(({ n, i }, k) => {
+    const sig = ordT[k + 1]; if (!sig) return;
+    const a0 = puntosSilueta(plantaDeNivel(p, sig.i).silueta, 3), b0 = puntosSilueta(plantaDeNivel(p, i).silueta, 3);
+    const r = diferencia([b0.map(q => [q.x, q.y] as [number, number])], [a0.map(q => [q.x, q.y] as [number, number])]);
+    (r ?? []).forEach(poly => {
+      const q = poly[0].map(([x, y]) => ({ x, y })), A = Math.abs(areaPol(q));
+      if (A < 4) return;
+      const c = q.reduce((s2, v) => ({ x: s2.x + v.x / q.length, y: s2.y + v.y / q.length }), { x: 0, y: 0 });
+      E.push({ t: 'texto', p: { x: c.x, y: c.y + 1 * mm }, s: 'TERRAZA', alto: 2.2, capa: 'textos', ancla: 'medio', negrita: true, fondo: true }, { t: 'texto', p: { x: c.x, y: c.y - 3 * mm }, s: `${fm(A)} m² · ${n.cota + (sig.n.cota - n.cota) >= 0 ? '+' : ''}${fm(sig.n.cota)}`, alto: 1.9, capa: 'textos', ancla: 'medio', fondo: true });
+    });
+    void n;
+  });
   const c0 = cajaDibujo({ titulo: '', entidades: E });
   E.push({ t: 'cota', a: { x: c0.x0, y: c0.y0 }, b: { x: c0.x1, y: c0.y0 }, d: -10 * mm, capa: 'cotas' }, { t: 'cota', a: { x: c0.x0, y: c0.y1 }, b: { x: c0.x0, y: c0.y0 }, d: -10 * mm, capa: 'cotas' });
   E.push(...ejesPlanta(ejesDe(p), c0, mm, 20 * mm));
-  E.push({ t: 'nivel', p: puntoLibre(sil, [], { x: c0.x0 + (c0.x1 - c0.x0) * 0.25, y: c0.y0 + (c0.y1 - c0.y0) * 0.75 }), valor: top, capa: 'cotas', nombre: 'Azotea' });
+  // el nivel de la azotea donde no lo pisen las flechas ni la sala de máquinas
+  const estorbos = E.filter(e => e.t === 'linea' || (e.t === 'area' && e.relleno === 'claro')).map(e => (e.t === 'linea' ? [e.a, e.b] : (e as { pts: P[] }).pts));
+  E.push({ t: 'nivel', p: puntoLibre(sil, estorbos, { x: c0.x0 + (c0.x1 - c0.x0) * 0.25, y: c0.y0 + (c0.y1 - c0.y0) * 0.75 }), valor: top, capa: 'cotas', nombre: 'Azotea' });
+  if (notaQuinta) E.push({ t: 'texto', p: { x: c0.x0, y: c0.y0 - 30 * mm }, s: notaQuinta, alto: 2.2, capa: 'textos' });
   return { titulo: 'Quinta fachada', sub: 'Planta de techos: la torre vista desde arriba', entidades: E, escala: esc, norte: 90, clase: 'techos' };
 }
 
@@ -612,17 +735,19 @@ export function plantaCimientos(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
   E.push(...cadena([pl[0].x, Math.min(...bx), Math.max(...bx), pl[1].x], pl[0].y, 'x', -7 * mm, 0.05), ...cadena([pl[0].y, Math.min(...by), Math.max(...by), pl[2].y], pl[0].x, 'y', 7 * mm, 0.05));
   E.push({ t: 'cota', a: { x: pl[0].x, y: pl[0].y }, b: { x: pl[1].x, y: pl[1].y }, d: -14 * mm, capa: 'cotas' }, { t: 'cota', a: { x: pl[3].x, y: pl[3].y }, b: { x: pl[0].x, y: pl[0].y }, d: -14 * mm, capa: 'cotas' });
   E.push(...ejesPlanta(ejesDe(p), c0, mm, 22 * mm));
-  E.push(...marcasCorte(c0, mm, 26 * mm));
+  E.push(...marcasCorte(c0, mm, 26 * mm, o.cortes ?? cortesConLetra(p)));
   // las notas, debajo del dibujo (afuera de la platea, legibles)
   const yN = c0.y0 - 42 * mm;
   [`PLATEA DE FUNDACIÓN DE HORMIGÓN ARMADO ${fm(fu.a1)} × ${fm(fu.b1)} m`,
     `Tensión admisible del suelo: ${String(fu.sigmaAdm ?? 2.5).replace('.', ',')} kg/cm² (estudio de suelos) · espesor y armadura según el cálculo`,
-    'Pilotes o vigas de fundación, si hicieran falta, según el estudio de suelos · ver cortes A-A y B-B'].forEach((t, k) => E.push({ t: 'texto', p: { x: c0.x0, y: yN - k * 4.5 * mm }, s: t, alto: k ? 2.5 : 3.2, capa: 'textos', negrita: !k }));
+    `Pilotes o vigas de fundación, si hicieran falta, según el estudio de suelos · ver cortes ${(o.cortes ?? cortesConLetra(p)).map(x => `${x.letra}-${x.letra}`).join(' y ')}`].forEach((t, k) => E.push({ t: 'texto', p: { x: c0.x0, y: yN - k * 4.5 * mm }, s: t, alto: k ? 2.5 : 3.2, capa: 'textos', negrita: !k }));
   E.push({ t: 'nivel', p: puntoLibre(pl, arr.map(s => s.pts), { x: c0.x0 + (c0.x1 - c0.x0) * 0.2, y: c0.y0 + (c0.y1 - c0.y0) * 0.2 }), valor: fondo - TERM, capa: 'cotas', nombre: 'Sup. platea' });
   return { titulo: 'Planta de cimientos', sub: `Platea con el arranque de muros y columnas · fondo de platea ${fm(fondo - TERM - PLATEA)} m (espesor dibujado ${fm(PLATEA)} m, s/cálculo)`, entidades: E, escala: esc, norte: 90, clase: 'cimientos' };
 }
 
 // ------------------------------------------------------------------ el juego de planos
+/** lo que se puede cambiar de un dibujo en el editor de láminas */
+export interface AjusteDibujo { quitar?: boolean; titulo?: string; escala?: number | null }
 export interface PedidoPlanos {
   plantas: boolean; cortes: boolean; vistas: boolean; quinta: boolean; cimientos: boolean;
   /** corte de fachada con detalle constructivo (escala de detalle) y sus detalles ampliados */
@@ -630,15 +755,25 @@ export interface PedidoPlanos {
   /** escala fija (1:n) para todos; vacío: la que entra, la misma para todos los dibujos de un tipo */
   escala?: number | null;
   relleno?: 'rayado' | 'macizo';
+  /** los cortes generales (dirección y posición); vacío: por x = 0 e y = 0 */
+  cortesDef?: CorteDef[] | null;
+  /** interrumpir los pisos tipo en cortes y vistas (torres altas en hojas chicas) */
+  interrumpir?: boolean;
+  /** qué vistas (vacío: las cuatro) */
+  lados?: Lado[] | null;
+  /** ajustes de cada dibujo, por su título de siempre: sacarlo, otro título, otra escala */
+  ajustes?: Record<string, AjusteDibujo> | null;
 }
 /** los dibujos pedidos como funciones de la escala (se arman a la escala final, así textos y cotas quedan bien) */
 export function dibujosPedidos(p: Proyecto, q: PedidoPlanos, exo?: BarraExo[] | null): { clase: string; hacer: (esc: number) => Dibujo }[] {
-  const out: { clase: string; hacer: (esc: number) => Dibujo }[] = [], o = (esc: number): OpcionesPlano => ({ escala: esc, relleno: q.relleno, exo });
+  const cs = cortesConLetra(p, q.cortesDef?.length ? q.cortesDef : CORTES_POR_DEFECTO);
+  const out: { clase: string; hacer: (esc: number) => Dibujo }[] = [], o = (esc: number): OpcionesPlano => ({ escala: esc, relleno: q.relleno, exo, cortes: cs });
   if (q.plantas) gruposDePlantas(p).forEach(g => out.push({ clase: 'planta', hacer: esc => plantaArq(p, g.i, g.nombre, o(esc)) }));
   if (q.cimientos) out.push({ clase: 'planta', hacer: esc => plantaCimientos(p, o(esc)) });
   if (q.quinta) out.push({ clase: 'planta', hacer: esc => quintaFachada(p, o(esc)) });
-  if (q.cortes) { out.push({ clase: 'corte', hacer: esc => corteArq(p, 'x', 0, 'Corte A-A', o(esc)) }); out.push({ clase: 'corte', hacer: esc => corteArq(p, 'y', 0, 'Corte B-B', o(esc)) }); }
-  if (q.vistas) (['sur', 'norte', 'este', 'oeste'] as Lado[]).forEach(l => out.push({ clase: 'corte', hacer: esc => vistaArq(p, l, o(esc)) }));
+  const tr = q.interrumpir ? tramoInterrumpido(p) : null, corta = (d: Dibujo) => (tr ? interrumpir(d, tr.zA, tr.zB) : d);
+  if (q.cortes) cs.forEach(k => out.push({ clase: 'corte', hacer: esc => corta(corteArq(p, k.eje, k.c, `Corte ${k.letra}-${k.letra}`, o(esc))) }));
+  if (q.vistas) (q.lados?.length ? q.lados : (['sur', 'norte', 'este', 'oeste'] as Lado[])).forEach(l => out.push({ clase: 'corte', hacer: esc => corta(vistaArq(p, l, o(esc))) }));
   if (q.fachada) {
     out.push({ clase: 'detalle', hacer: esc => corteFachada(p, { escala: esc }) });
     (['umbral', 'dintel', 'parapeto'] as const).forEach(cual => out.push({ clase: 'ampliado', hacer: esc => corteFachada(p, { escala: esc, ampliado: cual }) }));
@@ -650,7 +785,7 @@ export function dibujosPedidos(p: Proyecto, q: PedidoPlanos, exo?: BarraExo[] | 
  * cada clase se busca la primera escala de la serie en la que todos sus dibujos, armados a esa escala, entran en la
  * hoja. El detalle va de 1:20 a 1:50 y los ampliados de 1:5 a 1:10; la escala fija de los planos no manda sobre ellos.
  */
-export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo) => number, exo?: BarraExo[] | null): { dibujo: Dibujo; escala: number }[] {
+export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo) => number, exo?: BarraExo[] | null): { dibujo: Dibujo; escala: number; clave: string }[] {
   const ds = dibujosPedidos(p, q, exo);
   const porClase = new Map<string, number>();
   [...new Set(ds.map(x => x.clase))].forEach(cl => {
@@ -660,7 +795,16 @@ export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo)
     const e = serie.find(e => xs.every(x => escalaDe(x.hacer(e)) <= e)) ?? serie[serie.length - 1];
     porClase.set(cl, e);
   });
-  return ds.map(x => { const e = porClase.get(x.clase) ?? 100; return { dibujo: x.hacer(e), escala: e }; });
+  const out: { dibujo: Dibujo; escala: number; clave: string }[] = [];
+  ds.forEach(x => {
+    let e = porClase.get(x.clase) ?? 100, d = x.hacer(e);
+    const clave = d.titulo, aj = q.ajustes?.[clave];
+    if (aj?.quitar) return;
+    if (aj?.escala && aj.escala !== e) { e = aj.escala; d = x.hacer(e); }
+    if (aj?.titulo?.trim()) d = { ...d, titulo: aj.titulo.trim() };
+    out.push({ dibujo: d, escala: e, clave });
+  });
+  return out;
 }
 /** compatibilidad: los dibujos a 1:100 */
 export function juegoDePlanos(p: Proyecto, q: PedidoPlanos): Dibujo[] { return dibujosPedidos(p, q).map(x => x.hacer(q.escala ?? 100)); }

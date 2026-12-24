@@ -477,7 +477,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const mat = anillo ? matAnillo : new THREE.MeshStandardMaterial({ color: colorEsfuerzo(acero, cT, cC, N[i], Nmax), roughness: 0.45, metalness: 0.3 });
       const m = cilindro(b.a, b.b, radioBarra(anillo ? 'anillo' : 'diagonal', anillo ? def.viga?.b : def.diagonal?.b), mat);
       if (!m) return;
-      nombrarBarra(m, b.clase, cuenta);
+      nombrarBarra(m, b.clase, cuenta); m.userData.N = N[i];
       grupo.add(m);
     });
   }
@@ -497,7 +497,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const mat = b.N === undefined ? matGris : new THREE.MeshStandardMaterial({ color: colorEsfuerzo(acero, cT, cC, b.N, bm.Nmax), roughness: 0.45, metalness: 0.3 });
       const m = cilindro(b.a, b.b, radioBarra(b.clase, b.lado), mat);
       if (!m) return;
-      nombrarBarra(m, b.clase, cuenta);
+      nombrarBarra(m, b.clase, cuenta); if (b.N !== undefined) m.userData.N = b.N;
       grupo.add(m);
     });
     return true;
@@ -557,6 +557,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         m.position.copy(A.clone().add(Bv).multiplyScalar(0.5));
         m.quaternion.setFromUnitVectors(eje, Bv.clone().sub(A).normalize());
         nombrarBarra(m, e.clase, cuenta, ` (cara ${dir === 'A' ? 'x' : 'y'}${c.t < 0 ? '−' : '+'})`);
+        if (activa) m.userData.N = e.N;   // (el esfuerzo con el viento elegido, para los planos del exo)
         grupo.add(m);
         const zPBexo = d.r.zs[0];
         if (e.clase === 'columna' && zFundExo < zPBexo - 0.05) {

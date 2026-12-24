@@ -64,9 +64,11 @@ export type Entidad =
   | { t: 'area'; pts: P[]; huecos?: P[][]; relleno: Relleno; capa: NombreCapa; borde?: boolean; color?: Color }
   | { t: 'circulo'; c: P; r: number; capa: NombreCapa; relleno?: Relleno; color?: Color }
   /** texto: alto en el papel (mm), así se lee igual a cualquier escala */
-  | { t: 'texto'; p: P; s: string; alto: number; capa: NombreCapa; ancla?: 'inicio' | 'medio' | 'fin'; rot?: number; negrita?: boolean }
+  | { t: 'texto'; p: P; s: string; alto: number; capa: NombreCapa; ancla?: 'inicio' | 'medio' | 'fin'; rot?: number; negrita?: boolean; /** fondo blanco detrás (se lee sobre rayados) */ fondo?: boolean }
   /** cota alineada de a a b, corrida «d» (m) hacia su izquierda; el texto es la medida en metros */
   | { t: 'cota'; a: P; b: P; d: number; capa: NombreCapa; texto?: string }
+  /** una imagen (el 3D sombreado o en color, debajo de las líneas): JPEG en base64, ocupa el rectángulo de p0 a p1 */
+  | { t: 'imagen'; p0: P; p1: P; jpeg: string; ancho: number; alto: number; capa: NombreCapa }
   /** nivel: el triángulo con la cota (+3,50) en el punto p */
   | { t: 'nivel'; p: P; valor: number; capa: NombreCapa; lado?: 'izq' | 'der'; nombre?: string };
 
@@ -103,6 +105,7 @@ export function cajaDibujo(d: Dibujo): { x0: number; y0: number; x1: number; y1:
       if (rot) { pt({ x: e.p.x - h, y: e.p.y + x0t }); pt({ x: e.p.x + h, y: e.p.y + x0t + w }); }
       else { pt({ x: e.p.x + x0t, y: e.p.y }); pt({ x: e.p.x + x0t + w, y: e.p.y + h }); }
     }
+    else if (e.t === 'imagen') { pt(e.p0); pt(e.p1); }
     else if (e.t === 'nivel') { const k = (d.escala ?? 100) / 1000; pt(e.p); pt({ x: e.p.x + (e.lado === 'izq' ? -1 : 1) * (e.nombre ? 26 : 18) * k, y: e.p.y + 3.5 * k }); }
     else if (e.t === 'cota') { const L = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y) || 1, nx = -(e.b.y - e.a.y) / L, ny = (e.b.x - e.a.x) / L; pt(e.a); pt(e.b); pt({ x: e.a.x + nx * e.d, y: e.a.y + ny * e.d }); pt({ x: e.b.x + nx * e.d, y: e.b.y + ny * e.d }); }
   });

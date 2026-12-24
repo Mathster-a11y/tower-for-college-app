@@ -395,32 +395,38 @@ export function corteFachada(p: Proyecto, o: { escala?: number; ampliado?: Ampli
   const prioridad = (r: typeof ordenadas[0]) => (r.p.y >= yTipo[0] && r.p.y <= yTipo[1] ? 0 : 1);
   [...ordenadas].sort((a, b) => prioridad(a) - prioridad(b) || a.p.y - b.p.y).forEach(r => { if (!vistas.has(r.n)) { vistas.add(r.n); finales.push(r); } });
   finales.sort((a, b) => a.p.y - b.p.y);
-  let yUlt = -Infinity;
-  finales.forEach(r => {
-    const yb = Math.max(r.p.y, yUlt + 2 * rb + 1.2 * mm); yUlt = yb;
-    E.push({ t: 'circulo', c: { x: r.p.x, y: r.p.y }, r: 0.6 * mm, capa: 'textos', relleno: 'macizo' });
-    E.push({ t: 'poli', pts: [r.p, { x: xB - rb - 6 * mm, y: yb }, { x: xB - rb, y: yb }], cerrada: false, capa: 'cotas' });
-    E.push({ t: 'circulo', c: { x: xB, y: yb }, r: rb, capa: 'textos' });
-    E.push({ t: 'texto', p: { x: xB, y: yb - 1.1 * mm }, s: String(r.n), alto: 2.5, capa: 'textos', ancla: 'medio' });
+  // dos columnas de burbujas: lo del interior (pisos, cielorrasos, losas) a la izquierda, afuera de las cotas; lo de
+  // la fachada a la derecha. Así las líneas de referencia no se cruzan en abanico.
+  const xBi = XI - 0.45 - 12 * mm;
+  (['izq', 'der'] as const).forEach(lado => {
+    let yUlt = -Infinity;
+    finales.filter(r => (lado === 'izq') === (r.p.x < -0.9)).forEach(r => {
+      const xb = lado === 'der' ? xB : xBi, s2 = lado === 'der' ? -1 : 1;
+      const yb = Math.max(r.p.y, yUlt + 2 * rb + 1.2 * mm); yUlt = yb;
+      E.push({ t: 'circulo', c: { x: r.p.x, y: r.p.y }, r: 0.6 * mm, capa: 'textos', relleno: 'macizo' });
+      E.push({ t: 'poli', pts: [r.p, { x: xb + s2 * (rb + 6 * mm), y: yb }, { x: xb + s2 * rb, y: yb }], cerrada: false, capa: 'cotas' });
+      E.push({ t: 'circulo', c: { x: xb, y: yb }, r: rb, capa: 'textos' });
+      E.push({ t: 'texto', p: { x: xb, y: yb - 1.1 * mm }, s: String(r.n), alto: 2.5, capa: 'textos', ancla: 'medio' });
+    });
   });
   // la tabla de referencias, a la derecha de las burbujas, arriba
-  const yTop = y0 - G, xT = xB + rb + 6 * mm, paso = 3.9 * mm;
+  const yTop = y0 - G, xT = xB + rb + 6 * mm, paso = 3.4 * mm;
   E.push({ t: 'texto', p: { x: xT, y: yTop - 4 * mm }, s: 'REFERENCIAS', alto: 3.5, capa: 'textos', negrita: true });
   let renglon = 0;
   textos.forEach((s, k) => {
     // los textos largos se parten en renglones de ~72 caracteres
     const ren: string[] = []; let lin = '';
-    s.split(' ').forEach(w => { if ((lin + ' ' + w).trim().length > 50) { ren.push(lin.trim()); lin = w; } else lin += ' ' + w; }); if (lin.trim()) ren.push(lin.trim());
+    s.split(' ').forEach(w => { if ((lin + ' ' + w).trim().length > 48) { ren.push(lin.trim()); lin = w; } else lin += ' ' + w; }); if (lin.trim()) ren.push(lin.trim());
     const yk = yTop - 10 * mm - renglon * paso;
     E.push({ t: 'texto', p: { x: xT + 4 * mm, y: yk }, s: `${k + 1}`, alto: 2.5, capa: 'textos', ancla: 'fin', negrita: true });
-    ren.forEach((t, j) => E.push({ t: 'texto', p: { x: xT + 6 * mm, y: yk - j * paso }, s: t, alto: 2.2, capa: 'textos' }));
+    ren.forEach((t, j) => E.push({ t: 'texto', p: { x: xT + 6 * mm, y: yk - j * paso }, s: t, alto: 2, capa: 'textos' }));
     renglon += ren.length + 0.3;
   });
   ['Medidas en metros. Lo que el modelo no define', '(terminaciones, cubierta, cielorraso, platea)', 'va con medidas habituales.', 'Tramos de abajo hacia arriba: arranque,', 'piso tipo y coronamiento.']
     .forEach((t, k) => E.push({ t: 'texto', p: { x: xT, y: yTop - 12 * mm - (renglon + 1 + k * 0.9) * paso }, s: t, alto: 2, capa: 'textos' }));
   // rótulos de cada tramo
   void tramos;
-  return { titulo: 'Corte de fachada', sub: `Detalle constructivo por la fachada sur (CF en la planta tipo y en el corte B-B) · piso tipo: ${nombreCorto(p.niveles[iTipo].nombre, 14)}`, entidades: E, escala: esc, norte: null, clase: 'detalle' };
+  return { titulo: 'Corte de fachada', sub: `Detalle constructivo por la fachada sur (CF en la planta tipo y en el corte por x = 0) · piso tipo: ${nombreCorto(p.niveles[iTipo].nombre, 14)}`, entidades: E, escala: esc, norte: null, clase: 'detalle' };
 }
 
 /**

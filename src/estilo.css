@@ -2687,3 +2687,27 @@ dialog.tarjeta.planos-dialogo { display: block; width: min(620px, 94vw); max-hei
 .planos-dialogo .campo-linea { flex-wrap: nowrap; }
 .planos-dialogo .campo-linea input[type=checkbox] { width: auto; flex: 0 0 auto; margin: 0 4px 0 0; }
 .planos-dialogo .campo-linea .nota-chica { flex: 1 1 auto; margin: 0; }
+
+/* Exportar → Planos de arquitectura: el editor de láminas (opciones a la izquierda, vista previa a la derecha) */
+dialog.tarjeta.planos-dialogo.planos-editor, dialog.tarjeta.planos-dialogo.planos-editor[open] { display: block; width: min(1240px, 97vw); max-width: 97vw; max-height: 94vh; }
+.planos-editor .tarjeta-botones { flex-wrap: wrap; }
+.planos-editor .pe-opciones select { max-width: 100%; }
+.planos-editor .pe-cuerpo { display: grid; grid-template-columns: minmax(330px, 420px) 1fr; gap: 14px; align-items: start; }
+.planos-editor .pe-opciones { max-height: 70vh; overflow: auto; padding-right: 4px; }
+.planos-editor .pe-seccion { border: 1px solid var(--linea, #d8dde2); border-radius: 6px; margin: 0 0 8px; padding: 4px 10px 8px; }
+.planos-editor .pe-seccion > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.planos-editor .pe-seccion > * + * { margin-top: 5px; }
+.planos-editor .pe-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.planos-editor .pe-cortes { margin-left: 22px; display: grid; gap: 4px; }
+.planos-editor .pe-dibujo input[type=text] { flex: 1 1 180px; min-width: 0; }
+.planos-editor .pe-previa { min-width: 0; display: grid; gap: 6px; }
+.planos-editor .pe-grande { border: 1px solid var(--linea, #d8dde2); background: #fff; max-width: 100%; }
+.planos-editor .pe-tira { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.planos-editor .pe-mini { padding: 2px; display: grid; justify-items: center; gap: 2px; border: 1px solid var(--linea, #d8dde2); background: #fff; }
+.planos-editor .pe-mini[aria-selected=true] { outline: 2px solid var(--acento, #1f6feb); outline-offset: 1px; }
+.planos-editor .pe-mini span { font-size: 11px; }
+@media (max-width: 860px) { .planos-editor .pe-cuerpo { grid-template-columns: 1fr; } .planos-editor .pe-opciones { max-height: none; } }
+.planos-editor input[type=checkbox] { width: auto; margin: 0 4px 0 0; flex: 0 0 auto; }
+.planos-editor .pe-dibujo { flex-wrap: nowrap; }
+.planos-editor .pe-dibujo input[type=text] { margin-top: 0; }
+.planos-editor .pe-dibujo select { flex: 0 0 auto; }

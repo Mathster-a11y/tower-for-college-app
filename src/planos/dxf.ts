@@ -79,3 +79,55 @@ export function dxfDeDibujos(dibujos: Dibujo[], escala = 100): string {
   g(0, 'ENDSEC'); g(0, 'EOF');
   return L.join('\r\n') + '\r\n';
 }
+
+/** el color de AutoCAD (ACI) más parecido a un #rrggbb (rojo, amarillo, verde, cian, azul, magenta, blanco y grises) */
+function aciDe(hex: string): number {
+  const r = parseInt(hex.slice(1, 3), 16), gg = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  const tabla: [number, number, number, number][] = [[1, 255, 0, 0], [2, 255, 255, 0], [3, 0, 255, 0], [4, 0, 255, 255], [5, 0, 0, 255], [6, 255, 0, 255], [7, 0, 0, 0], [8, 128, 128, 128], [9, 192, 192, 192], [30, 255, 127, 0], [150, 0, 127, 255], [12, 189, 0, 0]];
+  return tabla.reduce((m, t) => ((t[1] - r) ** 2 + (t[2] - gg) ** 2 + (t[3] - b) ** 2 < (m[1] - r) ** 2 + (m[2] - gg) ** 2 + (m[3] - b) ** 2 ? t : m))[0];
+}
+/**
+ * DXF de las láminas tal como salen en el PDF (en mm del papel, 1 unidad = 1 mm): cada lámina con su recuadro, rótulo
+ * y dibujos en su lugar, una al lado de la otra. Una capa por grosor de línea (P-070 = 0,70 mm…, para la tabla de
+ * ploteo), TEXT para los textos y SOLID para los rellenos oscuros y los de color (los esfuerzos del exo).
+ */
+export function dxfDeHojas(hojas: import('./lamina').Hoja[]): string {
+  const L: string[] = [];
+  const g = (codigo: number, valor: string | number) => { L.push(String(codigo), typeof valor === 'number' ? f(valor) : valor); };
+  const capaG = (gr: number) => `P-${String(Math.round(gr * 100)).padStart(3, '0')}`;
+  const grosores = [...new Set(hojas.flatMap(h => h.prims.filter(p => p.t === 'trazo').map(p => (p as { grosor: number }).grosor)))].sort((a, b) => a - b);
+  const aciGrosor = (gr: number) => (gr >= 0.7 ? 1 : gr >= 0.5 ? 2 : gr >= 0.35 ? 4 : gr >= 0.25 ? 3 : gr >= 0.18 ? 6 : 8);
+  g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$INSUNITS'); g(70, '4'); g(0, 'ENDSEC');
+  g(0, 'SECTION'); g(2, 'TABLES');
+  g(0, 'TABLE'); g(2, 'LTYPE'); g(70, '3');
+  const ltype = (nombre: string, desc: string, pat: number[]) => { g(0, 'LTYPE'); g(2, nombre); g(70, '0'); g(3, desc); g(72, '65'); g(73, String(pat.length)); g(40, pat.reduce((s, x) => s + Math.abs(x), 0)); pat.forEach(x => g(49, x)); };
+  ltype('CONTINUOUS', 'Continua', []); ltype('DASHED', 'Trazos', [3, -1.5]); ltype('DASHDOT', 'Trazo y punto', [8, -1.2, 0, -1.2]);
+  g(0, 'ENDTAB');
+  g(0, 'TABLE'); g(2, 'LAYER'); g(70, String(grosores.length + 2));
+  grosores.forEach(gr => { g(0, 'LAYER'); g(2, capaG(gr)); g(70, '0'); g(62, String(aciGrosor(gr))); g(6, 'CONTINUOUS'); });
+  [['TEXTOS', 7], ['RELLENOS', 8]].forEach(([n, c]) => { g(0, 'LAYER'); g(2, String(n)); g(70, '0'); g(62, String(c)); g(6, 'CONTINUOUS'); });
+  g(0, 'ENDTAB'); g(0, 'ENDSEC');
+  g(0, 'SECTION'); g(2, 'ENTITIES');
+  let ox = 0;
+  hojas.forEach(h => {
+    const T = (q: P): P => ({ x: q.x + ox, y: q.y });
+    h.prims.forEach(pr => {
+      if (pr.t === 'trazo') {
+        const c = capaG(pr.grosor), lt = pr.tipo === 'trazos' ? 'DASHED' : pr.tipo === 'trazo-punto' ? 'DASHDOT' : null;
+        g(0, 'POLYLINE'); g(8, c); if (lt) g(6, lt); if (pr.rgb) g(62, String(aciDe(pr.rgb))); g(66, '1'); g(10, 0); g(20, 0); g(30, 0); g(70, pr.cerrado ? '1' : '0');
+        pr.pts.forEach(q => { const t = T(q); g(0, 'VERTEX'); g(8, c); g(10, t.x); g(20, t.y); g(30, 0); });
+        g(0, 'SEQEND'); g(8, c);
+      } else if (pr.t === 'relleno') {
+        if (!pr.rgb && pr.gris > 0.5) return;                // los grises claros (vidrio, fondos) no van: el CAD los rellena feo
+        triangular(limpiar(pr.pts)).forEach(([a, b, cc]) => { const A = T(a), B = T(b), C = T(cc); g(0, 'SOLID'); g(8, 'RELLENOS'); g(62, String(pr.rgb ? aciDe(pr.rgb) : 250)); g(10, A.x); g(20, A.y); g(30, 0); g(11, B.x); g(21, B.y); g(31, 0); g(12, C.x); g(22, C.y); g(32, 0); g(13, C.x); g(23, C.y); g(33, 0); });
+      } else if (pr.t === 'imagen') { /* las imágenes no van al DXF (las líneas sí) */ } else {
+        const t = T(pr.p);
+        g(0, 'TEXT'); g(8, 'TEXTOS'); g(10, t.x); g(20, t.y); g(30, 0); g(40, pr.alto); g(1, pr.s.replace(/−/g, '-')); if (pr.rot) g(50, pr.rot);
+        if (pr.ancla !== 'inicio') { g(72, pr.ancla === 'medio' ? '1' : '2'); g(11, t.x); g(21, t.y); g(31, 0); }
+      }
+    });
+    ox += h.ancho + 50;
+  });
+  g(0, 'ENDSEC'); g(0, 'EOF');
+  return L.join('\n');
+}

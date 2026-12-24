@@ -26,7 +26,8 @@ function winAnsi(s0: string): string {
 
 /** «#rrggbb» a «r g b» (0 a 1) */
 const rgb = (h: string) => [1, 3, 5].map(i => n2(parseInt(h.slice(i, i + 2), 16) / 255)).join(' ');
-function trazos(p: Prim): string {
+function trazos(p: Prim, img = ''): string {
+  if (p.t === 'imagen') return `q\n${n2((p.p1.x - p.p0.x) * PT)} 0 0 ${n2((p.p1.y - p.p0.y) * PT)} ${n2(p.p0.x * PT)} ${n2(p.p0.y * PT)} cm\n/${img} Do\nQ`;
   if (p.t === 'relleno') {
     const anillo = (q: { x: number; y: number }[]) => q.map((v, i) => `${n2(v.x * PT)} ${n2(v.y * PT)} ${i ? 'l' : 'm'}`).join('\n') + '\nh';
     return `${p.rgb ? rgb(p.rgb) + ' rg' : n2(p.gris) + ' g'}\n${[p.pts, ...(p.huecos ?? [])].map(anillo).join('\n')}\nf*`;
@@ -53,9 +54,17 @@ export function pdfDeHojas(hojas: Hoja[], titulo = 'Planos'): Uint8Array {
   const idPaginas = nuevo('');                         // se completa al final
   const kids: number[] = [];
   hojas.forEach(h => {
-    const cont = '1 J 1 j\n' + h.prims.map(trazos).join('\n');
+    // las imágenes (JPEG tal cual: DCTDecode), una XObject por imagen
+    const imgs: string[] = [];
+    const cont = '1 J 1 j\n' + h.prims.map(p => {
+      if (p.t !== 'imagen') return trazos(p);
+      const bin = atob(p.jpeg), nom = `Im${imgs.length + 1}`;
+      const id = nuevo(`<< /Type /XObject /Subtype /Image /Width ${p.ancho} /Height ${p.alto} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bin.length} >>\nstream\n${bin}\nendstream`);
+      imgs.push(`/${nom} ${id} 0 R`);
+      return trazos(p, nom);
+    }).join('\n');
     const idC = nuevo(`<< /Length ${cont.length} >>\nstream\n${cont}\nendstream`);
-    kids.push(nuevo(`<< /Type /Page /Parent ${idPaginas} 0 R /MediaBox [0 0 ${n2(h.ancho * PT)} ${n2(h.alto * PT)}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${idC} 0 R >>`));
+    kids.push(nuevo(`<< /Type /Page /Parent ${idPaginas} 0 R /MediaBox [0 0 ${n2(h.ancho * PT)} ${n2(h.alto * PT)}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${imgs.length ? ` /XObject << ${imgs.join(' ')} >>` : ''} >> /Contents ${idC} 0 R >>`));
   });
   objs[idPaginas - 1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
   const cat = nuevo(`<< /Type /Catalog /Pages ${idPaginas} 0 R /ViewerPreferences << /PrintScaling /None >> >>`);

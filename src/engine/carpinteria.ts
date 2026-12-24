@@ -25,6 +25,9 @@ export interface TramoCarpinteria {
   /** por el borde exterior: la piel cierra en línea recta los entrantes de la losa (pozos, balcones, terrazas) cuya boca
    *  mide hasta estos metros; los más anchos (una planta en L o en U) los sigue (vacío o 0 = sigue todo el borde) */
   entrantes?: number | null;
+  /** en un retiro (el piso de arriba más chico o más grande en más de 1 m): el vidrio vertical en el borde de la losa más chica
+   *  (vacío, como en una torre escalonada) o inclinado de una losa a la otra */
+  enRetiros?: 'vertical' | 'inclinada' | null;
 }
 export const esPlana = (t: TramoCarpinteria | null | undefined) => t?.forma === 'plana';
 export const NOMBRE_MODO: Record<ModoCarpinteria, string> = { sin: 'Sin carpintería', losa: 'Por piso (de losa a losa)', continua: 'Envolvente (sigue la superficie)' };
@@ -298,6 +301,21 @@ function anillosPoligonales(cs: Punto[][]): Punto[][] | null {
   });
   return out;
 }
+/**
+ * ¿entre el anillo j y el j+1 hay un retiro (escalón aislado)? Sí si saltan más de 1 m, la torre sigue igual abajo y
+ * arriba del salto, es un piso común (no un nivel de varios pisos ni de más de 6 m, como la corona a 45° del Citicorp),
+ * no hay planos de corte (una pendiente buscada) y el tramo no pide la piel inclinada
+ */
+function esRetiroAislado(p: Proyecto, rs: Punto[][], j: number, z0: number, z1: number, iNivel: number): boolean {
+  if ((p.planosCorte ?? []).length > 0 || z1 - z0 > 6 || (p.niveles[iNivel].pisos ?? 1) > 1 || tramoEn(p, z0)?.enRetiros === 'inclinada') return false;
+  const igual = (u: Punto[] | undefined, v: Punto[] | undefined) => !u || !v || !esRetiro(u, v, 0.05);
+  return esRetiro(rs[j], rs[j + 1]) && igual(rs[j - 1], rs[j]) && igual(rs[j + 1], rs[j + 2]);
+}
+/** dos losas seguidas forman un retiro si algún punto de una queda a más de 1 m de la otra (un ahusado se mueve menos) */
+export function esRetiro(A: Punto[], B: Punto[], umbral = 1): boolean {
+  const lejos = (P: Punto[], Q: Punto[]) => P.some(q => cercano(q, Q).d > umbral);
+  return lejos(A, B) || lejos(B, A);
+}
 function mejorUnion(A: Punto[], B: Punto[], z0: number, z1: number): [Punto[], Punto[]] {
   const cerca = parear(A, B);
   const vv = anillosPoligonales([A, B]);
@@ -351,6 +369,12 @@ export function bandasFachada(p: Proyecto, _preparar?: unknown): BandaFachada[] 
         const z0 = nivs[k + j].n.cota, z1 = nivs[k + j + 1].n.cota;
         // vértice con vértice si los dos pisos tienen los mismos lados (torre ahusada, con perfil, recortada sin
         // cambiar de lados); si no, por cercanía. Se queda la unión con menos caras alabeadas.
+        // un retiro (no un ahusado): el vidrio va vertical en el borde de la losa más chica, que toca las dos losas
+        if (esRetiroAislado(p, rs, j, z0, z1, nivs[k + j].i)) {
+          const chico = Math.abs(area(rs[j + 1])) < Math.abs(area(rs[j])) ? rs[j + 1] : rs[j];
+          out.push({ z0, z1, modo: 'continua', a: chico, b: chico, plana: true, ...losaDe(k + j) });
+          continue;
+        }
         const [a, b] = mejorUnion(rs[j], rs[j + 1], z0, z1);
         out.push({ z0, z1, modo: 'continua', a, b, plana: true, ...losaDe(k + j) });
       }
@@ -358,6 +382,15 @@ export function bandasFachada(p: Proyecto, _preparar?: unknown): BandaFachada[] 
       // curva: los montantes arrancan en la losa de abajo y suben al punto más cercano de cada losa
       let pts = montantesAnillo(rs[0], { ...(p.paneleria ?? {}), modulo: mod }).map(t => enAnillo(rs[0], t));
       for (let j = 0; j + 1 < rs.length; j++) {
+        const z0 = nivs[k + j].n.cota, z1 = nivs[k + j + 1].n.cota;
+        if (esRetiroAislado(p, rs, j, z0, z1, nivs[k + j].i)) {
+          // un retiro: los montantes se reparten en el borde de la losa más chica y suben a plomo
+          const chico = Math.abs(area(rs[j + 1])) < Math.abs(area(rs[j])) ? rs[j + 1] : rs[j];
+          const q = montantesAnillo(chico, { ...(p.paneleria ?? {}), modulo: mod }).map(t => enAnillo(chico, t));
+          out.push({ z0, z1, modo: 'continua', a: q, b: q, montantes: true, ...losaDe(k + j) });
+          pts = chico === rs[j + 1] ? q : montantesAnillo(rs[j + 1], { ...(p.paneleria ?? {}), modulo: mod }).map(t => enAnillo(rs[j + 1], t));
+          continue;
+        }
         const sig = pts.map(q => cercano(q, rs[j + 1]));
         // sin cruces: los que se vuelven para atrás se sacan
         const keep: number[] = []; let ult = -Infinity; const n1 = rs[j + 1].length, t0 = sig[0]?.t ?? 0;

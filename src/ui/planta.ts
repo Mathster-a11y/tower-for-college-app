@@ -1002,7 +1002,13 @@ export function montarPlanta(cont: HTMLElement) {
           en.addEventListener('change', () => { const x = parseFloat(en.value.replace(',', '.')); ponerTramos(ts => { if (isFinite(x) && x > 0) ts[k].entrantes = x; else delete ts[k].entrantes; }); });
           const lEn = lab('por fuera: cierra entrantes de hasta ', en, ' m');
           lEn.title = 'Borde exterior: la piel no entra en los pozos, balcones ni terrazas cuya boca mide hasta estos metros (los cierra con un paño recto); los más anchos, como el brazo de una planta en L o en U, los sigue. Vacío: sigue todo el borde de la losa.';
-          fila.append(arriba, sm, ...(t.modo === 'sin' ? [] : [sf, lEn]));
+          // en los retiros (escalones de la torre): vidrio vertical en el borde de la losa chica o inclinado de losa a losa
+          const sr = document.createElement('div'); sr.className = 'seg chico forma-tramo'; sr.setAttribute('role', 'group'); sr.setAttribute('aria-label', 'En los retiros');
+          const enR = t.enRetiros === 'inclinada' ? 'inclinada' : 'vertical';
+          ([['vertical', 'Retiro vertical', 'En un escalón de la torre el vidrio va a plomo, en el borde de la losa más chica'], ['inclinada', 'Retiro inclinado', 'En un escalón de la torre el vidrio va inclinado de una losa a la otra']] as const).forEach(([v, nom, ti]) => {
+            const x = boton(nom, () => { if (v !== enR) ponerTramos(ts => { if (v === 'inclinada') ts[k].enRetiros = 'inclinada'; else delete ts[k].enRetiros; }); }, ti); x.setAttribute('aria-pressed', String(v === enR)); sr.append(x);
+          });
+          fila.append(arriba, sm, ...(t.modo === 'sin' ? [] : t.modo === 'continua' ? [sf, sr, lEn] : [sf, lEn]));
           segue.append(fila);
         });
         const ult = tramos[tramos.length - 1], sig = nivelesFach.find(x => x.cota > ult.desde + 1e-6);

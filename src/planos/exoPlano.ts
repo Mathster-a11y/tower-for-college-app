@@ -7,12 +7,12 @@ import type { Proyecto } from '../engine/modelo';
 import { TIPOS_EXO, propsSeccion, gammaExo, type Seccion } from '../engine/exo';
 import { plantaDeNivel, puntosSilueta } from '../engine/silueta';
 import { espesorLosaEn } from '../engine/losasTipo';
-import { corteArq, gruposDePlantas } from './generar';
+import { corteArq, gruposDePlantas, cortesConLetra, ejesDe } from './generar';
 import { fm, type Dibujo, type Entidad, type P } from './dibujo';
 
 export interface P3 { x: number; y: number; z: number }
 /** una barra del exo en coordenadas de la planta (x, y) y la altura z (m); r es el radio dibujado */
-export interface BarraExo { a: P3; b: P3; r: number; clase: 'columna' | 'diagonal' | 'viga' | 'anillo' | 'barra'; color?: string; nombre?: string }
+export interface BarraExo { a: P3; b: P3; r: number; clase: 'columna' | 'diagonal' | 'viga' | 'anillo' | 'barra'; color?: string; nombre?: string; /** esfuerzo normal con el viento elegido (t; + tracción) */ N?: number }
 type Ents = Entidad[];
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 const TERM = 0.12;
@@ -50,7 +50,7 @@ export function plantaExo(p: Proyecto, barras: BarraExo[], o: { escala?: number 
   const cx = sil.reduce((s, v) => s + v.x, 0) / sil.length, cy = sil.reduce((s, v) => s + v.y, 0) / sil.length;
   cortes.forEach(({ q, b }, k) => {
     const d = Math.hypot(q.x - cx, q.y - cy) || 1, ux = (q.x - cx) / d, uy = (q.y - cy) / d, off = Math.max(b.r, 0.08) + 4 * mm;
-    E.push({ t: 'texto', p: { x: q.x + ux * off, y: q.y + uy * off - 1 * mm }, s: `${vertical(b) ? 'C' : 'D'}${k + 1}`, alto: 2, capa: 'textos', ancla: 'medio' });
+    E.push({ t: 'texto', p: { x: q.x + ux * off, y: q.y + uy * off - 1.2 * mm }, s: `${vertical(b) ? 'C' : 'D'}${k + 1}`, alto: 2.6, capa: 'textos', ancla: 'medio', negrita: true, fondo: true });
   });
   // cotas: la separación de las barras a lo largo de las caras de abajo y de la izquierda, y el total
   const xs = cortes.filter(c => c.q.y < cy).map(c => c.q.x), ys = cortes.filter(c => c.q.x < cx).map(c => c.q.y);
@@ -58,6 +58,11 @@ export function plantaExo(p: Proyecto, barras: BarraExo[], o: { escala?: number 
   const cad = (vs: number[], dir: 'x' | 'y', d: number) => { const u = [...new Set(vs.map(v => Math.round(v * 100) / 100))].sort((a, b) => a - b); for (let k = 0; k + 1 < u.length; k++) if (u[k + 1] - u[k] > 0.3) E.push(dir === 'x' ? { t: 'cota', a: { x: u[k], y: y0 }, b: { x: u[k + 1], y: y0 }, d, capa: 'cotas' } : { t: 'cota', a: { x: x0, y: u[k + 1] }, b: { x: x0, y: u[k] }, d, capa: 'cotas' }); };
   cad(xs, 'x', -8 * mm); cad(ys, 'y', -8 * mm);
   E.push({ t: 'cota', a: { x: x0, y: y0 }, b: { x: x1, y: y0 }, d: -16 * mm, capa: 'cotas' }, { t: 'cota', a: { x: x0, y: y1 }, b: { x: x0, y: y0 }, d: -16 * mm, capa: 'cotas' });
+  // los ejes de la torre, para ubicar el exo
+  ejesDe(p).forEach(e => {
+    const [A, B] = e.dir === 'x' ? [{ x: e.v, y: y0 - 24 * mm }, { x: e.v, y: y1 + 8 * mm }] : [{ x: x0 - 24 * mm, y: e.v }, { x: x1 + 8 * mm, y: e.v }];
+    E.push({ t: 'linea', a: A, b: B, capa: 'ejes' }, { t: 'circulo', c: e.dir === 'x' ? { x: A.x, y: A.y - 3.5 * mm } : { x: A.x - 3.5 * mm, y: A.y }, r: 3.5 * mm, capa: 'ejes' }, { t: 'texto', p: e.dir === 'x' ? { x: A.x, y: A.y - 4.6 * mm } : { x: A.x - 3.5 * mm, y: A.y - 1.1 * mm }, s: e.nombre, alto: 3, capa: 'textos', ancla: 'medio', negrita: true });
+  });
   // la separación del exo a la fachada
   const sep = p.exo?.separacion ?? 0;
   if (sep > 0.05) E.push({ t: 'texto', p: { x: cx, y: y1 + 6 * mm }, s: `El exo va a ${fm(sep)} m por fuera de la fachada de PB`, alto: 2.2, capa: 'textos', ancla: 'medio' });
@@ -65,7 +70,7 @@ export function plantaExo(p: Proyecto, barras: BarraExo[], o: { escala?: number 
 }
 
 /** alzado de una cara del exo: las barras que miran al observador, las losas detrás, los niveles de los módulos */
-export function alzadoExo(p: Proyecto, barras: BarraExo[], lado: 'sur' | 'norte' | 'este' | 'oeste', o: { escala?: number; esfuerzos?: boolean } = {}): Dibujo {
+export function alzadoExo(p: Proyecto, barras: BarraExo[], lado: 'sur' | 'norte' | 'este' | 'oeste', o: { escala?: number; esfuerzos?: boolean; viento?: string } = {}): Dibujo {
   const esc = o.escala ?? 100, mm = esc / 1000, E: Ents = [];
   const cfg = { sur: { w: (q: P) => q.x, hx: 0, hy: -1 }, norte: { w: (q: P) => -q.x, hx: 0, hy: 1 }, este: { w: (q: P) => q.y, hx: 1, hy: 0 }, oeste: { w: (q: P) => -q.y, hx: -1, hy: 0 } }[lado];
   const s0 = puntosSilueta(plantaDeNivel(p, 0).silueta, 6), centro = s0.reduce((s, v) => ({ x: s.x + v.x / s0.length, y: s.y + v.y / s0.length }), { x: 0, y: 0 });
@@ -92,6 +97,15 @@ export function alzadoExo(p: Proyecto, barras: BarraExo[], lado: 'sur' | 'norte'
   const pies = [...new Set(delante.filter(b => Math.min(b.a.z, b.b.z) < 0.5 && !horizontal(b)).map(b => Math.round(cfg.w(b.a.z < b.b.z ? b.a : b.b) * 100) / 100))].sort((a, b) => a - b);
   for (let k = 0; k + 1 < pies.length; k++) if ((pies[k + 1] - pies[k]) / mm >= 6) E.push({ t: 'cota', a: { x: pies[k], y: -1.5 }, b: { x: pies[k + 1], y: -1.5 }, d: 0, capa: 'cotas' });
   if (o.esfuerzos) {
+    // los valores de N en las barras más cargadas (las 3 de más tracción y las 3 de más compresión de la cara)
+    const conN = delante.filter(b => typeof b.N === 'number');
+    [...conN].sort((a, b) => b.N! - a.N!).slice(0, 3).concat([...conN].sort((a, b) => a.N! - b.N!).slice(0, 3)).forEach(b => {
+      const m = { x: (cfg.w(b.a) + cfg.w(b.b)) / 2, y: (b.a.z + b.b.z) / 2 };
+      E.push({ t: 'texto', p: { x: m.x + Math.max(b.r, 0.08) + 1 * mm, y: m.y }, s: `${b.N! > 0 ? '+' : ''}${fm(b.N!)} t`, alto: 2.2, capa: 'textos', negrita: true, fondo: true, ...(b.color ? {} : {}) });
+    });
+    if (o.viento) E.push({ t: 'texto', p: { x: w0, y: top + 16 * mm }, s: `Con el viento ${o.viento} del cálculo · N en t (+ tracción, − compresión) en las barras más cargadas`, alto: 2.2, capa: 'textos' });
+  }
+  if (o.esfuerzos) {
     // la leyenda de colores (los mismos del 3D)
     const ly = top + 10 * mm, items: [string, string][] = [['#e24b4a', 'tracción (más intenso, más esfuerzo)'], ['#378add', 'compresión'], ['#6b7480', 'sin esfuerzo con este viento']];
     items.forEach(([c, t], k) => { const x = w0 + k * 55 * mm; E.push({ t: 'area', pts: rect(x, ly, x + 8 * mm, ly + 3 * mm), relleno: 'claro', capa: 'contorno', color: c }, { t: 'texto', p: { x: x + 10 * mm, y: ly + 0.5 * mm }, s: t, alto: 2.2, capa: 'textos' }); });
@@ -100,6 +114,14 @@ export function alzadoExo(p: Proyecto, barras: BarraExo[], lado: 'sur' | 'norte'
   return { titulo: o.esfuerzos ? `Esfuerzos del exo · cara ${nom}` : `Alzado del exoesqueleto · cara ${nom}`, sub: o.esfuerzos ? 'Esfuerzo normal de cada barra con el viento del cálculo, como en la Vista 3D' : 'Las barras de la cara que mira al observador; las losas, detrás', entidades: E, escala: esc, norte: null, clase: 'exo', ref: 0 };
 }
 
+/** las piezas de nudo a nudo: los tramos de una misma barra (alineados y seguidos) cuentan como una */
+function piezas(bs: BarraExo[]): number {
+  const k = (q: P3) => `${q.x.toFixed(2)},${q.y.toFixed(2)},${q.z.toFixed(2)}`, dir = (b: BarraExo) => { const L = largo(b) || 1; return [(b.b.x - b.a.x) / L, (b.b.y - b.a.y) / L, (b.b.z - b.a.z) / L]; };
+  const porPunto = new Map<string, BarraExo[]>();
+  bs.forEach(b => [b.a, b.b].forEach(q => { const kk = k(q); if (!porPunto.has(kk)) porPunto.set(kk, []); porPunto.get(kk)!.push(b); }));
+  // una pieza empieza en cada tramo que no sigue a otro alineado
+  return bs.filter(b => !(porPunto.get(k(b.a)) ?? []).some(o => o !== b && k(o.b) === k(b.a) && dir(o).every((v, i) => Math.abs(v - dir(b)[i]) < 0.01))).length;
+}
 /** el nudo típico (columna, diagonal y viga con su chapa de nudo) y la tabla de barras: secciones, cantidad, largo y peso */
 export function nudoYTabla(p: Proyecto, barras: BarraExo[], o: { escala?: number } = {}): Dibujo {
   const esc = o.escala ?? 20, mm = esc / 1000, E: Ents = [], def = p.exo;
@@ -122,24 +144,39 @@ export function nudoYTabla(p: Proyecto, barras: BarraExo[], o: { escala?: number
   ref({ x: col.b / 2 + L * 0.85, y: 0 }, `Viga / anillo ${mmS(vig)}`, 0);
   ref({ x: col.b / 2 + L * 0.8, y: vig.b / 2 + L * 0.8 }, `Diagonal ${mmS(dia)}`, vig.b / 2 + L * 0.85);
   ref({ x: col.b / 2 + g0 * 0.2, y: vig.b / 2 + g0 * 0.8 }, 'Chapa de nudo 25 mm soldada a la columna; bulones Ø 24 mm (s/cálculo)', vig.b / 2 + L * 0.45);
+  // el nudo de base: la columna sobre la platea con su placa de anclaje, pernos y mortero de nivelación
+  const xb0 = col.b / 2 + L + 0.4 * bMax + 0.4 + 2.2, yb0 = -L;
+  const placa = col.b + 0.3, ep = 0.05;
+  E.push({ t: 'area', pts: [{ x: xb0 - placa / 2 - 0.4, y: yb0 - 0.6 }, { x: xb0 + placa / 2 + 0.4, y: yb0 - 0.6 }, { x: xb0 + placa / 2 + 0.4, y: yb0 - 0.05 }, { x: xb0 - placa / 2 - 0.4, y: yb0 - 0.05 }], relleno: 'hormigon', capa: 'corte' });
+  E.push({ t: 'area', pts: [{ x: xb0 - placa / 2, y: yb0 - 0.05 }, { x: xb0 + placa / 2, y: yb0 - 0.05 }, { x: xb0 + placa / 2, y: yb0 }, { x: xb0 - placa / 2, y: yb0 }], relleno: 'mortero', capa: 'contorno' });
+  E.push({ t: 'area', pts: [{ x: xb0 - placa / 2, y: yb0 }, { x: xb0 + placa / 2, y: yb0 }, { x: xb0 + placa / 2, y: yb0 + ep }, { x: xb0 - placa / 2, y: yb0 + ep }], relleno: 'metal', capa: 'corte' });
+  tuboRect({ x: xb0, y: yb0 + ep }, { x: xb0, y: yb0 + ep + 1.2 }, col.b, col.e);
+  [-1, 1].forEach(sg => E.push({ t: 'linea', a: { x: xb0 + sg * (col.b / 2 + 0.08), y: yb0 + ep + 0.08 }, b: { x: xb0 + sg * (col.b / 2 + 0.08), y: yb0 - 0.5 }, capa: 'corte' }));
+  E.push({ t: 'texto', p: { x: xb0 - placa / 2 - 0.4, y: yb0 - 0.6 - 5 * mm }, s: 'Base: placa de anclaje 50 mm, mortero sin contracción 50 mm y pernos de anclaje a la platea (s/cálculo)', alto: 2.2, capa: 'textos' });
+  // el encuentro del anillo con la losa: la losa apoya en el anillo con conectores de corte
+  const xa0 = xb0, ya0 = 0.6, lo = espesorLosaEn(p, 0);
+  E.push({ t: 'area', pts: [{ x: xa0 - 1.6, y: ya0 }, { x: xa0 - vig.b / 2 + 0.02, y: ya0 }, { x: xa0 - vig.b / 2 + 0.02, y: ya0 + lo }, { x: xa0 - 1.6, y: ya0 + lo }], relleno: 'hormigon', capa: 'corte' });
+  tuboRect({ x: xa0 - 0.4, y: ya0 - vig.b / 2 }, { x: xa0 + 0.6, y: ya0 - vig.b / 2 }, vig.b, vig.e);
+  for (let k = 0; k < 3; k++) E.push({ t: 'linea', a: { x: xa0 - vig.b / 2 - 0.2 - k * 0.25, y: ya0 + 0.01 }, b: { x: xa0 - vig.b / 2 - 0.2 - k * 0.25, y: ya0 + lo * 0.7 }, capa: 'corte' });
+  E.push({ t: 'texto', p: { x: xa0 - 1.6, y: ya0 + lo + 3 * mm }, s: 'Anillo y losa: la losa apoya en el anillo con conectores de corte (pernos tipo Nelson, s/cálculo)', alto: 2.2, capa: 'textos' });
   // la tabla de barras
   const clases = ['columna', 'diagonal', 'viga', 'anillo', 'barra'] as const, nombre = { columna: 'Columnas', diagonal: 'Diagonales', viga: 'Vigas', anillo: 'Anillos', barra: 'Otras' };
   const sec = { columna: col, diagonal: dia, viga: vig, anillo: vig, barra: vig };
   const g = def ? gammaExo(def) : 7.85;
-  const x0 = -col.b / 2, yT = -L - 14 * mm, paso = 5 * mm, cols = [0, 34, 74, 98, 124].map(v => x0 + v * mm);
+  const x0 = -col.b / 2, yT = -L - 14 * mm, paso = 5 * mm, cols = [0, 30, 70, 88, 106, 132].map(v => x0 + v * mm);
   E.push({ t: 'texto', p: { x: x0, y: yT }, s: 'TABLA DE BARRAS', alto: 3.2, capa: 'textos', negrita: true });
-  ['Clase', 'Sección', 'Tramos', 'Largo (m)', 'Peso (t)'].forEach((h, k) => E.push({ t: 'texto', p: { x: cols[k], y: yT - paso * 1.4 }, s: h, alto: 2.2, capa: 'textos', negrita: true }));
+  ['Clase', 'Sección', 'Piezas', 'Tramos', 'Largo (m)', 'Peso (t)'].forEach((h, k) => E.push({ t: 'texto', p: { x: cols[k], y: yT - paso * 1.4 }, s: h, alto: 2.2, capa: 'textos', negrita: true }));
   let fila = 2, total = 0;
   clases.forEach(c => {
     const bs = barras.filter(b => b.clase === c); if (!bs.length) return;
     const Lt = bs.reduce((s, b) => s + largo(b), 0), peso = g * propsSeccion(sec[c]).Ap * Lt; total += peso;
-    [nombre[c], mmS(sec[c]).replace(' relleno', ''), String(bs.length), fm(Lt), fm(peso)].forEach((t, k) => E.push({ t: 'texto', p: { x: cols[k], y: yT - paso * (fila + 0.4) }, s: t, alto: 2.2, capa: 'textos' }));
+    [nombre[c], mmS(sec[c]).replace(' relleno', ''), String(piezas(bs)), String(bs.length), fm(Lt), fm(peso)].forEach((t, k) => E.push({ t: 'texto', p: { x: cols[k], y: yT - paso * (fila + 0.4) }, s: t, alto: 2.2, capa: 'textos' }));
     fila++;
   });
-  E.push({ t: 'texto', p: { x: cols[3], y: yT - paso * (fila + 0.6) }, s: 'Total', alto: 2.2, capa: 'textos', negrita: true }, { t: 'texto', p: { x: cols[4], y: yT - paso * (fila + 0.6) }, s: `${fm(total)} t`, alto: 2.2, capa: 'textos', negrita: true });
+  E.push({ t: 'texto', p: { x: cols[4], y: yT - paso * (fila + 0.6) }, s: 'Total', alto: 2.2, capa: 'textos', negrita: true }, { t: 'texto', p: { x: cols[5], y: yT - paso * (fila + 0.6) }, s: `${fm(total)} t`, alto: 2.2, capa: 'textos', negrita: true });
   E.push({ t: 'texto', p: { x: x0, y: yT - paso * (fila + 2.2) }, s: `${def ? TIPOS_EXO[def.tipo]?.nombre ?? '' : ''} · secciones del exo (las de cada tramo pueden cambiar con la altura) · peso específico del acero ${fm(g)} t/m³`, alto: 2, capa: 'textos' });
   return { titulo: 'Nudo típico y tabla de barras', sub: 'Esquema del encuentro columna, viga y diagonal (las uniones salen del cálculo)', entidades: E, escala: esc, norte: null, clase: 'exo' };
 }
 
 /** el corte por el exo: el corte A-A de la torre con el exo cortado y visto más allá */
-export const corteExo = (p: Proyecto, barras: BarraExo[], o: { escala?: number } = {}): Dibujo => ({ ...corteArq(p, 'x', 0, 'Corte por el exoesqueleto', { escala: o.escala, exo: barras }), clase: 'exo' });
+export const corteExo = (p: Proyecto, barras: BarraExo[], o: { escala?: number } = {}): Dibujo => ({ ...corteArq(p, 'x', 0, `Corte ${cortesConLetra(p)[0].letra}-${cortesConLetra(p)[0].letra} por el exoesqueleto`, { escala: o.escala, exo: barras }), clase: 'exo' });
