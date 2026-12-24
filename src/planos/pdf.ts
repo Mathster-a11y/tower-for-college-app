@@ -59,7 +59,10 @@ export function pdfDeHojas(hojas: Hoja[], titulo = 'Planos'): Uint8Array {
     const cont = '1 J 1 j\n' + h.prims.map(p => {
       if (p.t !== 'imagen') return trazos(p);
       const bin = atob(p.jpeg), nom = `Im${imgs.length + 1}`;
-      const id = nuevo(`<< /Type /XObject /Subtype /Image /Width ${p.ancho} /Height ${p.alto} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bin.length} >>\nstream\n${bin}\nendstream`);
+      // la transparencia: una máscara en grises (SMask) con el canal alfa; así la imagen no tiene fondo
+      let smask = '';
+      if (p.alfa) { const ab = atob(p.alfa), idM = nuevo(`<< /Type /XObject /Subtype /Image /Width ${p.ancho} /Height ${p.alto} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${ab.length} >>\nstream\n${ab}\nendstream`); smask = ` /SMask ${idM} 0 R`; }
+      const id = nuevo(`<< /Type /XObject /Subtype /Image /Width ${p.ancho} /Height ${p.alto} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode${smask} /Length ${bin.length} >>\nstream\n${bin}\nendstream`);
       imgs.push(`/${nom} ${id} 0 R`);
       return trazos(p, nom);
     }).join('\n');

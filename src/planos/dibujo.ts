@@ -68,7 +68,8 @@ export type Entidad =
   /** cota alineada de a a b, corrida «d» (m) hacia su izquierda; el texto es la medida en metros */
   | { t: 'cota'; a: P; b: P; d: number; capa: NombreCapa; texto?: string }
   /** una imagen (el 3D sombreado o en color, debajo de las líneas): JPEG en base64, ocupa el rectángulo de p0 a p1 */
-  | { t: 'imagen'; p0: P; p1: P; jpeg: string; ancho: number; alto: number; capa: NombreCapa }
+  /** «alfa»: el canal de transparencia (zlib, base64), para que la imagen no tenga fondo; «png»: la misma con transparencia, para la pantalla */
+  | { t: 'imagen'; p0: P; p1: P; jpeg: string; ancho: number; alto: number; capa: NombreCapa; alfa?: string; png?: string }
   /** nivel: el triángulo con la cota (+3,50) en el punto p */
   | { t: 'nivel'; p: P; valor: number; capa: NombreCapa; lado?: 'izq' | 'der'; nombre?: string };
 

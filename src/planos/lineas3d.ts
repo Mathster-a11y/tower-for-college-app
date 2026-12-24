@@ -10,13 +10,14 @@
  * rellena (poché).
  */
 import * as THREE from 'three';
+import { zlibSync } from 'fflate';
 import type { Dibujo, Entidad, P } from './dibujo';
 
 export const CAPAS_EDIFICIO = new Set(['Losas', 'Muros', 'Fachada', 'Techo', 'Barandas', 'Entrepiso', 'Exoesqueleto', 'Artefactos']);
 type V3 = THREE.Vector3;
 
 /** los triángulos del edificio, en coordenadas del mundo (sin lo que el plano de corte saca) */
-function triangulos(raiz: THREE.Object3D, cortes: THREE.Plane[] = [], capas: Set<string> = CAPAS_EDIFICIO): V3[][] {
+function triangulos(raiz: THREE.Object3D, cortes: THREE.Plane[] = [], capas: Set<string> = CAPAS_EDIFICIO, piezas?: { ini: number; fin: number; capa: string }[]): V3[][] {
   const out: V3[][] = [];
   raiz.updateMatrixWorld(true);
   raiz.traverse(o => {
@@ -27,13 +28,70 @@ function triangulos(raiz: THREE.Object3D, cortes: THREE.Plane[] = [], capas: Set
     const g = m.geometry as THREE.BufferGeometry, pos = g.getAttribute('position'); if (!pos) return;
     const idx = g.getIndex(), n = idx ? idx.count : pos.count;
     const v = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(m.matrixWorld);
+    const ini = out.length;
     for (let i = 0; i + 2 < n; i += 3) {
       const t = [v(i), v(i + 1), v(i + 2)];
       let ts = [t];
       for (const pl of cortes) ts = ts.flatMap(x => recortarTri(x, pl));
       out.push(...ts);
     }
+    piezas?.push({ ini, fin: out.length, capa: String(o.userData.capa ?? '') });
   });
+  return out;
+}
+
+/** las capas sólidas: donde dos piezas se encuentran (la losa y el núcleo, la columna y la viga) se dibuja la línea */
+const CAPAS_ENCUENTRO = new Set(['Losas', 'Entrepiso', 'Muros', 'Exoesqueleto', 'Techo', 'Artefactos', 'Barandas']);
+type Caja3 = { min: V3; max: V3 };
+const cajaTris = (ts: V3[][]): Caja3 => { const b = new THREE.Box3(); ts.forEach(t => t.forEach(p => b.expandByPoint(p))); return { min: b.min, max: b.max }; };
+const tocan = (a: Caja3, b: Caja3, e = 1e-3) => a.min.x <= b.max.x + e && b.min.x <= a.max.x + e && a.min.y <= b.max.y + e && b.min.y <= a.max.y + e && a.min.z <= b.max.z + e && b.min.z <= a.max.z + e;
+/** el tramo donde un triángulo atraviesa el plano de otro, como intervalo sobre la recta común (o nada) */
+function cruceTri(t: V3[], n: V3, d0: number, eps: number): V3[] | null {
+  const d = t.map(p => n.dot(p) - d0);
+  if ((d[0] > eps && d[1] > eps && d[2] > eps) || (d[0] < -eps && d[1] < -eps && d[2] < -eps)) return null;
+  const ps: V3[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = t[i], b = t[(i + 1) % 3], da = d[i], db = d[(i + 1) % 3];
+    if (Math.abs(da) <= eps) ps.push(a);
+    if ((da > eps && db < -eps) || (da < -eps && db > eps)) ps.push(a.clone().lerp(b, da / (da - db)));
+  }
+  return ps.length >= 2 ? ps : null;
+}
+/**
+ * Las líneas de encuentro entre piezas distintas (una losa que atraviesa el núcleo, una viga que llega a la columna):
+ * no son aristas de ninguna de las dos mallas, así que se calculan cruzando sus triángulos. Las caras que se tocan en
+ * el mismo plano no cuentan (no hay línea: es la misma superficie).
+ */
+export function encuentros(tris: V3[][], piezas: { ini: number; fin: number; capa: string }[]): { a: V3; b: V3; silueta: boolean }[] {
+  const ps = piezas.filter(p => CAPAS_ENCUENTRO.has(p.capa) && p.fin > p.ini).map(p => ({ ...p, caja: cajaTris(tris.slice(p.ini, p.fin)) }));
+  const out: { a: V3; b: V3; silueta: boolean }[] = [];
+  const normal = (t: V3[]) => new THREE.Vector3().subVectors(t[1], t[0]).cross(new THREE.Vector3().subVectors(t[2], t[0]));
+  for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+    const A = ps[i], B = ps[j];
+    if (!tocan(A.caja, B.caja)) continue;
+    const tA: { t: V3[]; c: Caja3 }[] = [], tB: { t: V3[]; c: Caja3 }[] = [];
+    for (let k = A.ini; k < A.fin; k++) { const c = cajaTris([tris[k]]); if (tocan(c, B.caja)) tA.push({ t: tris[k], c }); }
+    if (!tA.length) continue;
+    for (let k = B.ini; k < B.fin; k++) { const c = cajaTris([tris[k]]); if (tocan(c, A.caja)) tB.push({ t: tris[k], c }); }
+    for (const a of tA) {
+      const nA = normal(a.t); if (nA.lengthSq() < 1e-12) continue; nA.normalize(); const dA = nA.dot(a.t[0]);
+      for (const b of tB) {
+        if (!tocan(a.c, b.c)) continue;
+        const nB = normal(b.t); if (nB.lengthSq() < 1e-12) continue; nB.normalize();
+        const dir = new THREE.Vector3().crossVectors(nA, nB); if (dir.lengthSq() < 1e-6) continue;   // paralelos o en el mismo plano
+        const dB = nB.dot(b.t[0]), sA = cruceTri(a.t, nB, dB, 1e-5), sB = cruceTri(b.t, nA, dA, 1e-5);
+        if (!sA || !sB) continue;
+        dir.normalize();
+        const pa = sA.map(p => p.dot(dir)), pb = sB.map(p => p.dot(dir));
+        const lo = Math.max(Math.min(...pa), Math.min(...pb)), hi = Math.min(Math.max(...pa), Math.max(...pb));
+        if (hi - lo < 1e-3) continue;
+        // los extremos: sobre el tramo de A, en los parámetros lo y hi
+        const p0 = sA[pa.indexOf(Math.min(...pa))], p1 = sA[pa.indexOf(Math.max(...pa))], L = Math.max(...pa) - Math.min(...pa) || 1;
+        const en = (s: number) => p0.clone().lerp(p1, (s - Math.min(...pa)) / L);
+        out.push({ a: en(lo), b: en(hi), silueta: true });
+      }
+    }
+  }
   return out;
 }
 /** un triángulo recortado por un plano (se queda lo de su lado positivo), en uno o dos triángulos */
@@ -126,7 +184,8 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   cam.updateMatrixWorld(true); (cam as THREE.PerspectiveCamera).updateProjectionMatrix();
   const tmp = new THREE.Group();
   (o.extras ?? []).forEach(x => { x.traverse(q => { q.userData.capa = 'Extra'; }); tmp.add(x); });
-  const tris = [...triangulos(raiz, o.cortes, o.capas), ...(o.extras?.length ? triangulos(tmp, o.cortes) : [])];
+  const piezas: { ini: number; fin: number; capa: string }[] = [];
+  const tris = [...triangulos(raiz, o.cortes, o.capas, piezas), ...(o.extras?.length ? triangulos(tmp, o.cortes) : [])];
   // 1 · el búfer de profundidad (las mismas mallas, recortadas, en una escena aparte)
   const geo = new THREE.BufferGeometry(), arr = new Float32Array(tris.length * 9);
   tris.forEach((t, i) => t.forEach((p, k) => { arr[i * 9 + k * 3] = p.x; arr[i * 9 + k * 3 + 1] = p.y; arr[i * 9 + k * 3 + 2] = p.z; }));
@@ -155,7 +214,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   const aDib = (x: number, y: number): P => ({ x: x * kx, y: y * ky });
   const E: Entidad[] = [];
   const eps = orto ? 2e-4 : 6e-5;
-  aristas(tris, cam).forEach(({ a, b, silueta }) => {
+  [...aristas(tris, cam), ...encuentros(tris, piezas)].forEach(({ a, b, silueta }) => {
     const pa = proy(a), pb = proy(b);
     if ((pa.z < 0 || pa.z > 1) && (pb.z < 0 || pb.z > 1)) return;
     const L = Math.hypot(pb.x - pa.x, pb.y - pa.y), n = Math.max(1, Math.ceil(L / 1.5));
@@ -183,7 +242,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   // sombreado o color: la imagen del 3D con la misma cámara, debajo de las líneas
   if (o.modo && o.modo !== 'lineas') {
     const jpeg = imagen3D(raiz, cam, W, H, o.modo, o.capas ?? CAPAS_EDIFICIO, o.cortes ?? [], o.extras ?? [], !!o.sombras);
-    if (jpeg) limpias.unshift({ t: 'imagen', p0: aDib(0, 0), p1: aDib(W, H), jpeg, ancho: W, alto: H, capa: 'vista' });
+    if (jpeg) limpias.unshift({ t: 'imagen', p0: aDib(0, 0), p1: aDib(W, H), jpeg: jpeg.jpeg, alfa: jpeg.alfa, png: jpeg.png, ancho: W, alto: H, capa: 'vista' });
   }
   if (o.recuadro) limpias.push({ t: 'poli', pts: [aDib(0, 0), aDib(W, 0), aDib(W, H), aDib(0, H)], cerrada: true, capa: 'vista' });
   return { titulo: o.titulo, sub: o.sub, entidades: limpias, norte: null, clase: 'imagen', sinEscala: !orto && !o.distPlano };
@@ -320,15 +379,17 @@ export function barrasDel3D(raiz: THREE.Object3D): import('./exoPlano').BarraExo
  * exo con su esfuerzo) y «sombreado» en grises con una luz desde arriba a la izquierda, como una maqueta blanca. Lo que
  * no es del edificio (cotas, etiquetas, el terreno del 3D) no entra; los planos de corte recortan igual que las líneas.
  */
-function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'sistemas' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[], sombras = false): string | null {
+function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'sistemas' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[], sombras = false): { jpeg: string; alfa: string; png: string } | null {
+  // con planos de corte no hay sombras: lo que el corte saca seguiría tirando sombra sobre la losa cortada y el piso
+  if (cortes.length) sombras = false;
   try {
-    const escena = new THREE.Scene(); escena.background = new THREE.Color(0xffffff);
+    const escena = new THREE.Scene();   // sin fondo: transparente
     const copia = raiz.clone(true);
     copia.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh && !(o as THREE.Line).isLine && !(o as THREE.Sprite).isSprite) return; if (!(capas.has(String(o.userData.capa ?? '')) || o.userData.capa === 'Extra') || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) o.visible = false; });
     escena.add(copia);
     extras.forEach(x => { const c = x.clone(); c.userData.capa = 'Extra'; escena.add(c); });
     const gris = new THREE.MeshLambertMaterial({ color: 0xf2f2ef, side: THREE.DoubleSide });
-    if (modo === 'sombreado') escena.overrideMaterial = gris;
+    if (modo === 'sombreado') escena.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.material = gris; });   // (no overrideMaterial: taparía el piso que recibe la sombra)
     // por sistemas: cada capa con su color (el vidrio apenas transparente)
     const mats = new Map<string, THREE.Material>();
     if (modo === 'sistemas') escena.traverse(o => {
@@ -338,8 +399,8 @@ function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number,
       m.material = mt;
     });
     const caja = new THREE.Box3().setFromObject(copia), cc = caja.getCenter(new THREE.Vector3()), R = caja.getSize(new THREE.Vector3()).length() * 0.6 + 2;
-    escena.add(new THREE.AmbientLight(0xffffff, modo === 'sombreado' ? 0.55 : 0.7));
-    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : 1.3);
+    escena.add(new THREE.AmbientLight(0xffffff, modo === 'sombreado' ? 0.55 : modo === 'sistemas' ? 1.6 : 0.7));
+    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : modo === 'sistemas' ? 0.9 : 1.3);
     // el sol: desde el sudoeste, a 50° de altura (en el 3D el sur es +z y el oeste −x)
     sol.position.copy(cc).add(new THREE.Vector3(-0.55, 1.15, 0.55).normalize().multiplyScalar(R * 2)); sol.target.position.copy(cc); escena.add(sol, sol.target);
     if (sombras) {
@@ -353,12 +414,21 @@ function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number,
     }
     const rel = new THREE.DirectionalLight(0xffffff, 0.35); rel.position.set(1, 0.4, -0.6); escena.add(rel);
     const lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
-    const r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, preserveDrawingBuffer: true });
+    const r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true, preserveDrawingBuffer: true, alpha: true, premultipliedAlpha: false });
+    r.setClearColor(0xffffff, 0);
     r.setPixelRatio(1); r.setSize(W, H, false); r.localClippingEnabled = true; r.clippingPlanes = cortes;
     if (sombras) { r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; }
     r.render(escena, cam);
-    const url = lienzo.toDataURL('image/jpeg', 0.86);
+    // sin fondo: el color va en JPEG (sobre blanco) y la transparencia aparte, como máscara (y en PNG para la pantalla)
+    const c2 = document.createElement('canvas'); c2.width = W; c2.height = H;
+    const g2 = c2.getContext('2d')!; g2.drawImage(lienzo, 0, 0);
+    const px = g2.getImageData(0, 0, W, H).data, a = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) a[i] = px[i * 4 + 3];
+    const png = c2.toDataURL('image/png').split(',')[1] ?? '';
+    g2.globalCompositeOperation = 'destination-over'; g2.fillStyle = '#fff'; g2.fillRect(0, 0, W, H);
+    const jpeg = c2.toDataURL('image/jpeg', 0.86).split(',')[1] ?? '';
+    const z = zlibSync(a, { level: 6 }); let bin = ''; for (let i = 0; i < z.length; i += 0x8000) bin += String.fromCharCode(...z.subarray(i, i + 0x8000));
     r.dispose(); gris.dispose(); mats.forEach(m => m.dispose());
-    return url.split(',')[1] ?? null;
+    return jpeg ? { jpeg, alfa: btoa(bin), png } : null;
   } catch { return null; }
 }

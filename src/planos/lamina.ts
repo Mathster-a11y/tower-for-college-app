@@ -11,7 +11,7 @@ export type Prim =
   | { t: 'relleno'; pts: P[]; huecos?: P[][]; gris: number; rgb?: string }
   | { t: 'texto'; p: P; s: string; alto: number; ancla: 'inicio' | 'medio' | 'fin'; rot: number; negrita: boolean; gris: number; rgb?: string }
   /** una imagen JPEG (base64) en el rectángulo de p0 a p1 del papel */
-  | { t: 'imagen'; p0: P; p1: P; jpeg: string; ancho: number; alto: number };
+  | { t: 'imagen'; p0: P; p1: P; jpeg: string; ancho: number; alto: number; alfa?: string; png?: string };
 
 export interface Hoja { ancho: number; alto: number; prims: Prim[]; nombre: string }
 /** las hojas: A1 y A3 apaisadas y en vertical («v»); las verticales sirven para lo alto y angosto (cortes y vistas de una torre) */
@@ -86,7 +86,7 @@ export function aPapel(d: Dibujo, n: number, ox: number, oy: number, x0: number,
         break;
       }
       case 'texto': texto(X(e.p), e.s, e.alto, e.ancla ?? 'inicio', e.rot ?? 0, !!e.negrita, !!e.fondo); break;
-      case 'imagen': out.push({ t: 'imagen', p0: X(e.p0), p1: X(e.p1), jpeg: e.jpeg, ancho: e.ancho, alto: e.alto }); break;
+      case 'imagen': out.push({ t: 'imagen', p0: X(e.p0), p1: X(e.p1), jpeg: e.jpeg, ancho: e.ancho, alto: e.alto, ...(e.alfa ? { alfa: e.alfa } : {}), ...(e.png ? { png: e.png } : {}) }); break;
       case 'cota': {
         // IRAM 4513: línea de cota paralela, líneas auxiliares, extremos con un trazo a 45° (arquitectura) y la medida arriba
         const A = X(e.a), B = X(e.b), L = Math.hypot(B.x - A.x, B.y - A.y);

@@ -17,7 +17,7 @@ export function dibujarHoja(cv: HTMLCanvasElement, h: Hoja, anchoPx: number, alL
   h.prims.forEach(p => {
     if (p.t === 'imagen') {
       let im = imagenes.get(p.jpeg.slice(0, 64) + p.jpeg.length);
-      if (!im) { im = new Image(); im.onload = () => alListo?.(); im.src = `data:image/jpeg;base64,${p.jpeg}`; imagenes.set(p.jpeg.slice(0, 64) + p.jpeg.length, im); }
+      if (!im) { im = new Image(); im.onload = () => alListo?.(); im.src = p.png ? `data:image/png;base64,${p.png}` : `data:image/jpeg;base64,${p.jpeg}`; imagenes.set(p.jpeg.slice(0, 64) + p.jpeg.length, im); }
       if (im.complete && im.naturalWidth) { c.save(); c.translate(p.p0.x, p.p1.y); c.scale(1, -1); c.drawImage(im, 0, 0, p.p1.x - p.p0.x, p.p1.y - p.p0.y); c.restore(); }
       return;
     }
