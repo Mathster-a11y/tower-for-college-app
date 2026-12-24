@@ -27,7 +27,7 @@ import { union, diferencia, interseccion as interPol } from '../engine/poligonos
 import type { GuiaRecta } from '../engine/guias';
 import { corteFachada } from './detalle';
 import type { BarraExo } from './exoPlano';
-import { ESCALAS, cajaDibujo, fm, nombreCorto, anchoTextoMm, type Dibujo, type Entidad, type P, type Relleno } from './dibujo';
+import { ESCALAS_BASE, cajaDibujo, fm, nombreCorto, anchoTextoMm, type Dibujo, type Entidad, type P, type Relleno } from './dibujo';
 
 type Ents = Entidad[];
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -988,7 +988,7 @@ export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo)
   [...new Set(ds.map(x => x.clase))].forEach(cl => {
     const xs = ds.filter(x => x.clase === cl);
     if (q.escala && !['detalle', 'ampliado', 'implantacion'].includes(cl) && !cl.startsWith('ampliacion')) { porClase.set(cl, q.escala); return; }
-    const serie = cl === 'detalle' ? ESCALAS.filter(e => e >= 20 && e <= 50) : cl === 'ampliado' ? [5, 10] : cl.startsWith('ampliacion') ? [50, 100, 200] : cl === 'implantacion' ? [500, 1000, 2000] : ESCALAS.filter(e => e >= 50);
+    const serie = cl === 'detalle' ? ESCALAS_BASE.filter(e => e >= 20 && e <= 50) : cl === 'ampliado' ? [5, 10] : cl.startsWith('ampliacion') ? [50, 100, 200] : cl === 'implantacion' ? [500, 1000, 2000] : ESCALAS_BASE.filter(e => e >= 50);
     const e = serie.find(e => xs.every(x => escalaDe(x.hacer(e)) <= e)) ?? serie[serie.length - 1];
     porClase.set(cl, e);
   });

@@ -117,7 +117,10 @@ export function cajaDibujo(d: Dibujo): { x0: number; y0: number; x1: number; y1:
 }
 
 /** escalas normalizadas (IRAM 4509) para arquitectura */
-export const ESCALAS = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 2500];
+/** las escalas normalizadas (IRAM 4505); las intermedias (1:75, 1:125, 1:150) solo para llenar una lámina ya armada */
+export const ESCALAS = [5, 10, 20, 25, 50, 75, 100, 125, 150, 200, 250, 500, 1000, 2000, 2500];
+/** la serie con la que se elige la escala de cada dibujo (después la lámina la agranda con las intermedias si entran) */
+export const ESCALAS_BASE = ESCALAS.filter(e => e !== 75 && e !== 125 && e !== 150);
 /** la escala más grande de la serie con la que el dibujo entra en el lugar (ancho × alto, mm) */
 export function escalaQueEntra(d: Dibujo, ancho: number, alto: number): number {
   const c = cajaDibujo(d), w = (c.x1 - c.x0) * 1000, h = (c.y1 - c.y0) * 1000;

@@ -17,7 +17,7 @@ import { plantaExo, alzadoExo, corteExo, nudoYTabla, type BarraExo } from '../pl
 import { pdfDeHojas } from '../planos/pdf';
 import { dxfDeDibujos, dxfDeHojas } from '../planos/dxf';
 import { dibujarHoja } from '../planos/vistaPrevia';
-import { ESCALAS } from '../planos/dibujo';
+import { ESCALAS, ESCALAS_BASE } from '../planos/dibujo';
 import { interseccion as interPol } from '../engine/poligonos';
 import type { Proyecto } from '../engine/modelo';
 import { espesorLosaEn } from '../engine/losasTipo';
@@ -168,7 +168,7 @@ export function abrirPlanos() {
   // ---- 3 · cómo se dibuja
   const esc = el('select'); esc.setAttribute('aria-label', 'Escala');
   esc.append(new Option('La que entra (la misma para cada tipo)', '', false, !pref.escala));
-  ESCALAS.filter(e => e >= 50).forEach(e => esc.append(new Option(`1:${e}`, String(e), false, pref.escala === e)));
+  ESCALAS_BASE.filter(e => e >= 50).forEach(e => esc.append(new Option(`1:${e}`, String(e), false, pref.escala === e)));
   esc.addEventListener('change', () => { pref.escala = esc.value ? +esc.value : null; cambio(); });
   const s3 = seccion('3 · Cómo se dibuja', false,
     segmentado<'rayado' | 'macizo'>('estructura cortada', [['rayado', 'Rayado', 'Hormigón: gris con el rayado a 45°'], ['macizo', 'Relleno oscuro', 'Poché: relleno gris oscuro, como en un plano de anteproyecto']], pref.relleno === 'macizo' ? 'macizo' : 'rayado', v => { pref.relleno = v; cambio(); }),
@@ -239,7 +239,7 @@ export function abrirPlanos() {
   /** la escala que entra en la hoja (en la mejor orientación, si es automática) */
   const escalaHoja = (dd: Dibujo) => (pref.orientacion === 'auto' ? escalaEnHojaAuto(dd, pref.formato, pref.rotulo) : escalaEnHoja(dd, pref.orientacion === 'vertical' ? girada(pref.formato) : pref.formato, pref.rotulo));
   /** la primera escala de la serie a la que el dibujo, armado a esa escala, entra en la hoja */
-  const aEscala = (hacer: (e: number) => Dibujo, serie = ESCALAS.filter(e => e >= 50)): Pieza => {
+  const aEscala = (hacer: (e: number) => Dibujo, serie = ESCALAS_BASE.filter(e => e >= 50)): Pieza => {
     const e = serie.find(e => escalaHoja(hacer(e)) <= e) ?? serie[serie.length - 1];
     return { dibujo: hacer(e), escala: e, rehacer: hacer };
   };
@@ -268,8 +268,8 @@ export function abrirPlanos() {
       const notas = pref.notas3D === false ? undefined : notasDelModelo(p, exo);
       /** la escala normalizada que entra, con las notas puestas a esa escala (las notas agrandan el dibujo) */
       const conNotas = (dd: Dibujo): Pieza => {
-        let e = ESCALAS.find(x => x >= escalaHoja(dd)) ?? ESCALAS[ESCALAS.length - 1], d2 = L.ponerNotas(dd, e);
-        for (let k = 0; k < 4 && escalaHoja(d2) > e; k++) { e = ESCALAS.find(x => x > e) ?? e; d2 = L.ponerNotas(dd, e); }
+        let e = ESCALAS_BASE.find(x => x >= escalaHoja(dd)) ?? ESCALAS[ESCALAS.length - 1], d2 = L.ponerNotas(dd, e);
+        for (let k = 0; k < 4 && escalaHoja(d2) > e; k++) { e = ESCALAS_BASE.find(x => x > e) ?? e; d2 = L.ponerNotas(dd, e); }
         return { dibujo: d2, escala: e, rehacer: esc => L.ponerNotas(dd, esc) };
       };
       if (pref.axo) { const dd = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(caja, c, pr), titulo: 'Axonometría', sub: `${nomPr} desde el ${nomC}${leyenda(Object.keys(NOMBRE_SISTEMA3D))}`, modo, sombras, notas }); portada = sumar(conNotas(dd)); }
@@ -286,7 +286,7 @@ export function abrirPlanos() {
           const ax = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(cajaC, c, pr), cortes: [new THREE.Plane(new THREE.Vector3(0, -1, 0), zc), new THREE.Plane(new THREE.Vector3(0, 1, 0), -zb)], poche, titulo: `Axonometría cortada · ${n.nombre}`, sub: `Cortada a 1,20 m del piso, ${nomPr.toLowerCase()} desde el ${nomC}${leyenda(Object.keys(NOMBRE_SISTEMA3D))}`, modo: modo === 'lineas' ? 'estructura' : modo, notas });
           const pl = plantaArq(p, k.nivel, n.nombre, { escala: 100, relleno: pref.relleno, exo, cortes: cortesConLetra(p, pref.cortesDef ?? []) });
           // las dos a la misma escala, una al lado de la otra
-          const r = conNotas(ax), e = Math.max(r.escala, ESCALAS.find(x => x >= escalaHoja(pl) * 1.9) ?? r.escala);
+          const r = conNotas(ax), e = Math.max(r.escala, ESCALAS_BASE.find(x => x >= escalaHoja(pl) * 1.9) ?? r.escala);
           sumar({ dibujo: L.ponerNotas(ax, e), escala: e, rehacer: esc => L.ponerNotas(ax, esc) });
           const plE = (esc: number): Dibujo => ({ ...plantaArq(p, k.nivel, n.nombre, { escala: esc, relleno: pref.relleno, exo, cortes: cortesConLetra(p, pref.cortesDef ?? []) }), titulo: `Planta · ${n.nombre}`, clase: 'imagen' });
           sumar({ dibujo: plE(e), escala: e, rehacer: plE });
@@ -309,26 +309,26 @@ export function abrirPlanos() {
           const v3 = (r: [number, number][]) => r.slice(0, -1).map(([x, y]) => new THREE.Vector3(x, y, -cY + 0.01));
           kd.entidades.forEach(e => { if (e.t !== 'area' || e.capa !== 'corte') return; const r = interPol([e.pts.map(q => [q.x, q.y] as [number, number]), ...(e.huecos ?? []).map(h => h.map(q => [q.x, q.y] as [number, number]))], [[[-1e4, z0], [1e4, z0], [1e4, z1], [-1e4, z1]]]); (r ?? []).forEach(poly => poche.push({ ext: v3(poly[0]), huecos: poly.slice(1).map(v3) })); });
           const dd = L.dibujoLineas(raiz, { camara, cortes: planos, poche, distPlano: dist, titulo: `Piso en corte · ${n.nombre}`, sub: 'Corte perspectivado por el medio de la torre, de frente (se mira al norte); horizonte a media altura del piso; escala en el plano de corte', recuadro: true, modo: modo === 'lineas' ? 'estructura' : modo, notas });
-          const r = conNotas(dd); sumar({ dibujo: { ...r.dibujo, clase: 'corte' }, escala: r.escala, rehacer: esc => ({ ...L.ponerNotas(dd, esc), clase: 'corte' }) });
+          const r = conNotas(dd); sumar({ dibujo: r.dibujo, escala: r.escala, rehacer: esc => L.ponerNotas(dd, esc) });   // (con las vistas 3D: comparte lámina con la axo cortada y la planta del piso)
         }
       });
       // el despiece por sistemas: una axonometría de cada uno, a la misma escala, en la misma lámina
       if (pref.sistemas) {
         const grupos: [string, string[]][] = [['Estructura de hormigón', ['Muros']], ['Losas y entrepiso', ['Losas', 'Entrepiso']], ['Fachada', ['Fachada', 'Barandas', 'Techo']], ...(p.exo ? [['Exoesqueleto', ['Exoesqueleto']] as [string, string[]]] : [])];
         const cam = L.camaraAxonometrica(caja, c, pr), ds = grupos.map(([t, cs]) => L.dibujoLineas(raiz, { camara: cam, titulo: `Sistema · ${t}`, sub: `${nomPr} desde el ${nomC}`, capas: new Set(cs), modo: modo === 'lineas' ? 'sistemas' : modo, sombras }));
-        const e0 = Math.max(...ds.map(dd => escalaHoja(dd))), eS = ESCALAS.find(x => x >= e0 * 2) ?? e0;
-        ds.forEach(dd => sumar({ dibujo: dd, escala: eS }));
+        const e0 = Math.max(...ds.map(dd => escalaHoja(dd))), eS = ESCALAS_BASE.find(x => x >= e0 * 2) ?? e0;
+        ds.forEach(dd => sumar({ dibujo: dd, escala: eS, rehacer: () => dd }));   // (un dibujo 3D sin textos en mm: a otra escala es el mismo)
         void COLOR_SISTEMA;
       }
       // el análisis del exo: planta, alzados, esfuerzos, corte, axonometría del exo solo y los nudos con la tabla de barras
       if (p.exo && pref.exoLaminas !== false && exo?.length) {
-        const viento = estado.dir === 'B' ? 'B' : 'A', serie = ESCALAS.filter(x => x >= 100);
+        const viento = estado.dir === 'B' ? 'B' : 'A', serie = ESCALAS_BASE.filter(x => x >= 100);
         sumar(aEscala(e => plantaExo(p, exo, { escala: e })));
         (['sur', 'este', 'norte', 'oeste'] as const).forEach(l => sumar(aEscala(e => alzadoExo(p, exo, l, { escala: e }), serie)));
         (['sur', 'este'] as const).forEach(l => sumar(aEscala(e => alzadoExo(p, exo, l, { escala: e, esfuerzos: true, viento }), serie)));
         sumar(aEscala(e => corteExo(p, exo, { escala: e }), serie));
         const ax = L.dibujoLineas(raiz, { camara: L.camaraAxonometrica(caja, c, pr), titulo: 'Axonometría del exoesqueleto', sub: `El exo y las losas, ${nomPr.toLowerCase()} desde el ${nomC}`, capas: new Set(['Exoesqueleto', 'Losas']), modo, sombras });
-        sumar({ dibujo: { ...ax, clase: 'exo' }, escala: escalaEnHoja(ax, pref.formato, pref.rotulo) });
+        { const e0 = escalaHoja(ax); sumar({ dibujo: { ...ax, clase: 'exo' }, escala: ESCALAS_BASE.find(x => x >= e0) ?? e0, rehacer: () => ({ ...ax, clase: 'exo' }) }); }
         sumar(aEscala(e => nudoYTabla(p, exo, { escala: e }), [20, 25, 50]));
       } else if (p.exo && pref.exoLaminas !== false && raiz) avisos.push('Para las láminas del exo prendé la capa del exoesqueleto en la Vista 3D.');
     }

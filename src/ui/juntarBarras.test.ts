@@ -12,8 +12,10 @@ describe('el 3D en pocas mallas', () => {
     expect(ms).toHaveLength(2);
     expect(g.children).toHaveLength(2);
     const a = ms.find(m => m.material === m1)!;
-    // 8 lados × 2 triángulos × 3 vértices por barra, sin tapas
-    expect(a.geometry.getAttribute('position').count).toBe(2 * 8 * 2 * 3);
+    // tubo cuadrado: 4 caras × 2 triángulos × 3 vértices por barra, sin tapas; el lado, el diámetro que tenía (0,4)
+    expect(a.geometry.getAttribute('position').count).toBe(2 * 4 * 2 * 3);
+    a.geometry.computeBoundingBox(); const bb = a.geometry.boundingBox!;
+    expect(bb.max.z - bb.min.z).toBeCloseTo(0.4, 5);
     expect(a.userData.partes.map((p: { ruta: string[] }) => p.ruta.join('/'))).toEqual(['Columnas/Columna 1', 'Columnas/Columna 2']);
     const d = a.userData.barras[0];
     expect(d.clase).toBe('columna'); expect(d.N).toBe(10);

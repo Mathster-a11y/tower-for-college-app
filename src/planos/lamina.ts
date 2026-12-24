@@ -352,8 +352,44 @@ export function armarLaminas(piezas: Pieza[], formato: Formato, r: Omit<DatosRot
     // la orientación del grupo: la pedida o, en automático, la que no se pasa de la hoja y usa menos láminas
     const base = formato.slice(0, 2) as Formato, h = base, v = girada(base);
     const opciones = op.orientacion === 'vertical' ? [v] : op.orientacion === 'auto' ? [h, v] : [h];
-    const prueba = opciones.map(f => { const hs = repartir(juntas, f, rm), F2 = FORMATOS[f]; const pasa = hs.flat().filter(c => c.y + c.h > F2.alto - MARGEN.arr + 1 || c.x + c.w > F2.ancho - MARGEN.der + 1).length; return { f, hs, costo: pasa * 100 + hs.length }; });
-    const mejor = prueba.reduce((m, x) => (x.costo < m.costo ? x : m));
+    const evaluar = (ps: Pieza[], f: Formato) => { const hs = repartir(ps, f, rm), F2 = FORMATOS[f]; const pasa = hs.flat().filter(c => c.y + c.h > F2.alto - MARGEN.arr + 1 || c.x + c.w > F2.ancho - MARGEN.der + 1).length; return { f, hs, pasa, costo: pasa * 100 + hs.length }; };
+    /** el grupo armado en la hoja f: los dibujos que no entran se achican y después todo el grupo se agranda mientras entre */
+    const armar = (f: Formato) => {
+      let mejor = evaluar(juntas, f);
+      // achicar: un dibujo que no entra en la hoja (la escala se eligió para la otra orientación) va a la escala siguiente
+      for (let k = 0; k < 6 && mejor.pasa > 0; k++) {
+        const F2 = FORMATOS[mejor.f], fuera = new Set(mejor.hs.flat().filter(c => c.y + c.h > F2.alto - MARGEN.arr + 1 || c.x + c.w > F2.ancho - MARGEN.der + 1).map(c => c.pz));
+        let cambio = false;
+        const ps = mejor.hs.flat().map(c => c.pz).map(pz => {
+          if (!fuera.has(pz) || !pz.rehacer || pz.dibujo.sinEscala) return pz;
+          const e2 = ESCALAS.find(e => e > pz.escala + 1e-9); if (!e2) return pz;
+          cambio = true; return { ...pz, escala: e2, dibujo: pz.rehacer(e2) };
+        });
+        if (!cambio) break;
+        mejor = evaluar(ps, mejor.f);
+      }
+      // agrandar: todo el grupo a la escala siguiente (más grande) mientras entre en las mismas hojas sin salirse; así los
+      // dibujos llenan la lámina y los del mismo tipo siguen a la misma escala entre sí
+      for (let k = 0, ps = mejor.hs.flat().map(c => c.pz); k < 6 && mejor.pasa === 0; k++) {
+        const sig = agrandar(ps); if (!sig) break;
+        const ev = evaluar(sig, mejor.f);
+        if (ev.pasa > 0 || ev.hs.length > mejor.hs.length) break;
+        mejor = ev; ps = sig;
+      }
+      // y la hoja con un solo dibujo: ese dibujo, solo, tan grande como entre
+      return mejor;
+    };
+    // la orientación: la que usa menos hojas sin salirse y, entre esas, la que deja los dibujos más grandes
+    const tamaño = (ev: ReturnType<typeof evaluar>) => ev.hs.flat().reduce((a, c) => a + c.w * c.h, 0);
+    const mejor = opciones.map(armar).reduce((m, x) => (x.costo < m.costo || (x.costo === m.costo && tamaño(x) > tamaño(m) * 1.05) ? x : m));
+    // (en las vistas 3D, el exo, los detalles y las ampliaciones, cada hoja por su lado aunque tenga varios dibujos)
+    const porHoja = ['3D', 'EX', 'DE', 'AM', 'IM'].includes(clave);
+    mejor.hs = mejor.hs.map(cs => {
+      if (cs.length !== 1 && !porHoja) return cs;
+      let mejorCs = cs, ps = cs.map(c => c.pz);
+      for (let k = 0; k < 6; k++) { const sig = agrandar(ps); if (!sig) break; const ev = evaluar(sig, mejor.f); if (ev.pasa > 0 || ev.hs.length > 1) break; mejorCs = ev.hs[0]; ps = sig; }
+      return mejorCs;
+    });
     mejor.hs.forEach(cs => armadas.push({ cs, codigo: cod(), f: mejor.f }));
     // una perspectiva sola: en la orientación de su imagen (alta, vertical)
     // las perspectivas: varias por lámina, en una grilla (cada una del tamaño más grande que entra en su celda)
@@ -401,6 +437,20 @@ export function armarLaminas(piezas: Pieza[], formato: Formato, r: Omit<DatosRot
   return hojas;
 }
 
+/** las piezas a la escala normalizada siguiente, más grande (las que se pueden volver a armar); null si ninguna cambia */
+function agrandar(ps: Pieza[]): Pieza[] | null {
+  let cambio = false;
+  const out = ps.map(pz => {
+    if (!pz.rehacer || pz.dibujo.sinEscala) return pz;
+    const e2 = [...ESCALAS].reverse().find(e => e < pz.escala - 1e-9);
+    // (no más grande que 1:50 para los dibujos generales: el detalle tiene su propia serie)
+    const esDetalle = pz.dibujo.clase === 'detalle' || /^nudo|^detalle/i.test(pz.dibujo.titulo);
+    if (!e2 || (e2 < 50 && pz.escala >= 50 && !esDetalle) || (e2 < 10 && esDetalle)) return pz;
+    cambio = true;
+    return { ...pz, escala: e2, dibujo: pz.rehacer(e2) };
+  });
+  return cambio ? out : null;
+}
 /** una lámina de perspectivas en grilla: cada celda con su dibujo, su «escala» (solo para ubicarlo) y su origen en el papel */
 interface PaginaGrilla { f: Formato; celdas: { pz: Pieza; n: number; ox: number; oy: number; c: ReturnType<typeof cajaDibujo> }[] }
 /**

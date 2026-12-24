@@ -307,7 +307,8 @@ export function ponerNotas(d: Dibujo, esc: number): Dibujo {
     E.push({ t: 'texto', p: { x: xCol, y }, s: n.titulo, alto: 2.5, capa: 'textos', negrita: true });
     if (n.sub) E.push({ t: 'texto', p: { x: xCol, y: y - 3.6 * mm }, s: n.sub, alto: 2, capa: 'textos' });
   });
-  return { ...d, entidades: E, notas: undefined };
+  // (con su escala: así la caja del dibujo mide bien el ancho de los textos y nada se sale de la hoja)
+  return { ...d, entidades: E, notas: undefined, escala: esc };
 }
 
 /** Douglas–Peucker: saca los puntos alineados de una polilínea */
