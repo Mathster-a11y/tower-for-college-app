@@ -17,6 +17,7 @@ import { carpinteriaDeNivel, plantaDeNivel, puntosSilueta, type Vertice } from '
 import { discretizarCurva } from '../engine/curvas';
 import { solidosEnAltura, prismasCalados } from '../engine/aberturas';
 import { espesorLosaEn } from '../engine/losasTipo';
+import { losasJuntas } from '../engine/losasJuntas';
 import { contornoViga, enCota, vigasDe, abacosDe, contornoForma, NOMBRE_TIPO_VIGA } from '../engine/entrepiso';
 import { esColumna, formaColumna } from '../engine/renumerar';
 import { tramosBaranda } from '../engine/barandas';
@@ -35,7 +36,18 @@ const zTope = (p: Proyecto) => Math.max(...p.niveles.map(n => n.cota));
 const zFondo = (p: Proyecto) => Math.min(...p.niveles.map(n => n.cota));
 const presente = (m: Muro, z: number, p: Proyecto) => z >= (m.zDesde ?? zFondo(p)) - 1e-6 && z <= (m.zHasta ?? zTope(p)) + 1e-6;
 /** terminaciones sobre la losa y espesor dibujado de la platea (los mismos del corte de fachada) */
-const TERM = 0.12, PLATEA = 1.0, MURO_SS = 0.25;
+/**
+ * TERM: lo que la losa queda por debajo del NPT en los dibujos. Es 0: el modelo 3D pone la cara de arriba de la losa en el
+ * NPT y los cortes, vistas y cortes perspectivados tienen que coincidir con él. La terminación (contrapiso y solado) se
+ * dibuja en el corte de fachada, con sus capas (detalle.ts).
+ */
+const TERM = 0, PLATEA = 1.0, MURO_SS = 0.25;
+/** las losas que se dibujan: la de cada nivel y las de los pisos que junta un nivel (losasJuntas, como en el 3D) */
+function losasDibujo(p: Proyecto, desde = -Infinity): { n: Proyecto['niveles'][number]; i: number; z: number; pol: P[] }[] {
+  const out = nivelesOrden(p).filter(x => !x.n.sinLosa && x.n.cota >= desde - 1e-6).map(({ n, i }) => ({ n, i, z: n.cota, pol: puntosSilueta(plantaDeNivel(p, i).silueta, 3) }));
+  losasJuntas(p).filter(j => j.z >= desde - 1e-6).forEach(j => out.push({ n: p.niveles[j.i], i: j.i, z: j.z, pol: puntosSilueta(j.v, 3) }));
+  return out.sort((a, b) => a.z - b.z);
+}
 
 /** la planta de un muro en una altura h sobre su piso (con sus vanos cortados si los atraviesa) */
 function plantaMuro(m: Muro, hSobrePiso: number): { pts: P[]; huecos?: P[][] }[] {
@@ -401,12 +413,12 @@ export function corteArq(p: Proyecto, eje: EjeCorteArq, c: number, titulo: strin
   const ord = nivelesOrden(p), top = zTope(p), fondo = zFondo(p), hayS = fondo < -0.5;
   let w0 = Infinity, w1 = -Infinity;
   // 1 · lo visto más allá del plano: el borde de cada losa y la carpintería, en línea fina
-  ord.forEach(({ n, i }) => {
-    const pol = puntosSilueta(plantaDeNivel(p, i).silueta, 3), ws = pol.filter(q => u(q) >= c - 1e-6).map(w);
-    if (!ws.length || n.sinLosa) return;
-    const a = Math.min(...ws), b = Math.max(...ws), e = espesorLosaEn(p, n.cota);
+  losasDibujo(p).forEach(({ z, pol }) => {
+    const ws = pol.filter(q => u(q) >= c - 1e-6).map(w);
+    if (!ws.length) return;
+    const a = Math.min(...ws), b = Math.max(...ws), e = espesorLosaEn(p, z);
     w0 = Math.min(w0, a); w1 = Math.max(w1, b);
-    E.push({ t: 'poli', pts: rect(a, n.cota - TERM - e, b, n.cota - TERM), cerrada: true, capa: 'lejos' });
+    E.push({ t: 'poli', pts: rect(a, z - TERM - e, b, z - TERM), cerrada: true, capa: 'lejos' });
   });
   const bandas = bandasFachada(p);
   bandas.forEach(bd => {
@@ -429,16 +441,15 @@ export function corteArq(p: Proyecto, eje: EjeCorteArq, c: number, titulo: strin
   });
   // 2 · lo cortado: losas, vigas, muros, muros de contención y platea, unidos en una sola pieza de hormigón
   const piezas: P[][] = [], losas: P[][] = [];
-  ord.forEach(({ n, i }) => {
-    if (n.sinLosa) return;
-    const xs = cruces(puntosSilueta(plantaDeNivel(p, i).silueta, 3)), e = espesorLosaEn(p, n.cota), zs = n.cota - TERM;
+  losasDibujo(p).forEach(({ n, z, pol }) => {
+    const xs = cruces(pol), e = espesorLosaEn(p, z), zs = z - TERM;
     for (let k = 0; k + 1 < xs.length; k += 2) { const r = rect(xs[k], zs - e, xs[k + 1], zs); piezas.push(r); losas.push(r); }
-    vigasDe(p).filter(v => enCota(v, n.cota) && v.tipo !== 'plana').forEach(v => {
+    vigasDe(p).filter(v => enCota(v, z) && v.tipo !== 'plana').forEach(v => {
       const vs = cruces(contornoViga(v));
       for (let k = 0; k + 1 < vs.length; k += 2) piezas.push(v.tipo === 'invertida' ? rect(vs[k], zs - e, vs[k + 1], zs - e + v.alto) : rect(vs[k], zs - v.alto, vs[k + 1], zs));
     });
     // el muro de contención en el borde de cada subsuelo
-    if (n.cota < -0.5 && xs.length >= 2) { piezas.push(rect(xs[0] - MURO_SS, fondo - TERM, xs[0], 0 - TERM)); piezas.push(rect(xs[xs.length - 1], fondo - TERM, xs[xs.length - 1] + MURO_SS, 0 - TERM)); }
+    if (z === n.cota && n.cota < -0.5 && xs.length >= 2) { piezas.push(rect(xs[0] - MURO_SS, fondo - TERM, xs[0], 0 - TERM)); piezas.push(rect(xs[xs.length - 1], fondo - TERM, xs[xs.length - 1] + MURO_SS, 0 - TERM)); }
   });
   const cotas = [...new Set(ord.map(x => x.n.cota))].sort((a, b) => a - b);
   p.muros.forEach(m => {
@@ -525,9 +536,9 @@ export function vistaArq(p: Proyecto, lado: Lado, o: OpcionesPlano = {}): Dibujo
   // edificios vecinos detrás (línea muy fina)
   (p.contexto?.edificios ?? []).forEach(v => { if (v.v.length < 3) return; const ws = v.v.map(cfg.w); E.push({ t: 'poli', pts: rect(Math.min(...ws), 0, Math.max(...ws), Math.max(v.altura, ...(v.retiros ?? []).map(r => r.altura))), cerrada: true, capa: 'lejos' }); });
   // las bandas de cada losa: su ancho visto y qué tan cerca está su cara de adelante
-  const bandasLosa = ord.map(({ n, i }) => {
-    const pol = puntosSilueta(plantaDeNivel(p, i).silueta, 3), ws = pol.map(cfg.w), e = espesorLosaEn(p, n.cota);
-    return { a: Math.min(...ws), b: Math.max(...ws), z0: n.cota - TERM - e, z1: n.cota, d: Math.max(...pol.map(prof)) };
+  const bandasLosa = losasDibujo(p, 0).map(({ z, pol }) => {
+    const ws = pol.map(cfg.w), e = espesorLosaEn(p, z);
+    return { a: Math.min(...ws), b: Math.max(...ws), z0: z - TERM - e, z1: z, d: Math.max(...pol.map(prof)) };
   });
   const dMax = Math.max(...bandasLosa.map(b => b.d), 0), dMin = Math.min(...bandasLosa.map(b => b.d), 0);
   const capaProf = (d: number) => (d >= dMax - 0.6 ? 'contorno' : d >= dMax - Math.max(2, (dMax - dMin) / 2) ? 'vista' : 'lejos') as 'contorno' | 'vista' | 'lejos';

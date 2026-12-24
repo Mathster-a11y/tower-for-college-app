@@ -231,7 +231,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
     cerrar();
   });
   // 3 · lo cortado, relleno
-  (o.poche ?? []).forEach(pol => { const a2 = (pp: V3[]) => pp.map(p => { const q = proy(p); return aDib(q.x, q.y); }); const ext = Array.isArray(pol) ? pol : pol.ext, hs = Array.isArray(pol) ? [] : pol.huecos; const pts = a2(ext); if (pts.length >= 3) E.push({ t: 'area', pts, ...(hs.length ? { huecos: hs.map(a2) } : {}), relleno: 'macizo', capa: 'corte' }); });
+  (o.poche ?? []).forEach(pol => { const a2 = (pp: V3[]) => pp.map(p => { const q = proy(p); return aDib(q.x, q.y); }); const ext = Array.isArray(pol) ? pol : pol.ext, hs = Array.isArray(pol) ? [] : pol.huecos; const pts = a2(ext); if (pts.length >= 3) E.push({ t: 'area', pts, ...(hs.length ? { huecos: hs.map(a2) } : {}), relleno: 'macizo', capa: 'vista' }); });   // (borde fino: uno grueso engorda la losa en el dibujo)
   // las líneas cortas sueltas (ruido de un píxel) no se dibujan; las polilíneas se simplifican
   const limpias = E.filter(e => e.t !== 'poli' || e.pts.length > 2 || Math.hypot(e.pts[1].x - e.pts[0].x, e.pts[1].y - e.pts[0].y) > 2.5 * kx).map(e => (e.t === 'poli' ? { ...e, pts: simplificar(e.pts, kx * 0.4) } : e));
   (o.ejes ?? []).forEach(e => {

@@ -6,6 +6,7 @@
 import type { Proyecto } from '../engine/modelo';
 import { TIPOS_EXO, propsSeccion, gammaExo, type Seccion } from '../engine/exo';
 import { plantaDeNivel, puntosSilueta } from '../engine/silueta';
+import { losasJuntas } from '../engine/losasJuntas';
 import { espesorLosaEn } from '../engine/losasTipo';
 import { corteArq, gruposDePlantas, cortesConLetra, ejesDe } from './generar';
 import { fm, type Dibujo, type Entidad, type P } from './dibujo';
@@ -15,7 +16,8 @@ export interface P3 { x: number; y: number; z: number }
 export interface BarraExo { a: P3; b: P3; r: number; clase: 'columna' | 'diagonal' | 'viga' | 'anillo' | 'barra'; color?: string; nombre?: string; /** esfuerzo normal con el viento elegido (t; + tracción) */ N?: number }
 type Ents = Entidad[];
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-const TERM = 0.12;
+/** como en generar.ts: la cara de arriba de la losa en el NPT, igual que el 3D */
+const TERM = 0;
 const horizontal = (b: BarraExo) => Math.abs(b.b.z - b.a.z) < 0.05;
 const vertical = (b: BarraExo) => Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y) < 0.05;
 const largo = (b: BarraExo) => Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y, b.b.z - b.a.z);
@@ -76,7 +78,8 @@ export function alzadoExo(p: Proyecto, barras: BarraExo[], lado: 'sur' | 'norte'
   const s0 = puntosSilueta(plantaDeNivel(p, 0).silueta, 6), centro = s0.reduce((s, v) => ({ x: s.x + v.x / s0.length, y: s.y + v.y / s0.length }), { x: 0, y: 0 });
   const frente = (a: { x: number; y: number }) => (a.x - centro.x) * cfg.hx + (a.y - centro.y) * cfg.hy > 0.3;
   // las losas detrás, en línea muy fina
-  p.niveles.filter(n => n.cota >= 0 && !n.sinLosa).forEach((n, k) => { const i = p.niveles.indexOf(n), pol = puntosSilueta(plantaDeNivel(p, i).silueta, 3), ws = pol.map(cfg.w), e = espesorLosaEn(p, n.cota); void k; E.push({ t: 'poli', pts: rect(Math.min(...ws), n.cota - TERM - e, Math.max(...ws), n.cota - TERM), cerrada: true, capa: 'lejos' }); });
+  // las losas (también las de los pisos que junta un nivel, como en el 3D)
+  [...p.niveles.filter(n => n.cota >= 0 && !n.sinLosa).map(n => ({ z: n.cota, sil: plantaDeNivel(p, p.niveles.indexOf(n)).silueta })), ...losasJuntas(p).map(j => ({ z: j.z, sil: j.v }))].forEach(({ z, sil }) => { const pol = puntosSilueta(sil, 3), ws = pol.map(cfg.w), e = espesorLosaEn(p, z); E.push({ t: 'poli', pts: rect(Math.min(...ws), z - TERM - e, Math.max(...ws), z - TERM), cerrada: true, capa: 'lejos' }); });
   const delante = barras.filter(b => frente(b.a) && frente(b.b));
   let w0 = Infinity, w1 = -Infinity, top = 0;
   delante.forEach(b => {
