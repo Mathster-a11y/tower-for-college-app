@@ -22,7 +22,7 @@ describe('presentación: escalas, orientación y ampliaciones', () => {
     expect(tx).toMatch(/TORRE/); expect(tx).toMatch(/L\.M\./); expect(tx).toMatch(/21 de junio/);
   });
   it('en automático, cortes y vistas de una torre alta van en hoja vertical y nada sale de la hoja', () => {
-    const p = ejemploCiticorp(), js = juegoAEscala(p, { plantas: true, cortes: true, vistas: true, implantacion: true, ampliaciones: true }, d => escalaEnHojaAuto(d, 'A1'));
+    const p = ejemploCiticorp(), js = juegoAEscala(p, { plantas: true, cortes: true, vistas: true, implantacion: true, ampliaciones: true, quinta: false, cimientos: false }, d => escalaEnHojaAuto(d, 'A1'));
     const hs = armarLaminas(js, 'A1', { obra: p.nombre, autor: '', fecha: '', curso: '', revision: '' }, { orientacion: 'auto' });
     const ver = hs.filter(h => h.alto > h.ancho);
     expect(ver.length).toBeGreaterThan(0);
@@ -30,4 +30,21 @@ describe('presentación: escalas, orientación y ampliaciones', () => {
     expect(hs.some(h => /Implantaci/.test(h.nombre ?? ''))).toBe(true);
     expect(hs.some(h => /coronamiento/.test(h.nombre ?? ''))).toBe(true);
   }, 60000);
+});
+
+import { plantaEstructura, ROJO_ESTRUCTURA, gruposDePlantas } from './generar';
+import { vigasDeBorde } from '../engine/entrepiso';
+import { plantaDeNivel, puntosSilueta } from '../engine/silueta';
+describe('planta de estructura', () => {
+  it('la estructura en rojo, las vigas en trazos y cada tipo en la leyenda', () => {
+    const p = ejemploGuia(), g = gruposDePlantas(p)[1], sil = puntosSilueta(plantaDeNivel(p, g.i).silueta, 3);
+    p.entrepiso = { vigas: vigasDeBorde(sil, 0.25, 0.6, 'descolgada').map((v, k) => ({ ...v, id: 'v' + k })) };
+    const d = plantaEstructura(p, g.i, g.nombre, { escala: 100 });
+    const rojas = d.entidades.filter(e => 'color' in e && e.color === ROJO_ESTRUCTURA);
+    expect(rojas.filter(e => e.t === 'area').length).toBeGreaterThan(4);
+    expect(rojas.filter(e => e.t === 'poli' && e.capa === 'oculto').length).toBeGreaterThanOrEqual(4);
+    const tx = d.entidades.filter(e => e.t === 'texto').map(e => (e as { s: string }).s).join(' | ');
+    expect(tx).toMatch(/Tabique de hormigón armado/); expect(tx).toMatch(/Viga de hormigón armado/); expect(tx).toMatch(/no indica esfuerzos/);
+    expect(tx).toMatch(/V1 · 25×60/);
+  });
 });

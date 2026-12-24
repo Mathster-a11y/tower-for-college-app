@@ -72,7 +72,7 @@ export type Entidad =
   /** nivel: el triángulo con la cota (+3,50) en el punto p */
   | { t: 'nivel'; p: P; valor: number; capa: NombreCapa; lado?: 'izq' | 'der'; nombre?: string };
 
-export type ClaseDibujo = 'planta' | 'corte' | 'vista' | 'techos' | 'cimientos' | 'detalle' | 'imagen' | 'exo' | 'implantacion' | 'ampliacion';
+export type ClaseDibujo = 'planta' | 'corte' | 'vista' | 'techos' | 'cimientos' | 'detalle' | 'imagen' | 'exo' | 'implantacion' | 'ampliacion' | 'estructura';
 export interface Dibujo {
   titulo: string;
   clase?: ClaseDibujo;

@@ -7,8 +7,10 @@ próximos pasos).
   Variables `--traccion` y `--compresion` de `src/estilo.css`. Una presión de viento que empuja una cara la comprime
   (azul) y una succión la tracciona (rojo). Lo que no es tracción ni compresión (velocidad, giro del aire, cargas)
   va con otros colores (`--deformada`, `--carga`, `--corte`), nunca con rojo y azul.
-  Única excepción, pedida por el usuario: la opción «arcoíris» para la velocidad (`espectroVel` en `src/ui/campoSuave.ts`),
+  Primera excepción, pedida por el usuario: la opción «arcoíris» para la velocidad (`espectroVel` en `src/ui/campoSuave.ts`),
   apagada por defecto; con ella las llaves avisan que el rojo es aire rápido y no tracción.
+  Segunda excepción, también pedida por el usuario: las plantas de estructura de los planos (`plantaEstructura` en
+  `src/planos/generar.ts`) pintan la estructura principal en rojo; la leyenda de la planta aclara que no indica esfuerzos.
 - Las planillas originales de la cátedra no se cambian: solo aceptan secciones enteras por defecto.
 - Los ejemplos tienen que cumplir CIRSOC, no las reglas de la planilla de la cátedra; la excepción es la torre de 34
   pisos (`src/engine/ejemplo34.ts`), que es el ejemplo de la planilla.

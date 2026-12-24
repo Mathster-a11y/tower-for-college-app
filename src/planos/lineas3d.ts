@@ -107,7 +107,7 @@ export interface OpcionesLineas {
   /** líneas del mundo que se dibujan encima, sin tapar (los ejes en el piso de un corte perspectivado) */
   ejes?: { a: V3; b: V3; nombre: string }[];
   /** polígonos sobre el plano de corte (en el mundo) que se rellenan: lo cortado */
-  poche?: V3[][];
+  poche?: (V3[] | { ext: V3[]; huecos: V3[][] })[];
   /** ortogonal: 1 unidad del mundo = 1 m del dibujo (axonometría a escala); en perspectiva, sin escala */
   titulo: string; sub?: string;
 }
@@ -166,7 +166,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
     cerrar();
   });
   // 3 · lo cortado, relleno
-  (o.poche ?? []).forEach(pol => { const pts = pol.map(p => { const q = proy(p); return aDib(q.x, q.y); }); if (pts.length >= 3) E.push({ t: 'area', pts, relleno: 'macizo', capa: 'corte' }); });
+  (o.poche ?? []).forEach(pol => { const a2 = (pp: V3[]) => pp.map(p => { const q = proy(p); return aDib(q.x, q.y); }); const ext = Array.isArray(pol) ? pol : pol.ext, hs = Array.isArray(pol) ? [] : pol.huecos; const pts = a2(ext); if (pts.length >= 3) E.push({ t: 'area', pts, ...(hs.length ? { huecos: hs.map(a2) } : {}), relleno: 'macizo', capa: 'corte' }); });
   // las líneas cortas sueltas (ruido de un píxel) no se dibujan; las polilíneas se simplifican
   const limpias = E.filter(e => e.t !== 'poli' || e.pts.length > 2 || Math.hypot(e.pts[1].x - e.pts[0].x, e.pts[1].y - e.pts[0].y) > 2.5 * kx).map(e => (e.t === 'poli' ? { ...e, pts: simplificar(e.pts, kx * 0.4) } : e));
   (o.ejes ?? []).forEach(e => {
@@ -258,6 +258,25 @@ export function camaraPlantaPerspectivada(caja: THREE.Box3, zc: number): THREE.P
   cam.position.set(c.x - h * 0.5, zc + Math.sin(el) * dist, c.z + h * 0.87);
   cam.lookAt(new THREE.Vector3(c.x, zc - 1.2, c.z));
   return cam;
+}
+
+/**
+ * Corte perspectivado de un piso, de frente: la torre cortada por un plano vertical (plano y = c, se mira al norte; o
+ * plano x = c, se mira al este) y recortada en altura a la banda z0..z1; la cámara enfrente del corte, a la altura del
+ * medio de la banda, con un punto de fuga (la sección perspectivada clásica).
+ */
+export function camaraPisoEnCorte(caja: THREE.Box3, eje: 'x' | 'y', c: number, z0: number, z1: number): { camara: THREE.PerspectiveCamera; planos: THREE.Plane[] } {
+  const s = caja.getSize(new THREE.Vector3()), cc = caja.getCenter(new THREE.Vector3());
+  const ancho = (eje === 'x' ? s.x : s.z) * 1.08, alto = (z1 - z0) * 1.25, asp = Math.max(1.2, Math.min(3, ancho / alto));
+  const cam = new THREE.PerspectiveCamera(46, asp, 0.3, 5000);
+  const vf = (46 * Math.PI) / 180, dist = Math.max(alto / 2 / Math.tan(vf / 2), ancho / 2 / (Math.tan(vf / 2) * asp)) * 1.05;
+  const zm = (z0 + z1) / 2 + (z1 - z0) * 0.08;
+  // en el 3D la planta y va a −z: el plano y = c es z = −c; lo que queda es lo de atrás (y ≥ c, z ≤ −c)
+  if (eje === 'x') { cam.position.set(cc.x, zm + (z1 - z0) * 0.7, -c + dist); cam.lookAt(new THREE.Vector3(cc.x, zm, -c)); }
+  else { cam.position.set(c - dist, zm + (z1 - z0) * 0.7, cc.z); cam.lookAt(new THREE.Vector3(c, zm, cc.z)); }
+  const planos = [new THREE.Plane(new THREE.Vector3(0, -1, 0), z1), new THREE.Plane(new THREE.Vector3(0, 1, 0), -z0),
+    eje === 'x' ? new THREE.Plane(new THREE.Vector3(0, 0, -1), -c) : new THREE.Plane(new THREE.Vector3(1, 0, 0), -c)];
+  return { camara: cam, planos };
 }
 
 /** la vereda y el piso alrededor de la planta baja (para las perspectivas): un plano a −0,15 y el cordón de la vereda */

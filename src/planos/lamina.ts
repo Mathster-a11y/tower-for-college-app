@@ -263,6 +263,7 @@ export function grupoDe(d: Dibujo): { clave: string; codigo: string; nombre: str
   switch (d.clase) {
     case 'implantacion': return { clave: 'IM', codigo: 'IM', nombre: 'Implantación' };
     case 'planta': return { clave: 'PL', codigo: 'PL', nombre: 'Plantas' };
+    case 'estructura': return { clave: 'ES', codigo: 'ES', nombre: 'Plantas de estructura' };
     case 'ampliacion': return { clave: 'AM', codigo: 'AM', nombre: 'Ampliaciones' };
     case 'cimientos': case 'techos': return { clave: 'TC', codigo: 'TC', nombre: 'Cimientos y quinta fachada' };
     case 'corte': return { clave: 'CO', codigo: 'CO', nombre: 'Cortes' };
@@ -337,9 +338,9 @@ export function armarLaminas(piezas: Pieza[], formato: Formato, r: Omit<DatosRot
   const rm = op.rotulo ?? 'abajo';
   const grupos = new Map<string, Pieza[]>();
   piezas.forEach(pz => { const g = grupoDe(pz.dibujo).clave; if (!grupos.has(g)) grupos.set(g, []); grupos.get(g)!.push(pz); });
-  const armadas: { cs: Colocado[] | null; solo?: Pieza; codigo: string; f?: Formato }[] = [];
+  const armadas: { cs: Colocado[] | null; solo?: Pieza; grilla?: PaginaGrilla; codigo: string; f?: Formato }[] = [];
   // de lo general a lo particular: implantación, plantas, techos y cimientos, cortes, vistas, ampliaciones, detalle, 3D, exo
-  const ORDEN = ['IM', 'PL', 'TC', 'CO', 'VI', 'AM', 'DE', '3D', 'EX'];
+  const ORDEN = ['IM', 'PL', 'ES', 'TC', 'CO', 'VI', 'AM', 'DE', '3D', 'EX'];
   [...grupos.entries()].sort((a, b) => ORDEN.indexOf(a[0]) - ORDEN.indexOf(b[0])).forEach(([clave, ps]) => {
     let k = 0;
     const cod = () => `${clave}-${String(++k).padStart(2, '0')}`;
@@ -351,17 +352,35 @@ export function armarLaminas(piezas: Pieza[], formato: Formato, r: Omit<DatosRot
     const mejor = prueba.reduce((m, x) => (x.costo < m.costo ? x : m));
     mejor.hs.forEach(cs => armadas.push({ cs, codigo: cod(), f: mejor.f }));
     // una perspectiva sola: en la orientación de su imagen (alta, vertical)
-    sueltas.forEach(p => { const c = cajaDibujo(p.dibujo), alta = (c.y1 - c.y0) > (c.x1 - c.x0) * 1.15; armadas.push({ cs: null, solo: p, codigo: cod(), f: op.orientacion === 'auto' ? (alta ? girada(formato.slice(0, 2) as Formato) : (formato.slice(0, 2) as Formato)) : op.orientacion === 'vertical' ? girada(formato.slice(0, 2) as Formato) : (formato.slice(0, 2) as Formato) }); });
+    // las perspectivas: varias por lámina, en una grilla (cada una del tamaño más grande que entra en su celda)
+    let resto = [...sueltas];
+    while (resto.length) {
+      const pag = paginaGrilla(resto, opciones, rm);
+      armadas.push({ cs: null, grilla: pag, codigo: cod(), f: pag.f });
+      resto = resto.slice(pag.celdas.length);
+    }
   });
   const total = armadas.length + (op.caratula ? 1 : 0);
   const hojas: Hoja[] = [];
+  const nombreGrilla = (g: PaginaGrilla) => g.celdas.map(c => c.pz.dibujo.titulo).join(' · ');
   const indice: { codigo: string; contenido: string; escala: string }[] = armadas.map(a => a.cs
     ? { codigo: a.codigo, contenido: nombrePlano(a.cs), escala: [...new Set(a.cs.map(c => `1:${c.pz.escala}`))].join(' · ') }
+    : a.grilla ? { codigo: a.codigo, contenido: nombreGrilla(a.grilla), escala: 'S/E' }
     : { codigo: a.codigo, contenido: a.solo!.dibujo.titulo, escala: a.solo!.dibujo.sinEscala ? 'S/E' : `1:${a.solo!.escala}` });
   if (op.caratula) hojas.push(caratula(formato, r, indice, op.portada ?? null, total, rm, op.datosObra ?? []));
   armadas.forEach((a, i) => {
     const n = i + 1 + (op.caratula ? 1 : 0), datos = { ...r, codigo: a.codigo, n, de: total };
     const fH = a.f ?? formato, FH = FORMATOS[fH];
+    if (a.grilla) {
+      const prims: Prim[] = [marcoHoja(FH)];
+      a.grilla.celdas.forEach(c => {
+        prims.push(...aPapel(c.pz.dibujo, c.n, c.ox, c.oy, c.c.x0, c.c.y0, minTexto(fH)));
+        prims.push(...tituloDibujo(c.pz.dibujo, c.n, c.ox, c.oy - 9));
+      });
+      const nom = nombreGrilla(a.grilla);
+      prims.push(...(rm === 'columna' ? rotuloColumna(FH, datos, nom, 'S/E') : rotulo(FH.ancho - MARGEN.der, MARGEN.aba, datos, nom, 'S/E')));
+      hojas.push({ ancho: FH.ancho, alto: FH.alto, prims, nombre: nom }); return;
+    }
     if (!a.cs) { hojas.push(lamina(a.solo!.dibujo, { formato: fH, escala: a.solo!.dibujo.sinEscala ? null : a.solo!.escala, rotulo: rm }, datos)); return; }
     const prims: Prim[] = [marcoHoja(FH)];
     a.cs.forEach(c => {
@@ -376,6 +395,38 @@ export function armarLaminas(piezas: Pieza[], formato: Formato, r: Omit<DatosRot
     hojas.push({ ancho: FH.ancho, alto: FH.alto, prims, nombre: nombrePlano(a.cs) });
   });
   return hojas;
+}
+
+/** una lámina de perspectivas en grilla: cada celda con su dibujo, su «escala» (solo para ubicarlo) y su origen en el papel */
+interface PaginaGrilla { f: Formato; celdas: { pz: Pieza; n: number; ox: number; oy: number; c: ReturnType<typeof cajaDibujo> }[] }
+/**
+ * Arma la lámina siguiente de perspectivas: prueba cuántas entran (de una a seis), en qué orientación y en qué grilla
+ * (columnas × filas), y se queda con la que pone más dibujos sin que ninguno quede chico (el lado mayor de cada uno, al
+ * menos un 30 % del lado menor de la hoja). Entre las que ponen la misma cantidad, la de dibujos más grandes.
+ */
+function paginaGrilla(ps: Pieza[], formatos: Formato[], rm: ModoRotulo): PaginaGrilla {
+  let mejor: { f: Formato; k: number; cols: number; filas: number; zona: ReturnType<typeof zonasHoja>[0]; area: number } | null = null;
+  const cajas = ps.map(p => cajaDibujo(p.dibujo));
+  formatos.forEach(f => {
+    const F = FORMATOS[f], minLado = Math.min(F.ancho, F.alto) * 0.3;
+    zonasHoja(f, rm).forEach(zona => {
+      for (let k = Math.min(6, ps.length); k >= 1; k--) for (let cols = 1; cols <= k; cols++) {
+        const filas = Math.ceil(k / cols), cw = (zona.x1 - zona.x0) / cols - 8, ch = (zona.y1 - zona.y0) / filas - TITULO_H - 4;
+        if (cw <= 0 || ch <= 0) continue;
+        let area = 0, chico = false;
+        for (let j = 0; j < k; j++) { const c = cajas[j], w = (c.x1 - c.x0) * 1000, h = (c.y1 - c.y0) * 1000, n = Math.max(w / cw, h / ch); const wp = w / n, hp = h / n; if (Math.max(wp, hp) < minLado) chico = true; area += wp * hp; }
+        if (chico && k > 1) continue;
+        if (!mejor || k > mejor.k || (k === mejor.k && area > mejor.area)) mejor = { f, k, cols, filas, zona, area };
+      }
+    });
+  });
+  const m = mejor!, cw = (m.zona.x1 - m.zona.x0) / m.cols, ch = (m.zona.y1 - m.zona.y0) / m.filas;
+  const celdas = ps.slice(0, m.k).map((pz, j) => {
+    const c = cajas[j], w = (c.x1 - c.x0) * 1000, h = (c.y1 - c.y0) * 1000, cwi = cw - 8, chi = ch - TITULO_H - 4, n = Math.max(w / cwi, h / chi) * 1.02;
+    const col = j % m.cols, fila = Math.floor(j / m.cols), x0 = m.zona.x0 + col * cw, yTop = m.zona.y1 - fila * ch;
+    return { pz, n, c, ox: x0 + (cw - w / n) / 2, oy: yTop - 2 - chi + (chi - h / n) / 2 + 0 };
+  });
+  return { f: m.f, celdas };
 }
 
 /** la carátula: la obra, quién y cuándo, el índice de láminas y (si hay) la axonometría */
