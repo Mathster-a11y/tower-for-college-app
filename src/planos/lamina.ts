@@ -172,8 +172,10 @@ export function lamina(d: Dibujo, o: OpcionesLamina, r: DatosRotulo): Hoja {
   ];
   const c = cajaDibujo(d), w0 = (c.x1 - c.x0) * 1000, h0 = (c.y1 - c.y0) * 1000;
   const entra = (z: typeof zonas[0]) => ESCALAS.find(e => w0 / e <= z.x1 - z.x0 && h0 / e <= z.y1 - z.y0) ?? ESCALAS[ESCALAS.length - 1];
-  const zona = o.escala ? zonas.find(z => w0 / o.escala! <= z.x1 - z.x0 && h0 / o.escala! <= z.y1 - z.y0) ?? zonas[0] : (entra(zonas[1]) < entra(zonas[0]) ? zonas[1] : zonas[0]);
-  const n = o.escala ?? entra(zona);
+  const libre = (z: typeof zonas[0]) => Math.max(w0 / (z.x1 - z.x0), h0 / (z.y1 - z.y0)) * 1.02;
+  const zona = d.sinEscala ? (libre(zonas[1]) < libre(zonas[0]) ? zonas[1] : zonas[0]) : o.escala ? zonas.find(z => w0 / o.escala! <= z.x1 - z.x0 && h0 / o.escala! <= z.y1 - z.y0) ?? zonas[0] : (entra(zonas[1]) < entra(zonas[0]) ? zonas[1] : zonas[0]);
+  // una perspectiva no tiene escala: entra justo en el lugar (el número solo sirve para ubicarla)
+  const n = d.sinEscala ? libre(zona) : o.escala ?? entra(zona);
   const k = 1000 / n, w = (c.x1 - c.x0) * k, h = (c.y1 - c.y0) * k;
   const zx0 = zona.x0, zx1 = zona.x1, zy0 = zona.y0, zy1 = zona.y1;
   const ox = zx0 + (zx1 - zx0 - w) / 2, oy = zy0 + (zy1 - zy0 - h) / 2;
@@ -183,10 +185,10 @@ export function lamina(d: Dibujo, o: OpcionesLamina, r: DatosRotulo): Hoja {
   prims.push({ t: 'texto', p: { x: tx, y: ty }, s: d.titulo.toUpperCase(), alto: 5, ancla: 'inicio', rot: 0, negrita: true, gris: 0 });
   const largoT = anchoTextoMm(d.titulo.toUpperCase(), 5, true);
   prims.push({ t: 'trazo', pts: [{ x: tx, y: ty - 1.6 }, { x: tx + largoT, y: ty - 1.6 }], cerrado: false, grosor: 0.5, tipo: 'continua', gris: 0 });
-  prims.push({ t: 'texto', p: { x: tx + largoT + 4, y: ty }, s: `ESC. 1:${n}`, alto: 3.5, ancla: 'inicio', rot: 0, negrita: false, gris: 0 });
+  prims.push({ t: 'texto', p: { x: tx + largoT + 4, y: ty }, s: d.sinEscala ? 'SIN ESCALA' : `ESC. 1:${n}`, alto: 3.5, ancla: 'inicio', rot: 0, negrita: false, gris: 0 });
   if (d.sub) prims.push({ t: 'texto', p: { x: tx, y: ty - 6 }, s: d.sub, alto: 2.5, ancla: 'inicio', rot: 0, negrita: false, gris: 0 });
-  prims.push(...escalaGrafica({ x: tx + largoT + 8 + anchoTextoMm(`ESC. 1:${n}`, 3.5) + 6, y: ty - 0.5 }, n));
+  if (!d.sinEscala) prims.push(...escalaGrafica({ x: tx + largoT + 8 + anchoTextoMm(`ESC. 1:${n}`, 3.5) + 6, y: ty - 0.5 }, n));
   if (d.norte !== null && d.norte !== undefined) prims.push(...norte({ x: F.ancho - m.der - 22, y: F.alto - m.arr - 22 }, d.norte));
-  prims.push(...rotulo(F.ancho - m.der, m.aba, r, d.titulo, `1:${n}`));
+  prims.push(...rotulo(F.ancho - m.der, m.aba, r, d.titulo, d.sinEscala ? 'S/E' : `1:${n}`));
   return { ancho: F.ancho, alto: F.alto, prims, nombre: d.titulo };
 }

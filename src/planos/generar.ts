@@ -348,3 +348,13 @@ export function juegoAEscala(p: Proyecto, q: PedidoPlanos, escalaDe: (d: Dibujo)
 }
 /** compatibilidad: los dibujos a 1:100 */
 export function juegoDePlanos(p: Proyecto, q: PedidoPlanos): Dibujo[] { return dibujosPedidos(p, q).map(x => x.hacer(q.escala ?? 100)); }
+
+/** los muros y columnas cortados a la cota «zc» (para el poché de una planta perspectivada), en planta */
+export function murosCortados(p: Proyecto, zc: number): P[][] {
+  const out: P[][] = [];
+  p.muros.filter(m => presente(m, zc, p)).forEach(m => {
+    const piso = [...p.niveles].filter(n => n.cota <= zc + 1e-6).sort((a, b) => b.cota - a.cota)[0]?.cota ?? 0;
+    plantaMuro(muroEn(m, zc), zc - piso).forEach(s => out.push(s.pts));
+  });
+  return out;
+}

@@ -1,0 +1,213 @@
+/**
+ * Dibujos 3D en líneas, como se dibujan en arquitectura: axonometría y perspectivas «sin líneas ocultas».
+ *
+ * Método (propio): de las mallas del 3D (solo el edificio: losas, muros, fachada, techo, barandas, entrepiso y exo) se
+ * sacan las aristas que se dibujan —las vivas (donde la superficie dobla más de 20°), los bordes y las siluetas (donde
+ * una cara mira a la cámara y la vecina no: el contorno de una torre redonda)—; se dibuja la escena en un búfer de
+ * profundidad y cada arista se recorre en tramos de un píxel y medio: se queda lo que está adelante de lo que
+ * registró el búfer (con una tolerancia) y se descarta lo tapado. Lo que queda son líneas vectoriales en el plano del
+ * dibujo. Con un plano de corte (el corte perspectivado de una planta), las mallas se recortan antes y lo cortado se
+ * rellena (poché).
+ */
+import * as THREE from 'three';
+import type { Dibujo, Entidad, P } from './dibujo';
+
+export const CAPAS_EDIFICIO = new Set(['Losas', 'Muros', 'Fachada', 'Techo', 'Barandas', 'Entrepiso', 'Exoesqueleto', 'Artefactos']);
+type V3 = THREE.Vector3;
+
+/** los triángulos del edificio, en coordenadas del mundo (sin lo que el plano de corte saca) */
+function triangulos(raiz: THREE.Object3D, cortes: THREE.Plane[] = []): V3[][] {
+  const out: V3[][] = [];
+  raiz.updateMatrixWorld(true);
+  raiz.traverse(o => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible || !CAPAS_EDIFICIO.has(String(o.userData.capa ?? ''))) return;
+    // (un objeto oculto por un padre no cuenta)
+    for (let q: THREE.Object3D | null = o; q; q = q.parent) if (!q.visible) return;
+    const g = m.geometry as THREE.BufferGeometry, pos = g.getAttribute('position'); if (!pos) return;
+    const idx = g.getIndex(), n = idx ? idx.count : pos.count;
+    const v = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(m.matrixWorld);
+    for (let i = 0; i + 2 < n; i += 3) {
+      const t = [v(i), v(i + 1), v(i + 2)];
+      let ts = [t];
+      for (const pl of cortes) ts = ts.flatMap(x => recortarTri(x, pl));
+      out.push(...ts);
+    }
+  });
+  return out;
+}
+/** un triángulo recortado por un plano (se queda lo de su lado positivo), en uno o dos triángulos */
+export function recortarTri(t: V3[], pl: THREE.Plane): V3[][] {
+  const d = t.map(p => pl.distanceToPoint(p)), poly: V3[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = t[i], b = t[(i + 1) % 3], da = d[i], db = d[(i + 1) % 3];
+    if (da >= 0) poly.push(a);
+    if ((da >= 0) !== (db >= 0)) poly.push(a.clone().lerp(b, da / (da - db)));
+  }
+  const out: V3[][] = [];
+  for (let i = 1; i + 1 < poly.length; i++) out.push([poly[0], poly[i], poly[i + 1]]);
+  return out;
+}
+
+/** las aristas que se dibujan: bordes, vivas (> 20°) y siluetas vistas desde la cámara */
+function aristas(tris: V3[][], cam: THREE.Camera): { a: V3; b: V3; silueta: boolean }[] {
+  const clave = (p: V3) => `${Math.round(p.x * 500)},${Math.round(p.y * 500)},${Math.round(p.z * 500)}`;
+  const mapa = new Map<string, { a: V3; b: V3; ns: V3[]; cs: V3[] }>();
+  const camPos = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld), dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+  const orto = (cam as THREE.OrthographicCamera).isOrthographicCamera;
+  tris.forEach(t => {
+    const n = new THREE.Vector3().subVectors(t[1], t[0]).cross(new THREE.Vector3().subVectors(t[2], t[0]));
+    if (n.lengthSq() < 1e-12) return;
+    n.normalize();
+    const c = t[0].clone().add(t[1]).add(t[2]).multiplyScalar(1 / 3);
+    for (let i = 0; i < 3; i++) {
+      const a = t[i], b = t[(i + 1) % 3], ka = clave(a), kb = clave(b);
+      if (ka === kb) continue;
+      const k = ka < kb ? ka + '|' + kb : kb + '|' + ka, e = mapa.get(k);
+      if (e) { e.ns.push(n); e.cs.push(c); } else mapa.set(k, { a, b, ns: [n], cs: [c] });
+    }
+  });
+  const mira = (n: V3, c: V3) => (orto ? -n.dot(dir) : n.dot(camPos.clone().sub(c))) > 0;
+  const out: { a: V3; b: V3; silueta: boolean }[] = [];
+  const cos20 = Math.cos((20 * Math.PI) / 180);
+  mapa.forEach(e => {
+    if (e.ns.length === 1) { out.push({ a: e.a, b: e.b, silueta: true }); return; }
+    const [n1, n2] = e.ns, [c1, c2] = e.cs;
+    // las caras de doble lado (vidrio, chapa) pueden venir con la normal al revés: se compara el plano, no el sentido
+    const d = Math.abs(n1.dot(n2));
+    if (d < cos20) { out.push({ a: e.a, b: e.b, silueta: mira(n1, c1) !== mira(n2, c2) }); return; }
+    if (n1.dot(n2) > 0 && mira(n1, c1) !== mira(n2, c2)) out.push({ a: e.a, b: e.b, silueta: true });
+  });
+  return out;
+}
+
+export interface OpcionesLineas {
+  camara: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  /** tamaño del búfer de profundidad (px) */
+  ancho?: number; alto?: number;
+  /** planos de corte: se queda lo del lado positivo de todos */
+  cortes?: THREE.Plane[];
+  /** polígonos sobre el plano de corte (en el mundo) que se rellenan: lo cortado */
+  poche?: V3[][];
+  /** ortogonal: 1 unidad del mundo = 1 m del dibujo (axonometría a escala); en perspectiva, sin escala */
+  titulo: string; sub?: string;
+}
+
+/** el dibujo de líneas sin ocultas del edificio que cuelga de «raiz», visto desde la cámara */
+export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
+  const W = o.ancho ?? 2400, H = o.alto ?? 1800, cam = o.camara;
+  cam.updateMatrixWorld(true); (cam as THREE.PerspectiveCamera).updateProjectionMatrix();
+  const tris = triangulos(raiz, o.cortes);
+  // 1 · el búfer de profundidad (las mismas mallas, recortadas, en una escena aparte)
+  const geo = new THREE.BufferGeometry(), arr = new Float32Array(tris.length * 9);
+  tris.forEach((t, i) => t.forEach((p, k) => { arr[i * 9 + k * 3] = p.x; arr[i * 9 + k * 3 + 1] = p.y; arr[i * 9 + k * 3 + 2] = p.z; }));
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const escena = new THREE.Scene();
+  escena.add(new THREE.Mesh(geo, new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide })));
+  const lienzo = document.createElement('canvas'); lienzo.width = W; lienzo.height = H;
+  const r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: false, preserveDrawingBuffer: true });
+  r.setPixelRatio(1); r.setSize(W, H, false); r.setClearColor(0xffffff, 1);
+  const rt = new THREE.WebGLRenderTarget(W, H);
+  r.setRenderTarget(rt); r.render(escena, cam);
+  const px = new Uint8Array(W * H * 4); r.readRenderTargetPixels(rt, 0, 0, W, H, px);
+  r.setRenderTarget(null); rt.dispose(); r.dispose(); geo.dispose();
+  const prof = (x: number, y: number) => {
+    const i = (Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))) * 4;
+    // RGBADepthPacking de three 0.170: r/256 + g/256² + b/256³ (+ a, despreciable)
+    return px[i] / 256 + px[i + 1] / 65536 + px[i + 2] / 16777216 + px[i + 3] / (255 * 16777216);
+  };
+  // 2 · cada arista, en tramos: lo que no está tapado
+  const proy = (p: V3) => { const q = p.clone().project(cam); return { x: (q.x + 1) / 2 * W, y: (q.y + 1) / 2 * H, z: (q.z + 1) / 2 }; };
+  const orto = (cam as THREE.OrthographicCamera).isOrthographicCamera;
+  // del píxel al dibujo: en la ortogonal, metros del plano de la vista; en perspectiva, una medida cualquiera
+  const oc = cam as THREE.OrthographicCamera;
+  const kx = orto ? (oc.right - oc.left) / oc.zoom / W : 0.02, ky = orto ? (oc.top - oc.bottom) / oc.zoom / H : 0.02;
+  const aDib = (x: number, y: number): P => ({ x: x * kx, y: y * ky });
+  const E: Entidad[] = [];
+  const eps = orto ? 2e-4 : 6e-5;
+  aristas(tris, cam).forEach(({ a, b, silueta }) => {
+    const pa = proy(a), pb = proy(b);
+    if ((pa.z < 0 || pa.z > 1) && (pb.z < 0 || pb.z > 1)) return;
+    const L = Math.hypot(pb.x - pa.x, pb.y - pa.y), n = Math.max(1, Math.ceil(L / 1.5));
+    let tramo: P[] = [];
+    const cerrar = () => { if (tramo.length >= 2) E.push({ t: 'poli', pts: tramo, cerrada: false, capa: silueta ? 'contorno' : 'vista' }); tramo = []; };
+    for (let k = 0; k <= n; k++) {
+      const p = proy(a.clone().lerp(b, k / n));
+      const xi = Math.round(p.x), yi = Math.round(p.y);
+      if (xi < 0 || yi < 0 || xi >= W || yi >= H || p.z < 0 || p.z > 1) { cerrar(); continue; }
+      // visible si está adelante (o casi) de lo más lejano de su entorno de 3 × 3 (las aristas están en un borde de profundidad)
+      let zmax = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) zmax = Math.max(zmax, prof(xi + dx, yi + dy));
+      if (p.z <= zmax + eps) tramo.push(aDib(p.x, p.y)); else cerrar();
+    }
+    cerrar();
+  });
+  // 3 · lo cortado, relleno
+  (o.poche ?? []).forEach(pol => { const pts = pol.map(p => { const q = proy(p); return aDib(q.x, q.y); }); if (pts.length >= 3) E.push({ t: 'area', pts, relleno: 'macizo', capa: 'corte' }); });
+  // las líneas cortas sueltas (ruido de un píxel) no se dibujan; las polilíneas se simplifican
+  const limpias = E.filter(e => e.t !== 'poli' || e.pts.length > 2 || Math.hypot(e.pts[1].x - e.pts[0].x, e.pts[1].y - e.pts[0].y) > 2.5 * kx).map(e => (e.t === 'poli' ? { ...e, pts: simplificar(e.pts, kx * 0.4) } : e));
+  return { titulo: o.titulo, sub: o.sub, entidades: limpias, norte: null, clase: 'imagen', sinEscala: !orto };
+}
+
+/** Douglas–Peucker: saca los puntos alineados de una polilínea */
+function simplificar(pts: P[], tol: number): P[] {
+  if (pts.length <= 2) return pts;
+  const a = pts[0], b = pts[pts.length - 1], L = Math.hypot(b.x - a.x, b.y - a.y) || 1e-12;
+  let iMax = 0, dMax = 0;
+  for (let i = 1; i < pts.length - 1; i++) { const d = Math.abs((b.x - a.x) * (a.y - pts[i].y) - (a.x - pts[i].x) * (b.y - a.y)) / L; if (d > dMax) { dMax = d; iMax = i; } }
+  if (dMax <= tol) return [a, b];
+  return [...simplificar(pts.slice(0, iMax + 1), tol).slice(0, -1), ...simplificar(pts.slice(iMax), tol)];
+}
+
+// ------------------------------------------------------------------ las cámaras de cada dibujo
+/** la caja del edificio (mundo) */
+export function cajaEdificio(raiz: THREE.Object3D): THREE.Box3 {
+  const b = new THREE.Box3();
+  raiz.updateMatrixWorld(true);
+  raiz.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && CAPAS_EDIFICIO.has(String(o.userData.capa ?? ''))) b.expandByObject(m); });
+  return b;
+}
+export type Cuadrante = 'SO' | 'SE' | 'NE' | 'NO';
+/** axonometría isométrica (30° en el papel) desde un cuadrante; el sur es −y de la planta (+z del 3D) */
+export function camaraAxonometrica(caja: THREE.Box3, cu: Cuadrante): THREE.OrthographicCamera {
+  const c = caja.getCenter(new THREE.Vector3()), R = caja.getSize(new THREE.Vector3()).length() * 0.6 + 1;
+  const sx = cu === 'SE' || cu === 'NE' ? 1 : -1, sz = cu === 'SO' || cu === 'SE' ? 1 : -1;
+  const d = new THREE.Vector3(sx, Math.SQRT2 * Math.tan(Math.atan(1 / Math.SQRT2)), sz).normalize();
+  const cam = new THREE.OrthographicCamera(-R, R, R * 0.75, -R * 0.75, 0.1, R * 8);
+  cam.position.copy(c).addScaledVector(d, R * 3); cam.up.set(0, 1, 0); cam.lookAt(c);
+  return cam;
+}
+/** perspectiva aérea: de un cuadrante, a 28° de altura, que entra la torre entera */
+export function camaraAerea(caja: THREE.Box3, cu: Cuadrante): THREE.PerspectiveCamera {
+  const c = caja.getCenter(new THREE.Vector3()), s = caja.getSize(new THREE.Vector3());
+  const sx = cu === 'SE' || cu === 'NE' ? 1 : -1, sz = cu === 'SO' || cu === 'SE' ? 1 : -1;
+  const cam = new THREE.PerspectiveCamera(30, 4 / 3, 1, 5000);
+  const dist = (Math.max(s.y, Math.hypot(s.x, s.z)) / 2) / Math.tan((15 * Math.PI) / 180) * 1.15;
+  const el = (28 * Math.PI) / 180, h = Math.cos(el);
+  cam.position.set(c.x + (sx * h * dist) / Math.SQRT2, c.y + Math.sin(el) * dist, c.z + (sz * h * dist) / Math.SQRT2);
+  cam.lookAt(c);
+  return cam;
+}
+/** perspectiva de planta baja: un peatón (ojo a 1,60 m) en la vereda sur, con las verticales a plomo (dos puntos de fuga) */
+export function camaraPeaton(caja: THREE.Box3, cu: Cuadrante): THREE.PerspectiveCamera {
+  const c = caja.getCenter(new THREE.Vector3()), s = caja.getSize(new THREE.Vector3());
+  const sx = cu === 'SE' || cu === 'NE' ? 1 : -1, sz = cu === 'SO' || cu === 'SE' ? 1 : -1;
+  // a media cuadra del borde de la torre (afuera de cualquier voladizo), para que entren la PB y los primeros pisos
+  const ancho = Math.hypot(s.x, s.z), dist = ancho / 2 + Math.max(18, ancho * 0.6);
+  const cam = new THREE.PerspectiveCamera(58, 4 / 3, 0.5, 5000);
+  const ojo = Math.max(0, caja.min.y < 0 ? 0 : caja.min.y) + 1.6;
+  cam.position.set(c.x + (sx * dist) / Math.SQRT2, ojo, c.z + (sz * dist) / Math.SQRT2);
+  // mirada horizontal (verticales a plomo); el marco se corre hacia arriba para que entren los primeros pisos
+  cam.lookAt(new THREE.Vector3(c.x, ojo, c.z));
+  cam.setViewOffset(1200, 900, 0, -300, 1200, 900);
+  return cam;
+}
+/** corte perspectivado de una planta: la torre cortada a «zc» (1,20 m sobre el piso), vista desde arriba en perspectiva */
+export function camaraPlantaPerspectivada(caja: THREE.Box3, zc: number): THREE.PerspectiveCamera {
+  const c = caja.getCenter(new THREE.Vector3()), s = caja.getSize(new THREE.Vector3());
+  const cam = new THREE.PerspectiveCamera(40, 4 / 3, 0.5, 5000);
+  const dist = Math.hypot(s.x, s.z) * 1.55;
+  const el = (55 * Math.PI) / 180, h = Math.cos(el) * dist;
+  cam.position.set(c.x - h * 0.5, zc + Math.sin(el) * dist, c.z + h * 0.87);
+  cam.lookAt(new THREE.Vector3(c.x, zc - 1.2, c.z));
+  return cam;
+}

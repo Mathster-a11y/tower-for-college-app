@@ -64,6 +64,8 @@ export interface Dibujo {
   entidades: Entidad[];
   /** escala sugerida (1:n) */
   escala?: number;
+  /** una perspectiva: no tiene escala (la lámina la hace entrar y dice «sin escala») */
+  sinEscala?: boolean;
   /** flecha de norte (ángulo en grados, 90 = arriba) */
   norte?: number | null;
 }
@@ -84,7 +86,7 @@ export function cajaDibujo(d: Dibujo): { x0: number; y0: number; x1: number; y1:
 }
 
 /** escalas normalizadas (IRAM 4509) para arquitectura */
-export const ESCALAS = [20, 25, 50, 100, 200, 500, 1000];
+export const ESCALAS = [20, 25, 50, 100, 200, 500, 1000, 2000, 2500];
 /** la escala más grande de la serie con la que el dibujo entra en el lugar (ancho × alto, mm) */
 export function escalaQueEntra(d: Dibujo, ancho: number, alto: number): number {
   const c = cajaDibujo(d), w = (c.x1 - c.x0) * 1000, h = (c.y1 - c.y0) * 1000;
