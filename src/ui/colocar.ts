@@ -218,7 +218,7 @@ export function montarColocar(api: ApiPlanta) {
       case 'girar-libre': {
         const s0 = sel(), n = resolver(estado.proyecto, s0).ids.size;
         if (!n) { api.mensaje('Primero elegí qué girar.'); poner(null); return; }
-        const tabs = estado.proyecto.muros.filter(m => resolver(estado.proyecto, s0).ids.has(m.id) && m.tipo !== 'perfil' && !m.perfil).length;
+        const tabs = estado.proyecto.muros.filter(m => resolver(estado.proyecto, s0).ids.has(m.id) && m.tipo !== 'perfil' && m.tipo !== 'tubo-circ' && !m.perfil).length;
         const ang = op.angLibre, centro = q;
         poner(null);
         const seguir = () => hacer(() => { const r = girarLibre(estado.proyecto, s0, centro, ang); return 'error' in r ? r.error : null; }, `Girado ${fmt(ang, 1)}°${tabs ? `: ${tabs} muro${tabs > 1 ? 's pasaron' : ' pasó'} a perfil irregular (en diagonal)` : ''}.`);
@@ -500,7 +500,7 @@ export function montarColocar(api: ApiPlanta) {
     } else if (op.matriz === 'polar') {
       panel.append(fila(campoN('cantidad', op.n, v => { op.n = v; }, 36), campoN('ángulo', op.total, v => { op.total = v; }, 44, '°')));
       panel.append(fila(campoN('centro x', op.cx, v => { op.cx = v; }, 46), campoN('y', op.cy, v => { op.cy = v; }, 46), boton('Tocar', 'Elegir el centro en la planta', () => poner('centro-polar'), herr === 'centro-polar')));
-      panel.append(fila(tilde('girar las copias', op.girarCopias, v => { op.girarCopias = v; }, 'Solo con pasos de 90°; con otros ángulos quedarían en diagonal')));
+      panel.append(fila(tilde('girar las copias', op.girarCopias, v => { op.girarCopias = v; }, 'Cada copia gira con su ángulo alrededor del centro. En diagonal, un tabique pasa a ser un muro sobre su eje: guarda largo, espesor y puertas')));
       panel.append(fila(boton('Hacer la matriz', '', () => conSel(s => { const r = matrizPolar(estado.proyecto, s, estado.contexto, { x: op.cx, y: op.cy }, op.n, op.total, op.girarCopias, op.vinculada); if ('error' in r) return r.error; if (r.aviso) setTimeout(() => api.mensaje(r.aviso!), 0); return null; }, `Matriz polar de ${op.n} lista `))));
     } else {
       const cs = estado.proyecto.caminos ?? [];

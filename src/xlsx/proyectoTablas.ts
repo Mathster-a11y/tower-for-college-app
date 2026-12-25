@@ -277,8 +277,8 @@ export function tablasProyecto(p: Proyecto): Tabla[] {
   out.push({ nombre: T.caminos, anchos: [10, 18, 9], filas: [['Camino', 'Nombre', 'Cerrado'], ...(p.caminos ?? []).map(c => [c.id, c.nombre, c.cerrado ? SI : 'no'] as Valor[])] });
   out.push({ nombre: T.cotas, anchos: [8, 10, 9, 9, 9, 10, 8, 9, 9, 10, 8], filas: [['Cota', 'Tipo', 'Desfase (m)', 'A x (m)', 'A y (m)', 'A muro', 'A punto', 'B x (m)', 'B y (m)', 'B muro', 'B punto'],
     ...(p.cotas ?? []).map(c => [c.id, c.tipo, c.d, c.a.x, c.a.y, c.a.ref?.id ?? null, c.a.ref?.k ?? null, c.b.x, c.b.y, c.b.ref?.id ?? null, c.b.ref?.k ?? null] as Valor[])] });
-  out.push({ nombre: T.guias, anchos: [8, 9, 9, 9, 11, 9, 8, 11], filas: [['Guía', 'Tipo', 'x (m)', 'y (m)', 'Ángulo (°)', 'Radio (m)', 'Eje', 'De la grilla'],
-    ...(p.guias ?? []).map(g => g.t === 'recta' ? [g.id, 'recta', g.p.x, g.p.y, g.ang, null, g.eje ?? null, b2s(g.deEjes)] as Valor[] : [g.id, 'círculo', g.c.x, g.c.y, null, g.r, null, null] as Valor[])] });
+  out.push({ nombre: T.guias, anchos: [8, 9, 9, 9, 11, 9, 8, 11, 9, 9], filas: [['Guía', 'Tipo', 'x (m)', 'y (m)', 'Ángulo (°)', 'Radio (m)', 'Eje', 'De la grilla', 'Desde (m)', 'Hasta (m)'],
+    ...(p.guias ?? []).map(g => g.t === 'recta' ? [g.id, 'recta', g.p.x, g.p.y, g.ang, null, g.eje ?? null, b2s(g.deEjes), g.desde ?? null, g.hasta ?? null] as Valor[] : [g.id, 'círculo', g.c.x, g.c.y, null, g.r, g.eje ?? null, b2s(g.deEjes), null, null] as Valor[])] });
   out.push({ nombre: T.lofts, anchos: [10, 26, 9, 10, 12], filas: [['Loft', 'Losas sección (cotas, m)', 'Tipo', 'Giro (°)', 'Escribe B y L'],
     ...(p.lofts ?? []).map(l => [l.id, [...l.cotas].sort((a, b) => a - b).join('; '), l.tipo ?? 'recto', l.giro ?? 0, l.bl === false ? 'no' : SI] as Valor[])] });
   return out;
@@ -476,10 +476,11 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
   const cotas: Cota[] = leerHoja(H(T.cotas)).map(g => ({ id: txt(g('Cota')), tipo: (txt(g('Tipo')) || 'alineada') as Cota['tipo'], d: num(g('Desfase (m)')) ?? 0, a: punto(g, 'A'), b: punto(g, 'B') }));
   if (cotas.length) p.cotas = cotas; else delete p.cotas;
   const guias: Guia[] = leerHoja(H(T.guias)).map(g => {
-    if (norm(g('Tipo')).startsWith('c')) return { id: txt(g('Guía')), t: 'circulo', c: { x: num(g('x (m)')) ?? 0, y: num(g('y (m)')) ?? 0 }, r: num(g('Radio (m)')) ?? 0 };
+    if (norm(g('Tipo')).startsWith('c')) return { id: txt(g('Guía')), t: 'circulo', c: { x: num(g('x (m)')) ?? 0, y: num(g('y (m)')) ?? 0 }, r: num(g('Radio (m)')) ?? 0, ...(txt(g('Eje')) ? { eje: txt(g('Eje')) } : {}), ...(sino(g('De la grilla')) ? { deEjes: true } : {}) };
     const o: Guia = { id: txt(g('Guía')), t: 'recta', p: { x: num(g('x (m)')) ?? 0, y: num(g('y (m)')) ?? 0 }, ang: num(g('Ángulo (°)')) ?? 0 };
     if (txt(g('Eje'))) o.eje = txt(g('Eje'));
     if (sino(g('De la grilla'))) o.deEjes = true;
+    const d0 = num(g('Desde (m)')), d1 = num(g('Hasta (m)')); if (d0 !== null && d0 !== undefined) o.desde = d0; if (d1 !== null && d1 !== undefined) o.hasta = d1;
     return o;
   });
   if (guias.length) p.guias = guias; else delete p.guias;

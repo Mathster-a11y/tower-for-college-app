@@ -244,8 +244,11 @@ class Estado {
   /** cambia el proyecto, recalcula, guarda en el navegador y avisa a las vistas */
   /** aplica un cambio al proyecto (medido: registro de lentitud, medidor.ts) */
   cambiar(f?: (p: Proyecto) => void) { medir('aplicar el cambio (con la planta y los avisos)', () => this.cambiarSinMedir(f), () => `${this.proyecto.muros.length} muros`); }
+  /** un retoque a cada cambio antes de guardarlo en el historial (la planta: traer a la zona común lo que se movió); null: nada */
+  retoque: ((previo: Proyecto, p: Proyecto) => void) | null = null;
   private cambiarSinMedir(f?: (p: Proyecto) => void) {
     if (f) f(this.proyecto);
+    if (this.retoque && this.historial.actual && !this.abriendo) this.retoque(JSON.parse(this.historial.actual) as Proyecto, this.proyecto);
     // grupos: lo bloqueado no cambia y las copias vinculadas siguen a la que se editó
     if (this.proyecto.grupos?.length) {
       // (al abrir otro proyecto no se compara con el anterior: sus grupos pueden tener los mismos ids y no son copias)

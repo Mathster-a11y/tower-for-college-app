@@ -154,10 +154,11 @@ const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
  * abajo hacia arriba.
  */
 export function ejesDe(p: Proyecto): Eje[] {
-  const rectas = (p.guias ?? []).filter((g): g is GuiaRecta => g.t === 'recta');
+  const rectas = (p.guias ?? []).filter((g): g is GuiaRecta => g.t === 'recta' && g.hasta === undefined);
   const ver = rectas.filter(g => Math.abs(Math.cos((g.ang * Math.PI) / 180)) < 1e-6).sort((a, b) => a.p.x - b.p.x);
   const hor = rectas.filter(g => Math.abs(Math.sin((g.ang * Math.PI) / 180)) < 1e-6).sort((a, b) => a.p.y - b.p.y);
   if (ver.length + hor.length >= 2) return [...ver.map((g, k) => ({ dir: 'x' as const, v: g.p.x, nombre: g.eje ?? String(k + 1) })), ...hor.map((g, k) => ({ dir: 'y' as const, v: g.p.y, nombre: g.eje ?? LETRAS[k % LETRAS.length] }))];
+  if (rayosDe(p).length) return [];   // grilla radial: van los rayos y los círculos (radialesPlanta), no ejes supuestos
   const z = Math.max(0, zFondo(p)) + 1.2, xs: number[] = [], ys: number[] = [];
   p.muros.filter(m => presente(m, z, p) && tipoDe(m) !== 'perfil').forEach(m => rectangulos(muroEn(m, z)).forEach(r => {
     if (r.ax <= r.ay * 1.5) xs.push(r.x);
@@ -176,6 +177,25 @@ export function ejesDe(p: Proyecto): Eje[] {
     return g.map(v => Math.round(v * 100) / 100);
   };
   return [...agrupar(xs).map((v, k) => ({ dir: 'x' as const, v, nombre: String(k + 1) })), ...agrupar(ys).map((v, k) => ({ dir: 'y' as const, v, nombre: LETRAS[k % LETRAS.length] }))];
+}
+/** los ejes radiales de la grilla (medias rectas desde el centro) */
+const rayosDe = (p: Proyecto) => (p.guias ?? []).filter((g): g is GuiaRecta => g.t === 'recta' && g.hasta !== undefined && !!g.eje);
+/** la grilla radial en planta: cada rayo con su burbuja afuera del dibujo y los círculos con la suya entre los dos primeros rayos */
+function radialesPlanta(p: Proyecto, c: { x0: number; y0: number; x1: number; y1: number }, mm: number, d: number): Ents {
+  const out: Ents = [], r = 3.5 * mm, rs = rayosDe(p); if (!rs.length) return out;
+  const burbuja = (cc: { x: number; y: number }, s: string) => out.push({ t: 'circulo', c: cc, r, capa: 'ejes' }, { t: 'texto', p: { x: cc.x, y: cc.y - 1.1 * mm }, s, alto: 3, capa: 'textos', ancla: 'medio', negrita: true });
+  const rad = (a: number) => (a * Math.PI) / 180, o = rs[0].p;
+  const afuera = Math.max(...[[c.x0, c.y0], [c.x1, c.y0], [c.x1, c.y1], [c.x0, c.y1]].map(([x, y]) => Math.hypot(x - o.x, y - o.y)));
+  rs.forEach(g => {
+    // hasta afuera de la caja del dibujo, sin pasarse de la esquina más lejana
+    const u = { x: Math.cos(rad(g.ang)), y: Math.sin(rad(g.ang)) };
+    const tx = Math.abs(u.x) < 1e-9 ? Infinity : ((u.x > 0 ? c.x1 : c.x0) - g.p.x) / u.x, ty = Math.abs(u.y) < 1e-9 ? Infinity : ((u.y > 0 ? c.y1 : c.y0) - g.p.y) / u.y, L = Math.min(afuera, Math.max(0, Math.min(tx, ty))) + d;
+    out.push({ t: 'linea', a: { x: g.p.x, y: g.p.y }, b: { x: g.p.x + u.x * L, y: g.p.y + u.y * L }, capa: 'ejes' });
+    burbuja({ x: g.p.x + u.x * (L + r), y: g.p.y + u.y * (L + r) }, g.eje!);
+  });
+  const a0 = rs[0].ang, medio = rad(a0 + (rs.length > 1 ? ((((rs[1].ang - a0) % 360) + 360) % 360) / 2 : 30));
+  (p.guias ?? []).forEach(g => { if (g.t !== 'circulo' || !g.eje) return; out.push({ t: 'circulo', c: { ...g.c }, r: g.r, capa: 'ejes' }); burbuja({ x: g.c.x + g.r * Math.cos(medio), y: g.c.y + g.r * Math.sin(medio) }, g.eje); });
+  return out;
 }
 /** en qué fila va la burbuja de cada eje: si dos quedan a menos de un diámetro, la segunda baja una fila */
 function filasBurbuja(vs: number[], r: number): number[] {
@@ -391,7 +411,7 @@ export function plantaArq(p: Proyecto, i: number, titulo?: string, o: OpcionesPl
   // el retiro de la carpintería en la fachada sur (si se retira)
   const tr = tramoEn(p, z), ret = tr?.modo === 'losa' ? Math.max(0, tr.retiro ?? p.carpinteriaRetiro ?? 0) : 0;
   if (ret > 0.04 && carp) E.push({ t: 'cota', a: { x: (c0.x0 + c0.x1) / 2 + 2, y: c0.y0 }, b: { x: (c0.x0 + c0.x1) / 2 + 2, y: c0.y0 + ret }, d: 0, capa: 'cotas', texto: fm(ret) });
-  E.push(...ejesPlanta(es, c0, mm, 22 * mm));
+  E.push(...ejesPlanta(es, c0, mm, 22 * mm), ...radialesPlanta(p, c0, mm, 22 * mm));
   E.push(...marcasCorte(c0, mm, 26 * mm, o.cortes ?? cortesConLetra(p)));
   // dónde pasa el corte de fachada (en la planta tipo): una traza corta en la fachada sur y su burbuja «CF»
   if (esTipo(p, i)) {
@@ -806,7 +826,7 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
   }
   // ejes y cotas
   const c0 = cajaDibujo({ titulo: '', entidades: E, escala: esc });
-  E.push(...ejesPlanta(ejesDe(p), c0, mm, 18 * mm));
+  E.push(...ejesPlanta(ejesDe(p), c0, mm, 18 * mm), ...radialesPlanta(p, c0, mm, 18 * mm));
   // la leyenda: debajo de la planta (así la planta entra en una columna angosta), un renglón por tipo, con su muestra
   const c1 = cajaDibujo({ titulo: '', entidades: E, escala: esc }), lx = c1.x0;
   let ly = c1.y0 - 22 * mm;
@@ -956,7 +976,7 @@ export function quintaFachada(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
   });
   const c0 = cajaDibujo({ titulo: '', entidades: E });
   E.push({ t: 'cota', a: { x: c0.x0, y: c0.y0 }, b: { x: c0.x1, y: c0.y0 }, d: -10 * mm, capa: 'cotas' }, { t: 'cota', a: { x: c0.x0, y: c0.y1 }, b: { x: c0.x0, y: c0.y0 }, d: -10 * mm, capa: 'cotas' });
-  E.push(...ejesPlanta(ejesDe(p), c0, mm, 20 * mm));
+  E.push(...ejesPlanta(ejesDe(p), c0, mm, 20 * mm), ...radialesPlanta(p, c0, mm, 20 * mm));
   // el nivel de la azotea donde no lo pisen las flechas ni la sala de máquinas
   const estorbos = E.filter(e => e.t === 'linea' || (e.t === 'area' && e.relleno === 'claro')).map(e => (e.t === 'linea' ? [e.a, e.b] : (e as { pts: P[] }).pts));
   E.push({ t: 'nivel', p: puntoLibre(sil, estorbos, { x: c0.x0 + (c0.x1 - c0.x0) * 0.25, y: c0.y0 + (c0.y1 - c0.y0) * 0.75 }), valor: top, capa: 'cotas', nombre: 'Azotea' });
@@ -979,7 +999,7 @@ export function plantaCimientos(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
   const bx = sb.map(q => q.x), by = sb.map(q => q.y);
   E.push(...cadena([pl[0].x, Math.min(...bx), Math.max(...bx), pl[1].x], pl[0].y, 'x', -7 * mm, 0.05), ...cadena([pl[0].y, Math.min(...by), Math.max(...by), pl[2].y], pl[0].x, 'y', 7 * mm, 0.05));
   E.push({ t: 'cota', a: { x: pl[0].x, y: pl[0].y }, b: { x: pl[1].x, y: pl[1].y }, d: -14 * mm, capa: 'cotas' }, { t: 'cota', a: { x: pl[3].x, y: pl[3].y }, b: { x: pl[0].x, y: pl[0].y }, d: -14 * mm, capa: 'cotas' });
-  E.push(...ejesPlanta(ejesDe(p), c0, mm, 22 * mm));
+  E.push(...ejesPlanta(ejesDe(p), c0, mm, 22 * mm), ...radialesPlanta(p, c0, mm, 22 * mm));
   E.push(...marcasCorte(c0, mm, 26 * mm, o.cortes ?? cortesConLetra(p)));
   // las notas, debajo del dibujo (afuera de la platea, legibles)
   const yN = c0.y0 - 42 * mm;

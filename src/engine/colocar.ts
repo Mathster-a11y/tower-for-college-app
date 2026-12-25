@@ -218,15 +218,20 @@ export function matrizPolar(p: Proyecto, sel: Seleccion, contexto: string | null
   if ('error' in g) return g;
   const paso = Math.abs(Math.abs(total) - 360) < 1e-9 ? total / n : total / (n - 1);
   const q90 = (a: number) => Math.abs(a / 90 - Math.round(a / 90)) < 1e-9;
-  const puedeGirar = girar && q90(paso);
-  // una columna redonda da igual girada o no: no hay nada que avisar
+  // una columna redonda da igual girada o no
   const redondo = murosDe(p, g.id).every(m => tipoDe(m) === 'tubo-circ');
+  // en diagonal cada copia tiene otra forma: no puede seguir vinculada a la primera
+  const sueltas = vinculada && girar && !redondo && !q90(paso);
+  if (sueltas) vinculada = false;
   const k0 = caja(murosDe(p, g.id));
   const copias: string[] = [];
   for (let k = 1; k < n; k++) {
     const a = paso * k, cp = copiarNodo(p, g.id, 0, 0, vinculada);
     if ('error' in cp) return cp;
-    if (puedeGirar) {
+    if (girar && !redondo && !q90(a)) {
+      const e = girarLibre(p, { m: [], g: [cp.id] }, c, a);
+      if ('error' in e) return e;
+    } else if (girar && !redondo) {
       const q = ((Math.round(a / 90) % 4) + 4) % 4;
       if (q) aplicar(p, { m: [], g: [cp.id] }, { t: 'girar', c, q: q as 1 | 2 | 3 });
     } else {
@@ -235,7 +240,7 @@ export function matrizPolar(p: Proyecto, sel: Seleccion, contexto: string | null
     }
     copias.push(cp.id);
   }
-  return { muros: fin(p, sel, g.id, copias, vinculada), copias: copias.length, aviso: girar && !puedeGirar && !redondo ? 'Las copias no giran: la matriz solo gira de a 90°. Para ponerlas en diagonal, elegí cada una y usá «Girar°».' : undefined };
+  return { muros: fin(p, sel, g.id, copias, vinculada), copias: copias.length, aviso: sueltas ? 'Las copias quedan sin vincular: en diagonal cada una tiene su propia forma.' : undefined };
 }
 
 // ------------------------------------------------------------------ caminos
@@ -535,6 +540,8 @@ export function girarLibre(p: Proyecto, sel: Seleccion, c: Punto, grados: number
   let convertidos = 0;
   p.muros = p.muros.map(m0 => {
     if (!ids.has(m0.id)) return m0;
+    // una columna o un tubo redondo gira sin cambiar de tipo: se mueve el centro (y sus puertas, con el ángulo)
+    if (tipoDe(m0) === 'tubo-circ') return { ...m0, x: r4(c.x + (m0.x - c.x) * cs - (m0.y - c.y) * sn), y: r4(c.y + (m0.x - c.x) * sn + (m0.y - c.y) * cs), ...(m0.aberturas?.length ? { aberturas: m0.aberturas.map(q => ({ ...q, s: (((q.s + grados) % 360) + 360) % 360 })) } : {}) };
     if (tipoDe(m0) !== 'perfil') convertidos++;
     // un tabique pasa a ser un muro sobre su eje: en diagonal sigue teniendo largo, espesor, puertas y ventanas
     const m = tipoDe(m0) === 'tabique' && m0.largo >= 2.5 * m0.espesor && !m0.espesores?.length ? tabiqueConReceta(m0) : m0;

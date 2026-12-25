@@ -1,3 +1,5 @@
+import { enEje } from './muroCamino';
+import type { Muro } from './modelo';
 import { describe, expect, it } from 'vitest';
 import { ejemploGuia, type Camino, type Proyecto } from './modelo';
 import { alinear, aplicar, bulgeTresPuntos, cajaSel, copiarCon, distribuir, invertirCamino, largoCamino, matrizCamino, matrizPolar, matrizRect, puntoEn, unirCaminos, caminoDesdeCAD } from './colocar';
@@ -77,14 +79,17 @@ describe('matrices', () => {
     const ms = p.muros.filter(m => r.muros.includes(m.id)).map(m => [m.dir, m.x, m.y]).sort();
     expect(ms).toEqual([['X', -3, 0], ['X', 3, 0], ['Y', 0, -3], ['Y', 0, 3]]);
   });
-  it('polar de 6 columnas: no giran (60° quedaría en diagonal) y avisa', () => {
-    const p = ejemploGuia();
-    p.muros = [{ id: 'C', dir: 'Y', x: 5, y: 0, largo: 0.5, espesor: 0.5, llega: true, areaInf: 1, piezaA: 'Z', pegadoA: '', piezaB: 'ZB', pegadoB: '' }];
-    const r = matrizPolar(p, { m: ['C'], g: [] }, null, { x: 0, y: 0 }, 6, 360, true, false);
+  it('polar a 60°: las copias giran, los tabiques quedan en diagonal con su espesor y las columnas redondas siguen redondas', () => {
+    const p = ejemploGuia(), base = { llega: true, areaInf: 1, piezaA: 'Z', pegadoA: '', piezaB: 'ZB', pegadoB: '' };
+    p.muros = [{ id: 'T', dir: 'X', x: 5, y: 0, largo: 2, espesor: 0.2, ...base }, { id: 'C', dir: 'Y', tipo: 'tubo-circ', x: 8, y: 0, largo: 0.6, espesor: 0.3, ...base } as Muro];
+    const r = matrizPolar(p, { m: ['T', 'C'], g: [] }, null, { x: 0, y: 0 }, 6, 360, true, true);
     if ('error' in r) throw new Error(r.error);
-    expect(r.aviso).toMatch(/no giran/);
-    const ms = p.muros.filter(m => r.muros.includes(m.id));
-    ms.forEach(m => expect(Math.hypot(m.x, m.y)).toBeCloseTo(5, 3));
+    expect(r.aviso).toMatch(/sin vincular/);
+    const ms = p.muros.filter(m => r.muros.includes(m.id)); expect(ms).toHaveLength(12);
+    expect(ms.filter(m => m.tipo === 'tubo-circ')).toHaveLength(6);
+    ms.filter(m => m.tipo === 'tubo-circ').forEach(m => expect(Math.hypot(m.x, m.y)).toBeCloseTo(8, 3));
+    const diag = ms.filter(m => m.receta); expect(diag).toHaveLength(4);        // 60, 120, 240 y 300°; el de 180° sigue siendo tabique
+    diag.forEach(m => { const c = enEje(m, 1)!; expect(Math.hypot(c.p.x, c.p.y)).toBeCloseTo(5, 3); expect(Math.abs(c.u.x * c.p.y - c.u.y * c.p.x)).toBeLessThan(1e-3); });   // radiales
   });
 });
 

@@ -224,12 +224,13 @@ function referenciasPlanta(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
         if (Math.abs(d) < 1e-9) { if (p0 < lo || p0 > hi) return; continue; }
         const ta = (lo - p0) / d, tb = (hi - p0) / d; t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb));
       }
+      t0 = Math.max(t0, e.desde ?? -Infinity); t1 = Math.min(t1, e.hasta ?? Infinity);
       if (!(t1 > t0)) return;
       const r = h * 0.9, A = { x: e.p.x + ux * (t0 + r), y: e.p.y + uy * (t0 + r) }, Bp = { x: e.p.x + ux * (t1 - r), y: e.p.y + uy * (t1 - r) };
       const tramos: THREE.Vector3[] = [], L = t1 - t0 - 4 * r, paso = h * 1.6;
       for (let s = 0; s < L; s += paso) { const s1 = Math.min(L, s + paso * 0.6), q0 = { x: A.x + ux * r, y: A.y + uy * r }; tramos.push(pl.a3(q0.x + ux * s, q0.y + uy * s), pl.a3(q0.x + ux * s1, q0.y + uy * s1)); }
       g.add(lineas(tramos, col.suave, 0.7));
-      for (const q of [A, Bp]) globo(g, pl, q.x, q.y, e.eje!, h, col);
+      for (const q of e.hasta === undefined ? [A, Bp] : [Bp]) globo(g, pl, q.x, q.y, e.eje!, h, col);
     });
   }
   // debajo del dibujo: la leyenda a la izquierda, la orientación a la derecha y el título abajo de todo
@@ -337,6 +338,7 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
       const a = (e.ang * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), d = k.eje === 'x' ? ux : uy;
       if (Math.abs(d) < 0.2) return [];
       const t = (k.pos - (k.eje === 'x' ? e.p.x : e.p.y)) / d;
+      if (t < (e.desde ?? -Infinity) || t > (e.hasta ?? Infinity)) return [];
       return [{ s: k.eje === 'x' ? e.p.y + t * uy : e.p.x + t * ux, nombre: e.eje! }];
     }).sort((a, b) => a.s - b.s);
     if (ejes.length) {

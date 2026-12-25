@@ -7,8 +7,8 @@
 import type { Punto } from './silueta';
 
 export type Guia =
-  | { id: string; t: 'recta'; p: Punto; ang: number; eje?: string; deEjes?: boolean }
-  | { id: string; t: 'circulo'; c: Punto; r: number };
+  | { id: string; t: 'recta'; p: Punto; ang: number; eje?: string; deEjes?: boolean; /** media recta: solo entre estas distancias a p, en el sentido de ang (ejes radiales) */ desde?: number; hasta?: number }
+  | { id: string; t: 'circulo'; c: Punto; r: number; eje?: string; deEjes?: boolean };
 export type GuiaRecta = Extract<Guia, { t: 'recta' }>;
 export type GuiaCirculo = Extract<Guia, { t: 'circulo' }>;
 
@@ -54,6 +54,23 @@ export function ejesGrilla(g: Grilla, existentes: Guia[]): GuiaRecta[] {
   return out;
 }
 
+export interface GrillaRadial { c: Punto; /** cantidad de ejes radiales */ n: number; /** ángulo del primero y ángulo total (°) */ inicio: number; total: number; /** distancias entre círculos, desde el centro */ radios: number[]; nombresRad: 'letras' | 'numeros'; nombresCirc: 'letras' | 'numeros' }
+/** ejes radiales: rayos que salen del centro (cada uno con su nombre) y círculos concéntricos */
+export function ejesRadiales(g: GrillaRadial, existentes: Guia[]): Guia[] {
+  const out: Guia[] = [], todos = [...existentes];
+  const pon = (x: Guia) => { const y = { ...x, id: idGuia(todos) } as Guia; todos.push(y); out.push(y); };
+  const vuelta = Math.abs(Math.abs(g.total) - 360) < 1e-9, paso = g.n > 1 ? g.total / (vuelta ? g.n : g.n - 1) : 0;
+  let r = 0; const rs = g.radios.map(d => (r += d)), max = r || 10;
+  for (let k = 0; k < g.n; k++) pon({ id: '', t: 'recta', p: { x: r4(g.c.x), y: r4(g.c.y) }, ang: r4((((g.inicio + k * paso) % 360) + 360) % 360), eje: nombreEje(k, g.nombresRad), deEjes: true, desde: 0, hasta: r4(max * 1.08 + 1) });
+  rs.forEach((q, k) => pon({ id: '', t: 'circulo', c: { x: r4(g.c.x), y: r4(g.c.y) }, r: r4(q), eje: nombreEje(k, g.nombresCirc), deEjes: true }));
+  return out;
+}
+/** ¿el punto (que está sobre la recta) cae en la parte dibujada? */
+export function enRayo(g: GuiaRecta, q: Punto): boolean {
+  const u = dir(g), t = (q.x - g.p.x) * u.x + (q.y - g.p.y) * u.y;
+  return t >= (g.desde ?? -Infinity) - 1e-6 && t <= (g.hasta ?? Infinity) + 1e-6;
+}
+
 // ------------------------------------------------------------------ intersecciones
 export function cruceRectas(a: GuiaRecta, b: GuiaRecta): Punto | null {
   const u = dir(a), v = dir(b), den = u.x * v.y - u.y * v.x;
@@ -81,15 +98,15 @@ export function puntosNotables(gs: Guia[]): { p: Punto; t: string }[] {
   for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) {
     const a = gs[i], b = gs[j];
     const ps = a.t === 'recta' && b.t === 'recta' ? [cruceRectas(a, b)].filter(Boolean) as Punto[] : a.t === 'recta' && b.t === 'circulo' ? cruceRectaCirculo(a, b) : a.t === 'circulo' && b.t === 'recta' ? cruceRectaCirculo(b, a) : cruceCirculos(a as GuiaCirculo, b as GuiaCirculo);
-    const t = a.t === 'recta' && b.t === 'recta' && a.eje && b.eje ? `cruce de ejes ${a.ang === 90 ? a.eje + '-' + b.eje : b.eje + '-' + a.eje}` : 'intersección';
-    ps.forEach(p => out.push({ p, t }));
+    const t = a.eje && b.eje ? (a.t === 'recta' && b.t === 'recta' && a.desde !== undefined && b.desde !== undefined ? 'centro de los ejes' : `cruce de ejes ${a.t === 'recta' && a.ang === 90 && b.t === 'recta' ? a.eje + '-' + b.eje : b.eje + '-' + a.eje}`) : 'intersección';
+    ps.filter(p => [a, b].every(g => g.t !== 'recta' || enRayo(g, p))).forEach(p => out.push({ p, t }));
   }
   gs.forEach(g => { if (g.t === 'circulo') { out.push({ p: g.c, t: 'centro' }); [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([u, v]) => out.push({ p: { x: g.c.x + u * g.r, y: g.c.y + v * g.r }, t: 'cuadrante' })); } });
   return out;
 }
 /** punto más cercano de la guía */
 export function proyectar(q: Punto, g: Guia): Punto {
-  if (g.t === 'recta') { const u = dir(g), t = (q.x - g.p.x) * u.x + (q.y - g.p.y) * u.y; return { x: g.p.x + t * u.x, y: g.p.y + t * u.y }; }
+  if (g.t === 'recta') { const u = dir(g), t = Math.max(g.desde ?? -Infinity, Math.min(g.hasta ?? Infinity, (q.x - g.p.x) * u.x + (q.y - g.p.y) * u.y)); return { x: g.p.x + t * u.x, y: g.p.y + t * u.y }; }
   const dx = q.x - g.c.x, dy = q.y - g.c.y, d = Math.hypot(dx, dy) || 1;
   return { x: g.c.x + (dx / d) * g.r, y: g.c.y + (dy / d) * g.r };
 }
@@ -103,16 +120,16 @@ export function imanGuias(q: Punto, gs: Guia[], tol: number): { p: Punto; t: str
   const g = gs.map(g => ({ g, d: distGuia(q, g) })).filter(x => x.d <= tol).sort((a, b) => a.d - b.d)[0];
   if (!g) return null;
   const p = proyectar(q, g.g);
-  return { p: { x: r4(p.x), y: r4(p.y) }, t: g.g.t === 'recta' && g.g.eje ? `sobre el eje ${g.g.eje}` : 'sobre la guía', punto: false };
+  return { p: { x: r4(p.x), y: r4(p.y) }, t: g.g.eje ? `sobre el eje ${g.g.eje}` : 'sobre la guía', punto: false };
 }
 
 // ------------------------------------------------------------------ construcciones
 export const rectaPorDosPuntos = (a: Punto, b: Punto): { p: Punto; ang: number } => ({ p: { x: r4(a.x), y: r4(a.y) }, ang: r4(((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI + 180) % 180) });
 /** paralela a una recta (o círculo concéntrico) a la distancia d, del lado del punto «lado» */
 export function paralela(g: Guia, d: number, lado: Punto): Guia {
-  if (g.t === 'circulo') { const fuera = Math.hypot(lado.x - g.c.x, lado.y - g.c.y) > g.r; return { ...g, r: r4(Math.max(1e-3, g.r + (fuera ? d : -d))) }; }
+  if (g.t === 'circulo') { const fuera = Math.hypot(lado.x - g.c.x, lado.y - g.c.y) > g.r; return { id: g.id, t: 'circulo', c: g.c, r: r4(Math.max(1e-3, g.r + (fuera ? d : -d))) }; }
   const u = dir(g), n = { x: -u.y, y: u.x }, s = Math.sign((lado.x - g.p.x) * n.x + (lado.y - g.p.y) * n.y) || 1;
-  const { deEjes: _d, eje: _e, ...resto } = g; void _d; void _e;
+  const { deEjes: _d, eje: _e, desde: _a, hasta: _b, ...resto } = g; void _d; void _e; void _a; void _b;
   return { ...resto, p: { x: r4(g.p.x + s * d * n.x), y: r4(g.p.y + s * d * n.y) } };
 }
 /** círculo de radio r tangente a dos rectas, en el ángulo del lado del punto «cerca» */
@@ -148,8 +165,8 @@ export function crucesSobre(gs: Guia[], o: Punto, u: Punto, s0: number, s1: numb
     out.push({ s: r4(s), nombre });
   };
   gs.forEach(g => {
-    if (g.t === 'recta') { const q = cruceRectas(recta, g); if (q) poner(q, g.eje ? `eje ${g.eje}` : 'guía'); }
-    else cruceRectaCirculo(recta, g).forEach(q => poner(q, 'círculo'));
+    if (g.t === 'recta') { const q = cruceRectas(recta, g); if (q && enRayo(g, q)) poner(q, g.eje ? `eje ${g.eje}` : 'guía'); }
+    else cruceRectaCirculo(recta, g).forEach(q => poner(q, g.eje ? `eje ${g.eje}` : 'círculo'));
   });
   return out.sort((a, b) => a.s - b.s);
 }
