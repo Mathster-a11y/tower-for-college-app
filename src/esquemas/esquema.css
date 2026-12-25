@@ -5,9 +5,9 @@
   --me-num: #a55500; --me-ok: #1a7a3a; --me-okf: #eaf6ec; --me-mal: #b3261e; --me-malf: #fbeaea;
   --me-fondo-circuito: #eef1f4; --me-fondo-plano: #f7f4ec; --me-grilla: #e4e0d6; --me-sombra: rgb(0 0 0 / .08);
   /* variables: sin rojo ni azul (son tracción y compresión en las apps de estructuras) */
-  --me-p0: #14734a; --me-p1: #9c5405; --me-p2: #6b40b8; --me-p3: #0f7f86; --me-p4: #8a7400; --me-p5: #b23a8f; --me-p6: #7a5230; --me-p7: #4f7f1d;
+  --me-p0: #0e6640; --me-p1: #874700; --me-p2: #6b40b8; --me-p3: #0f7f86; --me-p4: #8a7400; --me-p5: #b23a8f; --me-p6: #7a5230; --me-p7: #4f7f1d;
   --me-pg: #7d8790;
-  --me-g0: #14734a; --me-g1: #9c5405; --me-g2: #6b40b8; --me-g3: #0f7f86; --me-g4: #8a7400; --me-g5: #b23a8f;
+  --me-g0: #0e6640; --me-g1: #874700; --me-g2: #6b40b8; --me-g3: #0f7f86; --me-g4: #8a7400; --me-g5: #b23a8f;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
