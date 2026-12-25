@@ -15,7 +15,7 @@ import { desplazar, movimientoEn, type Rototraslacion3D } from '../engine/diagra
 import { carpinteriaDeNivel, plantaDeNivel, puntosSilueta } from '../engine/silueta';
 import { geometriaTecho, NOMBRE_TECHO } from '../engine/techo';
 import { suavizar } from './suave3d';
-import { bloqueHastaPiel, cortarEnBloques, cortarEnLosas, dentroPoligono, distanciaBorde, type Bloque, type LosaCorte } from '../engine/cortePiel';
+import { CARP_MUROS_DEF, bloqueHastaPiel, cortarEnBloques, cortarEnLosas, dentroPoligono, distanciaBorde, type Bloque, type LosaCorte } from '../engine/cortePiel';
 import { limpiar, triangular } from '../engine/interseccion';
 import { medir } from './medidor';
 import { ALTO_BARANDA, antepecho, COLOR_ACABADO, ESPESOR_ANTEPECHO, tramosBaranda } from '../engine/barandas';
@@ -765,8 +765,9 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const cotasN = [...new Set(p.niveles.map(n => n.cota))].filter(z => z >= -1e-6).sort((x, y) => x - y), zTop = cotasN[cotasN.length - 1] ?? 0;
       const convexos = (pol: P2[]): P2[][] => { const q = limpiar(pol); if (q.length < 3) return []; const cv = q.every((b, i) => { const a = q[(i - 1 + q.length) % q.length], c = q[(i + 1) % q.length]; return (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) >= -1e-9; }); return cv ? [q] : triangular(q); };
       const anillosEn = (za: number, zb: number) => bandas.filter(bd => bd.z0 < zb - 1e-6 && bd.z1 > za + 1e-6).flatMap(bd => [bd.a, bd.b]);
-      // hasta qué distancia de la piel un muro la corta (vacío: 0,5 m; 0: nunca)
-      const hastaMuro = p.carpinteriaMuros ?? 0.5;
+      // hasta qué distancia de la piel un muro la corta (vacío: 5 cm, o sea solo lo que la toca; 0: nunca). Antes eran
+      // 0,5 m: una columna detrás del vidrio, sin tocarlo, se estiraba hasta la piel y borraba la carpintería de adelante
+      const hastaMuro = p.carpinteriaMuros ?? CARP_MUROS_DEF;
       if (hastaMuro > 0) p.muros.forEach(m => {
         const z0 = Math.max(0, m.zDesde ?? 0), z1 = Math.min(zTop, m.zHasta ?? zTop);
         if (z1 - z0 <= 1e-6) return;

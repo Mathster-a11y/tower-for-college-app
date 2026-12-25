@@ -93,6 +93,8 @@ export function cortarEnLosas(pos: number[], losas: LosaCorte[], o: OpcionesCort
 }
 
 // ------------------------------------------------------------------ muros y columnas sobre la piel
+/** distancia por defecto a la que un muro o una columna tapa la carpintería (m): solo lo que la toca o la cruza */
+export const CARP_MUROS_DEF = 0.05;
 /** un pedazo macizo de un muro o una columna en un piso: su planta (convexa) y sus cotas */
 export interface Bloque { pol: Punto[]; za: number; zb: number }
 const area2 = (q: Punto[]) => q.reduce((s, a, i) => { const b = q[(i + 1) % q.length]; return s + a.x * b.y - b.x * a.y; }, 0);

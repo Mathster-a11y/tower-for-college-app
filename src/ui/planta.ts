@@ -1,4 +1,5 @@
 /** Editor de la planta de PB en SVG: grilla, contorno, ejes, muros coloreados por su papel; arrastrar para mover. */
+import { CARP_MUROS_DEF } from '../engine/cortePiel';
 import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/aberturas';
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
@@ -1142,10 +1143,10 @@ export function montarPlanta(cont: HTMLElement) {
         {
           // muros y columnas sobre la fachada: tapan la carpintería (en el dibujo) y donde tienen un vano se ve el vidrio
           const w = document.createElement('div'); w.className = 'campo-esq regla-grilla';
-          const i = document.createElement('input'); i.type = 'text'; i.inputMode = 'decimal'; i.className = 'campo-vertice'; i.value = String(p.carpinteriaMuros ?? 0.5).replace('.', ',');
+          const i = document.createElement('input'); i.type = 'text'; i.inputMode = 'decimal'; i.className = 'campo-vertice'; i.value = String(p.carpinteriaMuros ?? CARP_MUROS_DEF).replace('.', ',');
           i.setAttribute('aria-label', 'Distancia a la que un muro tapa la carpintería (m)');
-          i.addEventListener('change', () => { const x = parseFloat(i.value.replace(',', '.')); if (isFinite(x) && x >= 0 && x <= 3) estado.cambiar(pp => { pp.carpinteriaMuros = Math.abs(x - 0.5) < 1e-9 ? null : x; }); });
-          w.title = 'Un tabique o una columna sobre la línea de la carpintería, o a menos de esta distancia, la tapa con su ancho: ahí se ve el muro, no el vidrio; en sus puertas y ventanas vuelve a verse la carpintería. 0 = la carpintería pasa siempre por delante.';
+          i.addEventListener('change', () => { const x = parseFloat(i.value.replace(',', '.')); if (isFinite(x) && x >= 0 && x <= 3) estado.cambiar(pp => { pp.carpinteriaMuros = Math.abs(x - CARP_MUROS_DEF) < 1e-9 ? null : x; }); });
+          w.title = 'Un tabique o una columna sobre la línea de la carpintería, o a menos de esta distancia, la tapa con su ancho: ahí se ve el muro, no el vidrio; en sus puertas y ventanas vuelve a verse la carpintería. Por defecto 0,05 m: solo lo que la toca (una columna detrás del vidrio se ve a través). 0 = la carpintería pasa siempre por delante.';
           w.append('muros a menos de ', i, ' m tapan la carpintería');
           segue.append(w);
         }

@@ -382,7 +382,7 @@ export interface Proyecto {
   carpinteriaFija?: boolean | null;
   /** la envolvente diseñada aparte de las losas: la usan los tramos «Envolvente» (vacío = la piel sigue el borde de las losas) */
   envolvente?: import('./envolvente').Envolvente | null;
-  /** hasta qué distancia de la carpintería un muro o una columna la tapa en el dibujo (m; vacío = 0,5; 0 = nunca) */
+  /** hasta qué distancia de la carpintería un muro o una columna la tapa en el dibujo (m; vacío = 0,05, solo lo que la toca; 0 = nunca) */
   carpinteriaMuros?: number | null;
   /** techo de remate arriba de la azotea (a dos aguas, invertido, cúpula…): solo de diseño, no entra en el cálculo (techo.ts) */
   techo?: import('./techo').Techo | null;
