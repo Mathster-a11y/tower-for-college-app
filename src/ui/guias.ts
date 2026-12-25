@@ -13,11 +13,16 @@ const num = (t: string) => { const v = parseFloat(t.replace(',', '.')); return i
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
 /** opciones compartidas con la planta (ver e imán) */
-export const opGuias = { ver: true, iman: true };
+export const opGuias = { ver: true, iman: true, /** eligiendo el centro de los ejes radiales: los que se van a rehacer no atraen */ sinRadial: false };
+/** una guía de la grilla radial (un rayo o un círculo con nombre) */
+export const esRadial = (g: Guia) => !!g.deEjes && (g.t === 'circulo' || g.hasta !== undefined);
+/** el centro de la grilla radial, si hay */
+export const centroRadial = (): Punto | null => { const g = (estado.proyecto.guias ?? []).find(esRadial); return g ? (g.t === 'circulo' ? g.c : g.p) : null; };
 /** imán de las guías para la planta */
 export function imanDeGuias(q: Punto, tol: number) {
   if (!opGuias.ver || !opGuias.iman) return null;
-  return imanGuias(q, estado.proyecto.guias ?? [], tol);
+  const gs = estado.proyecto.guias ?? [];
+  return imanGuias(q, opGuias.sinRadial ? gs.filter(g => !esRadial(g)) : gs, tol);
 }
 
 export function montarGuias(api: ApiPlanta) {
@@ -32,9 +37,9 @@ export function montarGuias(api: ApiPlanta) {
   const panel = document.createElement('div'); panel.className = 'calco-panel colocar-panel guias-panel'; panel.hidden = true;
   api.dock.appendChild(panel);
   b.addEventListener('click', () => { abierto = !abierto; panel.classList.remove('plegado'); if (abierto) document.dispatchEvent(new CustomEvent('torre:panel-planta', { detail: 'guias' })); poner(null); });
-  document.addEventListener('torre:panel-planta', ev => { if ((ev as CustomEvent).detail !== 'guias' && (abierto || herr)) { abierto = false; sel = null; herr = null; pts = []; elegidas = []; svg.classList.remove('colocando'); armar(); } });
+  document.addEventListener('torre:panel-planta', ev => { if ((ev as CustomEvent).detail !== 'guias' && (abierto || herr)) { abierto = false; sel = null; herr = null; opGuias.sinRadial = false; pts = []; elegidas = []; svg.classList.remove('colocando'); armar(); } });
 
-  const poner = (h: Herr) => { herr = h; pts = []; elegidas = []; cursor = null; api.activar(!!h); svg.classList.toggle('colocando', !!h); armar(); api.dibujar(); if (h) api.mensaje(instr()); };
+  const poner = (h: Herr) => { herr = h; opGuias.sinRadial = h === 'centro'; pts = []; elegidas = []; cursor = null; api.activar(!!h); svg.classList.toggle('colocando', !!h); armar(); api.dibujar(); if (h) api.mensaje(instr()); };
   const instr = () => ({
     centro: 'Tocá el centro de los ejes radiales (se pega a los nodos y a los cruces).',
     v: 'Guía vertical: tocá por dónde pasa.', h: 'Guía horizontal: tocá por dónde pasa.',
@@ -125,7 +130,6 @@ export function montarGuias(api: ApiPlanta) {
   const tilde = (etq: string, v: boolean, f: (v: boolean) => void) => { const l = mk('label', '', 'col-campo'); const i = mk('input'); i.type = 'checkbox'; i.checked = v; i.addEventListener('change', () => { f(i.checked); armar(); api.dibujar(); }); l.append(i, etq); return l; };
   const selNombres = (v: string, f: (v: 'letras' | 'numeros') => void) => { const s = mk('select'); [['letras', 'A, B, C…'], ['numeros', '1, 2, 3…']].forEach(([k, t]) => { const o = mk('option', t); o.value = k; s.append(o); }); s.value = v; s.addEventListener('change', () => f(s.value as 'letras' | 'numeros')); return s; };
 
-  const esRadial = (g: Guia) => !!g.deEjes && (g.t === 'circulo' || g.hasta !== undefined);
   /** arma (o rehace) la grilla radial; los ejes rectos y las otras guías quedan */
   function armarRadial() {
     const rs = leerSeparaciones(op.radios), n = Math.round(op.n);
@@ -264,5 +268,5 @@ export function montarGuias(api: ApiPlanta) {
     }
     svg.insertBefore(g, svg.querySelector('g.muro') ?? null);
   }
-  return { boton: b, capa, cerrar: () => { if (abierto || herr) { abierto = false; sel = null; herr = null; pts = []; elegidas = []; svg.classList.remove('colocando'); armar(); } }, refrescar: () => { if (abierto && !panel.contains(document.activeElement)) armar(); } };
+  return { boton: b, capa, cerrar: () => { if (abierto || herr) { abierto = false; sel = null; herr = null; opGuias.sinRadial = false; pts = []; elegidas = []; svg.classList.remove('colocando'); armar(); } }, refrescar: () => { if (abierto && !panel.contains(document.activeElement)) armar(); } };
 }

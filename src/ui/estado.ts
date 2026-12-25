@@ -295,10 +295,14 @@ class Estado {
   }
   /** guarda el proyecto en el navegador; si falla, avisa (una vez, hasta que vuelva a andar) */
   private guardar() { this.guardado.guardar(this.historial.actual); }
+  /** el proyecto como quedó en el último cambio terminado */
+  get guardadoActual() { return this.historial.actual; }
   get puedeDeshacer() { return this.historial.puedeDeshacer; }
   get puedeRehacer() { return this.historial.puedeRehacer; }
   deshacer() { this.restaurar(this.historial.deshacer()); }
   rehacer() { this.restaurar(this.historial.rehacer()); }
+  /** vuelve a como estaba antes de un arrastre que no se terminó (no agrega un paso para deshacer) */
+  descartar() { this.restaurar(this.historial.actual); }
   private restaurar(t: string | undefined) {
     if (t === undefined) return;
     this.revision++;

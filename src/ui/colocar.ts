@@ -21,6 +21,7 @@ import {
   alinear, aplicar, bulgeTresPuntos, caja, cajaSel, caminoDesdeCAD, copiarCon, distribuir, invertirCamino, largoCamino, matrizCamino, matrizPolar,
   matrizRect, muroSobreCamino, tangenteFinal, bulgeTangente, perfilDesdeCamino, perfilSobreCamino, girarLibre, puntosCamino, resolver, unirCaminos, vacia, type Alineacion, type EjeSimetria, type Operacion, type Seleccion,
 } from '../engine/colocar';
+import { centroRadial } from './guias';
 import { cotaDesdeCursor, geometria, idCota, puntoCota } from '../engine/cotas';
 import { alargar, desfasar, esquina, partir, unir } from '../engine/editar';
 import { ancestros, grupoPorId, motivoNoEditable } from '../engine/grupos';
@@ -56,7 +57,7 @@ export function montarColocar(api: ApiPlanta) {
   let cursor: Punto | null = null;
   // opciones
   const op = { vinculada: false, copias: 1, giro: 1 as 1 | 2 | 3, conservar: true, factor: 2, espesor: false, alineada: false, verCotas: true, cotasElegido: true,
-    matriz: 'rect' as 'rect' | 'polar' | 'camino', filas: 2, cols: 3, dx: 3.6, dy: 3.6, n: 6, total: 360, girarCopias: true, cx: 0, cy: 0,
+    matriz: 'rect' as 'rect' | 'polar' | 'camino', filas: 2, cols: 3, dx: 3.6, dy: 3.6, n: 6, total: 360, girarCopias: true, cx: 0, cy: 0, /** el centro lo eligió el usuario (si no, el de los ejes radiales) */ centroPropio: false,
     curva: false, dDesf: 0.6, angLibre: 30, espCam: 0.25, camino: '', porPaso: false, paso: 3.6, nCam: 5, d0: 0, d1: 0, tangente: false, arco: false, arcoTg: true,
     forma: 'rect' as 'rect' | 'circulo' | 'poligono' | 'elipse', lados: 6, formaQue: 'perfil' as 'perfil' | 'muro' | 'camino' | 'vecino', altVecino: 30, muroCurvo: false, justCam: ((): Justificacion => { try { const v = localStorage.getItem('torre3d.refDib'); return v === 'izq' || v === 'der' ? v : 'eje'; } catch { return 'eje'; } })() };
   let caminoNuevo: { v: Camino['v']; paso?: Punto; ctrl?: Punto[] } | null = null;
@@ -233,7 +234,7 @@ export function montarColocar(api: ApiPlanta) {
         pts = []; api.dibujar(); return;
       }
       case 'escalar': operar({ t: 'escalar', c: q, f: op.factor, espesor: op.espesor }, false); poner(null); return;
-      case 'centro-polar': op.cx = r3(q.x); op.cy = r3(q.y); poner(null); api.mensaje(`Centro de la matriz polar en (${fmt(op.cx)}; ${fmt(op.cy)}).`); return;
+      case 'centro-polar': op.centroPropio = true; op.cx = r3(q.x); op.cy = r3(q.y); poner(null); api.mensaje(`Centro de la matriz polar en (${fmt(op.cx)}; ${fmt(op.cy)}).`); return;
       case 'forma': {
         if (!pts.length) { pts.push(t); decir(); api.dibujar(); return; }
         const anillo = formaDe(pts[0].p, q);
@@ -498,8 +499,10 @@ export function montarColocar(api: ApiPlanta) {
       panel.append(fila(campoN('dx', op.dx, v => { op.dx = v; }, 50, 'm'), campoN('dy', op.dy, v => { op.dy = v; }, 50, 'm')));
       panel.append(fila(boton('Hacer la matriz', 'El original queda abajo a la izquierda', () => conSel(s => { const r = matrizRect(estado.proyecto, s, estado.contexto, op.filas, op.cols, op.dx, op.dy, op.vinculada); return 'error' in r ? r.error : null; }, `Matriz de ${op.filas} × ${op.cols} lista `))));
     } else if (op.matriz === 'polar') {
+      const cr = op.centroPropio ? null : centroRadial(); if (cr) { op.cx = r3(cr.x); op.cy = r3(cr.y); }
       panel.append(fila(campoN('cantidad', op.n, v => { op.n = v; }, 36), campoN('ángulo', op.total, v => { op.total = v; }, 44, '°')));
-      panel.append(fila(campoN('centro x', op.cx, v => { op.cx = v; }, 46), campoN('y', op.cy, v => { op.cy = v; }, 46), boton('Tocar', 'Elegir el centro en la planta', () => poner('centro-polar'), herr === 'centro-polar')));
+      panel.append(fila(campoN('centro x', op.cx, v => { op.cx = v; op.centroPropio = true; }, 46), campoN('y', op.cy, v => { op.cy = v; op.centroPropio = true; }, 46), boton('Tocar', 'Elegir el centro en la planta', () => poner('centro-polar'), herr === 'centro-polar')));
+      if (cr) panel.append(mk('p', 'El centro es el de los ejes radiales.', 'col-nota'));
       panel.append(fila(tilde('girar las copias', op.girarCopias, v => { op.girarCopias = v; }, 'Cada copia gira con su ángulo alrededor del centro. En diagonal, un tabique pasa a ser un muro sobre su eje: guarda largo, espesor y puertas')));
       panel.append(fila(boton('Hacer la matriz', '', () => conSel(s => { const r = matrizPolar(estado.proyecto, s, estado.contexto, { x: op.cx, y: op.cy }, op.n, op.total, op.girarCopias, op.vinculada); if ('error' in r) return r.error; if (r.aviso) setTimeout(() => api.mensaje(r.aviso!), 0); return null; }, `Matriz polar de ${op.n} lista `))));
     } else {

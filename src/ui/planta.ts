@@ -33,7 +33,7 @@ import { adivinarModelo, aplicarModelo, leerOBJ, leerSTL, normalizarModelo } fro
 import { montarCorte } from './corteTorre';
 import { abrirDesplegado } from './desplegado';
 import { conSeccion, envolventeDesdeLosas, seccionesEnvolvente } from '../engine/envolvente';
-import { avisosDiseno, claveSeparadas, rangoNiveles, type AvisoDiseno } from '../engine/avisos';
+import { adentro, avisosDiseno, claveSeparadas, rangoNiveles, type AvisoDiseno } from '../engine/avisos';
 import { antihorario, FORMAS_LOSA, formaLosa, ladosLosa, salienteEnLado, seCruza, type FormaLosa, type MedidasLosa } from '../engine/losas';
 import { prepararSecciones } from '../engine/loft';
 import { loftDeNivel, nivelesDeLoft, nuevoIdLoft, problemaLoft, type Loft } from '../engine/loft';
@@ -1782,13 +1782,16 @@ export function montarPlanta(cont: HTMLElement) {
     // (una losa sin forma propia usa la del nivel de arriba: en «todos» alcanza con cambiar las propias)
     const rs = ks.map(k => ({ k, r: combinarFormas(plantaDeNivel(p0, k).silueta, forma, fs.op) })), bien = rs.filter((x): x is { k: number; r: Exclude<typeof x.r, { error: string }> } => !('error' in x.r));
     if (!bien.length) { mensaje((rs[0].r as { error: string }).error); return false; }
+    // restar otra vez donde ya hay un hueco no agrega otro encima
+    const z = p0.niveles[iNivel].cota, hn = bien[0].r.huecos;
+    if (hn.length && hn.every(h => (p0.huecosLosa ?? []).some(x => huecoEn(x, z) && h.every(q => adentro(q, x.v, 0.05))))) { mensaje('Ahí ya hay un hueco de losa.'); return false; }
     estado.cambiar(pp => {
       bien.forEach(({ k, r }) => { const nv = pp.niveles[k]; nv.silueta = r.v; if (suelta) nv.manual = true; if (dc.bl) { const c = cajaSilueta(r.v); nv.B = +c.B.toFixed(2); nv.L = +c.L.toFixed(2); } });
       const h = bien[0].r.huecos;
       h.forEach(v => { const hs = (pp.huecosLosa ??= []); let k = 1; while (hs.some(x => x.id === `H${k}`)) k++; hs.push({ id: `H${k}`, nombre: `Hueco ${k}`, v: v.map(q => ({ x: +q.x.toFixed(4), y: +q.y.toFixed(4) })), ...(fs.todos ? {} : { zDesde: pp.niveles[iNivel].cota, zHasta: pp.niveles[iNivel].cota }) }); });
     });
     const b = bien[0].r, falt = rs.length - bien.length;
-    mensaje(`${b.huecos.length ? 'Quedó un hueco en el medio de la losa. ' : ''}${fs.todos ? `${bien.length} losas cambiadas${falt ? ` (${falt} no: la forma no las toca)` : ''}` : `Losa de ${pp0Nombre()}`}: de ${f1(b.antes)} a ${f1(b.despues)} m².${suelta ? ' Quedó suelta del perfil (o del loft) que la armaba.' : ''} Ctrl+Z deshace.`);
+    mensaje(`${b.huecos.length ? 'Quedó un hueco en el medio de la losa. ' : ''}${fs.todos ? `Losas de todos los niveles${falt ? `, menos ${falt} que la forma no toca` : ''}${bien.length > 1 ? ' (las medidas, de la de arriba)' : ''}` : `Losa de ${pp0Nombre()}`}: de ${f1(b.antes)} a ${f1(b.despues)} m².${suelta ? ' Quedó suelta del perfil (o del loft) que la armaba.' : ''} Ctrl+Z deshace.`);
     return true;
   }
   const pp0Nombre = () => estado.proyecto.niveles[iNivel]?.nombre ?? '';
@@ -4294,7 +4297,7 @@ export function montarPlanta(cont: HTMLElement) {
     const v = antihorario(trazo.map(q => ({ x: q.x, y: q.y })));
     if (seCruza(v)) { await avisar('error', 'El contorno se cruza', 'Dos lados de la losa se cruzan. Borrá los últimos vértices (Retroceso) y seguí por otro lado.'); return; }
     trazo = null; trazoCursor = null;
-    if (fs.aMano) { fs.aMano = false; aplicarForma(v); armarPanelSil(); dibujar(); return; }
+    if (fs.aMano) { fs.aMano = false; aplicarForma(v); armarPanelSil(); dibujar(); indicar(INDIC.silueta); return; }
     // la primera losa del proyecto (ningún otro nivel tiene la suya ni hay perfil o loft) la usan todos los niveles: si
     // no, en un proyecto en blanco los pisos de arriba seguían con el rectángulo B × L y la torre no tomaba la forma
     const primera = primeraLosa();
@@ -4315,7 +4318,7 @@ export function montarPlanta(cont: HTMLElement) {
     if (modo !== 'silueta' || !fs.activa || trazo || ev.button !== 0) return;
     ev.stopImmediatePropagation(); ev.preventDefault();
     const v0 = formaLosa(fs.forma, fs.med); if ('error' in v0) { mensaje(v0.error); return; }
-    fs.c = puntoTrazo(ev); aplicarForma(ubicarForma(v0, fs.c, fs.giro)); armarPanelSil(); pedirDibujo();
+    fs.c = puntoTrazo(ev); if (aplicarForma(ubicarForma(v0, fs.c, fs.giro))) fs.c = null; /* (el fantasma vuelve al mover) */ armarPanelSil(); pedirDibujo();
   }, true);
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && modo === 'silueta' && fs.activa && !trazo) { ev.preventDefault(); ev.stopImmediatePropagation(); soltarForma(); } }, true);
   svg.addEventListener('pointermove', ev => { if (modo === 'silueta' && fs.activa && !trazo) { fs.c = puntoTrazo(ev); pedirDibujo(); } });
@@ -4478,12 +4481,22 @@ export function montarPlanta(cont: HTMLElement) {
   };
   svg.addEventListener('pointerup', finLazo, true);
   svg.addEventListener('pointercancel', finLazo, true);
+  /** corta un arrastre a la mitad y deja todo como estaba antes de empezarlo; devuelve si había uno */
+  const cancelarArrastre = (): boolean => {
+    if (!(arrastre || arrastreNodo || arrPunta || arrastreV !== null || arrHueco || arrAb)) return false;
+    arrastre = null; arrastreNodo = null; arrPunta = null; arrastreV = null; arrHueco = null; arrAb = null;
+    umbral = null; cursor = null; destinoIman = null;
+    if (JSON.stringify(estado.proyecto) !== estado.guardadoActual) estado.descartar(); else pedirDibujo();
+    return true;
+  };
+  // Esc con el botón apretado: se arrepintió
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && cancelarArrastre()) { ev.preventDefault(); ev.stopImmediatePropagation(); mensaje('Se canceló el arrastre: quedó como estaba.'); } }, true);
   svg.addEventListener('pointerdown', ev => {
     punteros.set(ev.pointerId, local(ev));
     if (punteros.size === 2) {
       // dos dedos: se suelta lo que se estaba arrastrando y se pellizca
       ev.stopImmediatePropagation(); ev.preventDefault();
-      arrastre = null; arrastreNodo = null; arrPunta = null; arrastreV = null; pan = null;
+      cancelarArrastre(); pan = null;
       const [a, b] = [...punteros.values()];
       pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, c: { ...centroVista } };
       try { svg.setPointerCapture(ev.pointerId); } catch { /* sintético */ }

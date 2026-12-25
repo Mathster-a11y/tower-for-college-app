@@ -8,6 +8,7 @@
 const { chromium } = require('playwright');
 const D = require('path').join(require('os').tmpdir(), 'revision_punteros_');
 const SOLO = process.argv[2];
+const PARTE = process.argv[3];   // 'nuevas' (curva, puertas en curvas, formas, ejes radiales) o 'resto'; sin nada, todo
 const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
 (async () => {
   const b = await chromium.launch();
@@ -48,6 +49,73 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
 
   for (const tipo of ['mouse', 'pen', 'touch']) {
     if (SOLO && SOLO !== tipo) continue;
+    // 0 · herramientas nuevas: estirar un muro, muro por puntos con una puerta, restar una forma, ejes radiales y zona común
+    if (PARTE !== 'resto') {
+    await inicio();
+    const nuevas = async () => {
+      const herr = async (t) => { const s = `.herr-planta button:has(.tx:text-is("${t}"))`; if ((await pg.locator(s).getAttribute('aria-pressed')) !== 'true') await boton(tipo, s); await espera(300); };
+      const enCarta = async (t, raiz = '#lienzo') => boton(tipo, `${raiz} button:visible:text-is("${t}")`);
+      // metros de la planta a píxeles, con dos muros conocidos del ejemplo
+      const aPx = async (x, y) => pg.evaluate(async ([x, y]) => {
+        const { estado } = await import('/src/ui/estado.ts');
+        const cs = estado.proyecto.muros.filter(m => ['M1', 'M2'].includes(m.id)).map(m => { const r = document.querySelector(`[data-muro="${m.id}"] polygon, [data-muro="${m.id}"] rect`).getBoundingClientRect(); return { m, x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+        const m2 = cs.find(c => c.m.id === 'M2'), r2 = document.querySelector('[data-muro="M2"] polygon, [data-muro="M2"] rect').getBoundingClientRect(), k = Math.max(r2.width, r2.height) / m2.m.largo;
+        return [m2.x + (x - m2.m.x) * k, m2.y - (y - m2.m.y) * k];
+      }, [x, y]);
+      const tocar = async (x, y) => { await espera(420); await toque(tipo, await aPx(x, y)); };   // (la espera: que no sea un doble toque)
+      // estirar
+      const m = await est(e => { const m = e.proyecto.muros.find(m => m.id === 'M1'); return { dir: m.dir, x: m.x, y: m.y, largo: m.largo }; });
+      await tocar(m.x, m.y); await espera(700);
+      const pt = await caja('.punta-muro rect');
+      if (pt) await gesto(tipo, [[pt[0], pt[1]], m.dir === 'X' ? [pt[0] - 40, pt[1]] : [pt[0], pt[1] + 40]]);
+      const l1 = await est(e => e.proyecto.muros.find(m => m.id === 'M1').largo);
+      anota(tipo, 'estirar un muro desde la punta', !!pt && Math.abs(l1 - m.largo) > 0.2, `largo ${m.largo} → ${l1}`);
+      await pg.keyboard.press('Control+z'); await espera(300); await pg.keyboard.press('Escape');
+      // con dos dedos en medio de un estiramiento: se pellizca y el muro queda como estaba
+      if (tipo === 'touch') {
+        await tocar(m.x, m.y); await espera(700);
+        const p2 = await caja('.punta-muro rect'), t = (...ps) => ps.map((p, i) => ({ x: p[0], y: p[1], id: i + 1 }));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: t(p2) });
+        for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: t(m.dir === 'X' ? [p2[0] - i * 8, p2[1]] : [p2[0], p2[1] + i * 8]) });
+        const medio = await est(e => e.proyecto.muros.find(m => m.id === 'M1').largo), a2 = m.dir === 'X' ? [p2[0] - 40, p2[1]] : [p2[0], p2[1] + 40], b2 = [p2[0] + 80, p2[1] + 80];
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: t(a2, b2) });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await espera(400);
+        const l2 = await est(e => e.proyecto.muros.find(m => m.id === 'M1').largo);
+        anota(tipo, 'pellizcar a mitad de un estiramiento no deja el muro cambiado', medio !== m.largo && l2 === m.largo, `${m.largo} → ${medio} → ${l2}`);
+        await pg.keyboard.press('Escape'); await espera(300);
+      }
+      // (el lugar libre de muros: entre el núcleo y el borde de arriba de la losa)
+      await herr('Curva'); await enCarta('Muro');
+      const nM = await est(e => e.proyecto.muros.length);
+      await tocar(-3, 5); await tocar(0, 6.5); await tocar(3, 5);
+      await boton(tipo, '#lienzo button:visible:text-matches("^Guardar")'); await espera(400);
+      const cur = await est(e => { const m = e.proyecto.muros.at(-1); return { n: e.proyecto.muros.length, v: m.receta?.v.length ?? 0 }; });
+      anota(tipo, 'muro curvo por tres puntos', cur.n === nM + 1 && cur.v === 3, `${cur.n - nM} muro, ${cur.v} puntos`);
+      await pg.keyboard.press('Escape'); await espera(200);
+      await herr('Calar'); await tocar(0, 6.5); await espera(300);
+      const ab = await est(e => e.proyecto.muros.at(-1).aberturas?.length ?? 0);
+      anota(tipo, 'puerta en el muro curvo', ab === 1, `${ab} aberturas`);
+      await pg.screenshot({ path: D + tipo + '_nuevas.png' });
+      await pg.keyboard.press('Escape'); await espera(200);
+      // restar un círculo en el medio de la losa: queda un hueco
+      await herr('Losa');
+      if ((await pg.locator('.losa-cero').nth(1).getAttribute('open')) === null) await boton(tipo, '.losa-cero >> nth=1 >> summary');
+      await enCarta('Restar'); await enCarta('Poner en la planta');
+      const h0 = await est(e => (e.proyecto.huecosLosa ?? []).length);
+      await tocar(0, 0); await espera(400);
+      const h1 = await est(e => (e.proyecto.huecosLosa ?? []).length);
+      anota(tipo, 'restar un círculo a la losa', h1 === h0 + 1, `${h0} → ${h1} huecos`);
+      await pg.screenshot({ path: D + tipo + '_formas.png' });
+      await pg.keyboard.press('Escape'); await espera(200); await pg.keyboard.press('Escape'); await espera(200);
+      // ejes radiales con el centro tocado en la planta
+      await boton(tipo, '#lienzo button[title^="Ayudas para dibujar"]'); await boton(tipo, '#lienzo button:visible:text-matches("^Guías")'); await espera(300);
+      await enCarta('Radial', '.guias-panel'); await enCarta('Tocar', '.guias-panel'); await tocar(1, 1); await enCarta('Armar los ejes', '.guias-panel'); await espera(300);
+      const gs = await est(e => (e.proyecto.guias ?? []).filter(g => g.deEjes).length);
+      anota(tipo, 'ejes radiales', gs > 5, `${gs} guías`);
+    };
+    await nuevas().catch(e => anota(tipo, 'herramientas nuevas', false, String(e.message).split('\n')[0]));
+    }
+    if (PARTE === 'nuevas') { await pg.screenshot({ path: D + tipo + '.png' }); continue; }
     await inicio();
     // 1 · elegir un muro
     let c = await caja('[data-muro="M1"] polygon, [data-muro="M1"] rect');
@@ -121,7 +189,7 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
     await pg.screenshot({ path: D + tipo + '_losa.png' });
     anota(tipo, 'losa: arrastrar un vértice', !!vtx && s0 !== s1, vtx ? '' : 'sin manija');
     // 9 · losa a mano: cuatro toques y cerrar tocando el primero
-    const det = pg.locator('.losa-cero'); if ((await det.getAttribute('open')) === null) await boton(tipo, '.losa-cero summary');
+    const det = pg.locator('.losa-cero').first(); if ((await det.getAttribute('open')) === null) await boton(tipo, '.losa-cero summary');
     await boton(tipo, '.losa-cero button:has-text("Dibujar la losa a mano")'); await espera(300);
     const cx = sv[2].x + sv[2].width * 0.62, cy = sv[2].y + sv[2].height * 0.5;
     for (const [dx, dy] of [[-90, 80], [90, 80], [90, -80], [-90, -80], [-90, 80]]) await toque(tipo, [cx + dx, cy + dy], { espera: 200 });
