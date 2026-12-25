@@ -105,12 +105,13 @@ export function inferir(q: Punto, muros: Muro[], tol: number, extra: PuntoRef[] 
 }
 
 /** Tabique entre dos puntos: horizontal (dir X) o vertical (dir Y) según el eje que más cambia. null si es muy corto. */
-export function muroDesdeTramo(a: Punto, b: Punto, espesor = 0.2): Pick<Muro, 'dir' | 'x' | 'y' | 'largo' | 'espesor'> | null {
+export function muroDesdeTramo(a: Punto, b: Punto, espesor = 0.2, exacto = false): Pick<Muro, 'dir' | 'x' | 'y' | 'largo' | 'espesor'> | null {
   const dx = b.x - a.x, dy = b.y - a.y;
   const horizontal = Math.abs(dx) >= Math.abs(dy);
-  const largo = r2(Math.abs(horizontal ? dx : dy));
+  // «exacto»: el punto es un nodo de otro muro; al centímetro podía quedar a 5 mm de tocarlo
+  const rr = exacto ? r4 : r2, largo = rr(Math.abs(horizontal ? dx : dy));
   if (largo < 0.1) return null;
-  return horizontal ? { dir: 'X', x: r2((a.x + b.x) / 2), y: r2(a.y), largo, espesor } : { dir: 'Y', x: r2(a.x), y: r2((a.y + b.y) / 2), largo, espesor };
+  return horizontal ? { dir: 'X', x: rr((a.x + b.x) / 2), y: rr(a.y), largo, espesor } : { dir: 'Y', x: rr(a.x), y: rr((a.y + b.y) / 2), largo, espesor };
 }
 
 /** ¿se tocan (o se pisan) dos muros? con una tolerancia de 1 cm */

@@ -84,6 +84,20 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
         anota(tipo, 'pellizcar a mitad de un estiramiento no deja el muro cambiado', medio !== m.largo && l2 === m.largo, `${m.largo} → ${medio} → ${l2}`);
         await pg.keyboard.press('Escape'); await espera(300);
       }
+      // anillo de unión: quieto sobre la punta de M2 (con el dedo no hay «quieto encima»: se pega al tocar, como siempre)
+      {
+        const n = await est(e => { const m = e.proyecto.muros.find(m => m.id === 'M2'); return { x: m.x, y: m.y - m.largo / 2 }; }), n1 = await est(e => e.proyecto.muros.length);
+        await herr('Dibujar'); await tocar(n.x - 4, n.y); await espera(420);
+        const q = await aPx(n.x, n.y); let medio = 0, listo = 0;
+        if (tipo !== 'touch') {
+          const va = (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0, pointerType: tipo });
+          await va(q[0] - 30, q[1]); await va(q[0] + 2, q[1] + 1); await espera(450); medio = await pg.locator('.anillo-union:not(.listo)').count(); await espera(600); listo = await pg.locator('.anillo-union.listo').count();
+        }
+        await toque(tipo, q); await espera(300);
+        const u = await est(e => { const m = e.proyecto.muros.at(-1); return { n: e.proyecto.muros.length, x: m.x + m.largo / 2, y: m.y }; });
+        anota(tipo, 'unir un muro al nodo de otro', u.n === n1 + 1 && Math.hypot(u.x - n.x, u.y - n.y) < 0.002 && (tipo === 'touch' || (medio === 1 && listo === 1)), tipo === 'touch' ? '' : `anillo cerrándose ${medio}, cerrado ${listo}`);
+        await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.keyboard.press('Control+z'); await espera(300);
+      }
       // (el lugar libre de muros: entre el núcleo y el borde de arriba de la losa)
       await herr('Curva'); await enCarta('Muro');
       const nM = await est(e => e.proyecto.muros.length);

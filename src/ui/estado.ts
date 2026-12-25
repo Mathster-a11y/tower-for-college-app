@@ -65,6 +65,8 @@ class Estado {
   /** grilla de discretización de 0,05 m en la planta: se ve y los puntos se ajustan a ella (apagada: ajuste a 0,01 m) */
   grillaFina = false;
   /** planta: los muros que se encuentran se dibujan unidos (juntas limpias) o cada uno con su rectángulo */
+  /** al dibujar un muro, el anillo que se cierra sobre el nodo de otro muro (engine/anilloUnion.ts) */
+  anilloUnion = (() => { try { return localStorage.getItem('torre3d.anilloUnion') !== '0'; } catch { return true; } })();
   juntasLimpias = (() => { try { return localStorage.getItem('torre3d.juntas') !== '0'; } catch { return true; } })();
   /** rototraslación en 3D: exageración de la traslación y extra del giro (null = automáticas), torre sin deformar, animación y rótulos */
   roto3d: { exag: number | null; giro: number | null; original: boolean; animar: boolean; rotulos: boolean } = { exag: null, giro: null, original: true, animar: false, rotulos: true };

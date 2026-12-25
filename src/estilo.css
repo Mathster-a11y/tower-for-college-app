@@ -960,6 +960,12 @@ text[data-par].ultimo { font-size: 15px; }
 .areas-panel .areas-tabla { display: block; max-height: 150px; overflow: auto; flex-shrink: 0; }
 .areas-panel button { font-size: 12px; white-space: normal; }
 .planta .nodos-hover rect, .planta .nodos-hover polygon { stroke: var(--ink2); }
+/* anillo de unión: se cierra en sentido horario mientras el cursor queda quieto sobre un nodo */
+.planta .anillo-union { fill: none; stroke: var(--elegido); stroke-width: 3; stroke-linecap: butt; stroke-dasharray: 1; stroke-dashoffset: 1; pointer-events: none; animation: anillo-union linear both; }
+.planta .anillo-union.listo { stroke: var(--ok); stroke-dasharray: none; stroke-dashoffset: 0; animation: none; fill: color-mix(in srgb, var(--ok) 14%, transparent); }
+.planta .anillo-union-nodo { fill: var(--ok); stroke: none; pointer-events: none; }
+@keyframes anillo-union { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .planta .anillo-union:not(.listo) { animation-timing-function: steps(4, end); } }
 .planta .iman-destino { fill: none; stroke: var(--elegido); stroke-width: 2; pointer-events: none; }
 /* desglose analítico (PDF) */
 @media print {

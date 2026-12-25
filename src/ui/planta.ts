@@ -12,6 +12,7 @@ import { medir } from './medidor';
 import { copiarLosaARango, fijarCarpinteria, igualarLosas, losaDeCarpinteria } from '../engine/igualarLosas';
 import { alinear90, enderezarSilueta } from '../engine/ortogonal';
 import { tangenteEntreArcos } from '../engine/tangente';
+import { AnilloUnion, GIRO_ANILLO, ESPERA_ANILLO, llegaEnOrto } from '../engine/anilloUnion';
 import { avisar, confirmar, pedirTexto, pedirTextoLargo } from './tarjeta';
 import { jMuros, nombresLibres, piezaPropia, sacarDePieza, separarPieza, separarPiezasDe, unirEnPieza } from '../engine/piezasGrupos';
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
@@ -302,7 +303,11 @@ export function montarPlanta(cont: HTMLElement) {
     ['der', 'cara ◨', 'La línea que dibujás es la cara izquierda del muro: el muro queda a la derecha.'],
   ], () => refDib, v => { refDib = v as typeof refDib; try { localStorage.setItem('torre3d.refDib', refDib); } catch { /* sin almacenamiento */ } pedirDibujo(); });
   segRef.title = 'Línea de referencia (R): cara, eje o la otra cara. Los muros se enganchan por esa línea y, si cambiás el espesor, esa cara queda quieta.';
-  barraDib.append(sOrto, segRef, lEsp);
+  const lAn = document.createElement('label'); lAn.className = 'chico'; lAn.title = 'Al dejar el mouse quieto sobre el nodo de otro muro, un anillo se cierra y ese punto queda tomado: el muro termina exacto ahí. No hace falta esperar: si tocás antes, también se pega.';
+  const cAn = document.createElement('input'); cAn.type = 'checkbox'; cAn.checked = estado.anilloUnion;
+  cAn.addEventListener('change', () => { estado.anilloUnion = cAn.checked; try { localStorage.setItem('torre3d.anilloUnion', cAn.checked ? '1' : '0'); } catch { /* sin almacenamiento */ } pedirDibujo(); });
+  lAn.append(cAn, ' anillo al unir');
+  barraDib.append(sOrto, segRef, lEsp, lAn);
   cont.appendChild(barraDib);
   document.addEventListener('keydown', ev => { if ((ev.key === 'r' || ev.key === 'R') && modo === 'dibujar' && !ev.ctrlKey && !ev.metaKey && !(ev.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) { ev.preventDefault(); refDib = refDib === 'izq' ? 'eje' : refDib === 'eje' ? 'der' : 'izq'; segRef.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === refDib))); mensaje(refDib === 'eje' ? 'Línea de referencia: el eje del muro.' : `Línea de referencia: una cara; el muro queda a la ${refDib === 'izq' ? 'izquierda' : 'derecha'} de la línea que dibujás.`); pedirDibujo(); } });
   document.addEventListener('keydown', ev => { if (ev.key === 'F8' && modo === 'dibujar') { ev.preventDefault(); orto = !orto; pintarOrto(); mensaje(orto ? 'Ortogonal: los muros salen en x o en y.' : 'Libre: los muros pueden ir en diagonal (de a 15° con la grilla); quedan como perfiles.'); pedirDibujo(); } });
@@ -3982,6 +3987,7 @@ export function montarPlanta(cont: HTMLElement) {
         pr.appendChild(el('circle', { cx: X(inicio.x), cy: Y(inicio.y), r: 4, class: 'iman' }));
       }
       pr.appendChild(el('circle', { cx: X(cursor.x), cy: Y(cursor.y), r: iman === 'grilla' ? 2 : 3.5, class: `iman ${iman}` }));
+      if (anillo.nodo) dibujarAnillo(pr, X(anillo.nodo.p.x), Y(anillo.nodo.p.y));
       guiasIman.forEach(g => { pr.appendChild(el('line', { x1: X(g.de.x), y1: Y(g.de.y), x2: X(g.a.x), y2: Y(g.a.y), class: 'guia-inferencia' })); pr.appendChild(el('circle', { cx: X(g.de.x), cy: Y(g.de.y), r: 3, class: 'guia-inferencia-punto' })); });
       // el rótulo, del lado del cursor donde entra (cerca del borde derecho, a la izquierda)
       if (ultimoIman && ultimoIman !== 'grilla') { const izq = X(cursor.x) + 10 + ultimoIman.length * 6.6 > (svg.clientWidth || 600) - 8; pr.appendChild(el('text', { x: X(cursor.x) + (izq ? -10 : 10), y: Y(cursor.y) - 10, class: 'etiqueta iman-txt', 'text-anchor': izq ? 'end' : 'start' }, ultimoIman)); }
@@ -4194,7 +4200,34 @@ export function montarPlanta(cont: HTMLElement) {
     });
   }
   let ultimoEspesor = 0.2;
+  // --- anillo de unión: quieto sobre el nodo de otro muro, un anillo se cierra y el punto queda tomado ---
+  const anillo = new AnilloUnion();
+  let relojAnillo = 0;
+  /** el punto adonde se pegó el cursor al dibujar un muro: si es un nodo al que el muro llega, empieza (o sigue) el anillo */
+  const apuntarAnillo = (p: Punto, rot: string, esDedo: boolean) => {
+    const id = /^(?:extremo|medio|centro) de (.+)$/.exec(rot)?.[1];
+    const ok = !!id && !esDedo && estado.anilloUnion && !(inicio && (Math.hypot(p.x - inicio.x, p.y - inicio.y) < 0.1 || (orto && !llegaEnOrto(inicio, p))));
+    if (!anillo.apuntar(ok ? { p, id: id!, rotulo: rot } : null, performance.now())) return;
+    window.clearTimeout(relojAnillo);
+    if (ok) relojAnillo = window.setTimeout(() => { if (modo === 'dibujar' && anillo.avance(performance.now()) >= 1) { mensaje(`Tomado: ${rot}. Tocá y el muro queda unido ahí.`); pedirDibujo(); } }, ESPERA_ANILLO + GIRO_ANILLO + 20);
+  };
+  /** el anillo: una circunferencia que se cierra en sentido horario desde arriba; tomado, queda llena y con un punto */
+  const dibujarAnillo = (g: SVGElement, x: number, y: number) => {
+    const t = performance.now(), listo = anillo.avance(t) >= 1, R = 13;
+    if (listo) { g.appendChild(el('circle', { cx: x, cy: y, r: R, class: 'anillo-union listo' })); g.appendChild(el('circle', { cx: x, cy: y, r: 4.5, class: 'anillo-union-nodo' })); return; }
+    // (la animación sigue donde iba aunque la planta se redibuje: arranca con la demora corrida lo que ya pasó)
+    const a = el('path', { d: `M${x},${y - R}a${R},${R} 0 1,1 0,${2 * R}a${R},${R} 0 1,1 0,${-2 * R}`, pathLength: 1, class: 'anillo-union' }) as SVGElement;
+    a.style.animationDuration = `${GIRO_ANILLO}ms`; a.style.animationDelay = `${-anillo.transcurrido(t)}ms`;
+    g.appendChild(a);
+  };
   const pegar = (ev: PointerEvent, excluir?: Set<string>) => {
+    const q0 = aMundo(ev), t0 = modo === 'dibujar' ? anillo.tomado(q0, tolPx() / escala + 0.05, performance.now()) : null;
+    if (t0) { iman = 'extremo'; ultimoIman = t0.rotulo; guiasIman = []; return t0.p; }
+    const p = pegarSuelto(ev, excluir);
+    if (modo === 'dibujar') apuntarAnillo(p, ultimoIman, ev.pointerType === 'touch');
+    return p;
+  };
+  const pegarSuelto = (ev: PointerEvent, excluir?: Set<string>) => {
     const q = aMundo(ev), tol = tolPx() / escala + 0.05;
     const nc = estado.cad ? imanCAD(q, estado.cad.nodos, tol) : null;
     if (nc) { iman = nc.t === 'intersección' || nc.t === 'centro' ? 'extremo' : 'eje'; ultimoIman = nc.t; return { x: +nc.p.x.toFixed(3), y: +nc.p.y.toFixed(3) }; }
@@ -4832,11 +4865,18 @@ export function montarPlanta(cont: HTMLElement) {
     // con el lápiz o el dedo, volver a tocar el último punto (a menos de 12 px) termina el encadenado: no hace un muro
     // de pocos centímetros por el pulso
     if (ev.pointerType !== 'mouse' && inicio) { const l = local(ev); if (Math.hypot(l.x - (ox + inicio.x * escala), l.y - (oy - inicio.y * escala)) < (ev.pointerType === 'touch' ? 20 : 12)) { inicio = null; dibujar(); mensaje('Muro terminado.'); return; } }
-    const q = pegar(ev);
-    if (!inicio) { inicio = q; cursor = q; largoTipeado = ''; cadenaDibujo = [q]; dibujar(); return; }
+    const q = pegar(ev), nodo = nodoDelIman();
+    if (!inicio) { inicioNodo = !!nodo; inicio = q; cursor = q; largoTipeado = ''; cadenaDibujo = [q]; dibujar(); if (nodo) mensaje(`El muro arranca unido al ${nodo}.`); return; }
+    const n0 = estado.proyecto.muros.length;
     muroHasta(q);
+    // (se dice «unido» solo si el muro terminó de verdad en el nodo)
+    if (nodo && estado.proyecto.muros.length > n0 && inicio && Math.hypot((inicio as Punto).x - q.x, (inicio as Punto).y - q.y) < 0.002) mensaje(`${estado.proyecto.muros.at(-1)!.id} quedó unido al ${nodo}.`);
+    anillo.apuntar(null, performance.now()); window.clearTimeout(relojAnillo);
     if (inicio) cadenaDibujo = [...cadenaDibujo, inicio as Punto].slice(-12);
   });
+  /** el nodo de otro muro donde cayó el punto que se acaba de pegar («extremo de M3»), si es un nodo */
+  let inicioNodo = false;
+  const nodoDelIman = () => (/^(?:extremo|medio|centro) de /.test(ultimoIman) ? ultimoIman : null);
   /** largo tipeado mientras se dibuja un muro (Enter lo aplica en la dirección del cursor) */
   let largoTipeado = '';
   /** crea el muro desde «inicio» hasta q (horizontal o vertical) y encadena el próximo */
@@ -4868,7 +4908,7 @@ export function montarPlanta(cont: HTMLElement) {
       largoTipeado = '';
       return;
     }
-    const t = muroDesdeTramo(inicio, q, ultimoEspesor);
+    const t = muroDesdeTramo(inicio, q, ultimoEspesor, inicioNodo || !!nodoDelIman());
     if (!t) return;
     const fin = t.dir === 'X' ? { x: t.x + (q.x >= inicio.x ? 1 : -1) * t.largo / 2, y: t.y } : { x: t.x, y: t.y + (q.y >= inicio.y ? 1 : -1) * t.largo / 2 };
     estado.cambiar(() => {
