@@ -498,7 +498,7 @@ export function montarPlanta(cont: HTMLElement) {
     capitel: 'Capitel: tocá la columna que lo lleva; queda en todos sus niveles. Uno ya hecho: tocalo para cambiarlo o borrarlo desde la carta.',
   };
   const INDIC_HUECO = 'Hueco en la losa: tocá dos esquinas opuestas. Uno ya hecho: tocalo y arrastralo para moverlo, o de una esquina para cambiar su tamaño; se borra desde la carta.';
-  const INDIC_TRAZO = 'Dibujar la losa: tocá los vértices uno por uno (se pegan a la grilla; con «a 90°» o Mayúsculas salen horizontales o verticales). Tocá el primero o Enter para cerrar · Retroceso borra el último · Esc cancela.';
+  const INDIC_TRAZO = 'Dibujar la losa: tocá los vértices uno por uno (se pegan a la grilla; con «a 90°», un lado casi horizontal o vertical queda exacto; con Mayúsculas, siempre). Tocá el primero o Enter para cerrar · Retroceso borra el último · Esc cancela.';
   const indicar = (t: string) => { indicTxt.textContent = t; indic.hidden = !conIndic || !t; bIndic.hidden = conIndic; };
   indicX.addEventListener('click', () => { conIndic = false; try { localStorage.setItem('torre3d.indicaciones', '0'); } catch { /* sin almacenamiento */ } indic.hidden = true; bIndic.hidden = false; bIndic.setAttribute('aria-pressed', 'false'); });
   const bIndic = document.createElement('button'); bIndic.type = 'button'; bIndic.textContent = '?'; bIndic.className = 'b-indic';
@@ -2779,7 +2779,7 @@ export function montarPlanta(cont: HTMLElement) {
   cont.appendChild(indic); indicar(INDIC[modo]);
   cont.appendChild(barra);
   const panelCalco = document.createElement('div');
-  panelCalco.className = 'calco-panel';
+  panelCalco.className = 'calco-panel fondo-panel';
   panelCalco.hidden = true;
   dock.appendChild(panelCalco);
   function armarPanelCalco() {
@@ -3242,11 +3242,13 @@ export function montarPlanta(cont: HTMLElement) {
     const zFund = p.niveles[p.niveles.length - 1]?.cota ?? 0, zTop = p.niveles[0]?.cota ?? 0;
     const zN = nivel?.cota ?? 0;
     const w = svg.clientWidth || 600, h = svg.clientHeight || 500;
-    const extJusta = Math.max(B, L, ...p.muros.map(m => 2 * (Math.abs(m.x) + huella(m).ax / 2)), ...p.muros.map(m => 2 * (Math.abs(m.y) + huella(m).ay / 2))) + (w < 520 ? 12 : 6);   // en pantallas chicas, más margen para los rótulos
+    const extJusta = Math.max(B, L, ...p.muros.map(m => 2 * (Math.abs(m.x) + huella(m).ax / 2)), ...p.muros.map(m => 2 * (Math.abs(m.y) + huella(m).ay / 2)),
+      // con un plano de fondo entra entero: al darle la escala quedaba media planta fuera de la vista
+      ...(estado.calco ? [2 * Math.abs(estado.calco.x) + estado.calco.ancho - 5, 2 * Math.abs(estado.calco.y) + estado.calco.ancho * estado.calco.aspecto - 5] : [])) + (w < 520 ? 12 : 6);   // en pantallas chicas, más margen para los rótulos
     // la vista no salta mientras se trabaja: el tamaño se vuelve a medir al abrir un proyecto, al cambiar de planta, de
     // tamaño de la vista o con «encuadrar» (⤢). Antes, cada columna puesta cerca del borde cambiaba la escala y el toque
     // siguiente caía en otro lado (y tocar el último punto de un encadenado hacía otro muro)
-    const claveExt = `${estado.aperturas}|${iN}|${B}|${L}|${w}`;
+    const claveExt = `${estado.aperturas}|${iN}|${B}|${L}|${w}|${estado.calco?.ancho ?? ''}`;
     if (claveExt !== claveExtFija) { claveExtFija = claveExt; extFija = extJusta; }
     const ext = extFija;
     // con un cuadro flotante abierto a la derecha (calar, insertar, silueta) la planta se encuadra en lo que queda
@@ -4127,14 +4129,19 @@ export function montarPlanta(cont: HTMLElement) {
   const puntoTrazo = (ev: PointerEvent): Punto => {
     // inferencias también al dibujar la losa: los vértices ya puestos (el primero, para cerrar a escuadra), las
     // esquinas de la losa del nivel y los extremos y medios de los muros
-    const q = aMundo(ev), u = trazo?.[trazo.length - 1], tol = tolPx() / escala + 0.05;
-    const extra = [...(trazo ?? []).map((p0, k) => ({ p: p0, rotulo: k === 0 ? 'el primer vértice' : `el vértice ${k + 1}` })), ...plantaDeNivel(estado.proyecto, iNivel).silueta.map((v, k) => ({ p: { x: v.x, y: v.y }, rotulo: `la esquina ${k + 1} de la losa` }))];
+    // (sobre un plano de fondo el punto queda donde se toca: las alineaciones lo corrían hasta 0,6 m de la línea de la foto)
+    const q = aMundo(ev), u = trazo?.[trazo.length - 1], tol = estado.calco ? 2 / escala : tolPx() / escala + 0.05;
+    const extra = [...(trazo ?? []).map((p0, k) => ({ p: p0, rotulo: k === 0 ? 'el primer vértice' : `el vértice ${k + 1}` })), // (con un plano de fondo se sigue la imagen: la losa provisoria que se va a reemplazar no atrae los puntos)
+      ...(estado.calco ? [] : plantaDeNivel(estado.proyecto, iNivel).silueta.map((v, k) => ({ p: { x: v.x, y: v.y }, rotulo: `la esquina ${k + 1} de la losa` })))];
     const zN = estado.proyecto.niveles[iNivel]?.cota ?? 0, zF = estado.proyecto.niveles.at(-1)?.cota ?? 0, zT = estado.proyecto.niveles[0]?.cota ?? 0;
     const ms = estado.proyecto.muros.filter(m => presenteEn(m, zN, zF, zT));
     let r;
-    if (u && (dc.orto || ev.shiftKey)) {
+    // «a 90°» es un imán (menos de 8° y de 12 px): antes forzaba todos los lados y no se podía dibujar una diagonal ni
+    // seguir una curva sobre la foto de una planta. Con Mayúsculas, siempre horizontal o vertical
+    const casi90 = u && dc.orto && !ev.shiftKey ? alinear90(q, u, null, 8, (estado.calco ? 3 : 12) / escala) : null;
+    if (u && (ev.shiftKey || casi90?.h || casi90?.v)) {
       // a 90°: el tramo manda en una coordenada y la inferencia ajusta la otra
-      const horiz = Math.abs(q.x - u.x) >= Math.abs(q.y - u.y);
+      const horiz = casi90 ? casi90.h : Math.abs(q.x - u.x) >= Math.abs(q.y - u.y);
       r = inferir(horiz ? { x: q.x, y: u.y } : { x: u.x, y: q.y }, ms, tol, extra, horiz ? 'x' : 'y');
       r.p = horiz ? { x: r.a === 'grilla' ? aj(q.x) : r.p.x, y: u.y } : { x: u.x, y: r.a === 'grilla' ? aj(q.y) : r.p.y };
     } else { r = inferir(q, ms, tol, extra); if (r.a === 'grilla') r.p = { x: aj(q.x), y: aj(q.y) }; }

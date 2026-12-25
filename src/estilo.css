@@ -2800,6 +2800,8 @@ body.presentando .zoom-ui { display: none; }
 .barra-sel { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 20px); }
 /* el pie de la carta del contorno (Deshacer, Listo, Cancelar) no se va con el desplazamiento */
 .contorno-panel .contorno-pie { position: sticky; bottom: -9px; margin: 6px -9px -9px; padding: 6px 9px 9px; background: var(--panel); border-top: 1px solid var(--hair); z-index: 1; }
+/* con el editor del contorno abierto, la carta del plano de fondo se guarda: entre las dos dejaban la planta chiquita */
+.con-contorno .fondo-panel { display: none; }
 .calco-panel .galeria-formas button { padding: 4px 1px; font-size: 11px; }
 .piezas-panel .formas svg circle.corona, .piezas-panel .vista-pieza svg circle.corona, .piezas-panel .formas button[aria-pressed="true"] svg circle.corona { fill: none; stroke: var(--ink2); }
 .piezas-panel .formas button[aria-pressed="true"] svg circle.corona { stroke: var(--accent); }
