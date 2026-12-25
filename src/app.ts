@@ -1,3 +1,4 @@
+import { montarZoomUI, coincideMedia } from './ui/zoomUI';
 import { listaAvisos } from './ui/avisosCalculo';
 import { informeLentitud } from './ui/medidor';
 import './compat';
@@ -60,7 +61,7 @@ export function iniciarApp() {
 instalarClics();
 
 /** tablet vertical o pantalla angosta: el 3D y el avance van abajo y empiezan plegados (si no, le comen la mitad del alto a la planta) */
-const angostaOVertical = () => matchMedia('(max-width: 999px), (max-width: 1280px) and (orientation: portrait)').matches;
+const angostaOVertical = () => coincideMedia('(max-width: 999px), (max-width: 1280px) and (orientation: portrait)');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let plantillaAbierta: ArrayBuffer | null = null;
 
@@ -940,6 +941,8 @@ function aplicarTema(t: string) {
 document.querySelectorAll<HTMLButtonElement>('#m-mostrar [data-tema]').forEach(b => b.addEventListener('click', () => { aplicarTema(b.dataset.tema ?? ''); cerrarMenus(); dibujarTodo(); }));
 try { aplicarTema(localStorage.getItem('torre3d.tema') ?? ''); estado.etapa = localStorage.getItem('torre3d.etapa') ?? 'diseno'; } catch { /* sin almacenamiento */ }
 if (!todas().some(e => e.id === estado.etapa)) estado.etapa = 'diseno';
+// el zoom propio de la app (zoomUI.ts): A− / 100 % / A+ en la barra y Alt + «+» / «−» / 0
+montarZoomUI(document.getElementById('b-zoom-menos') as HTMLButtonElement | null, document.getElementById('b-zoom-valor') as HTMLButtonElement | null, document.getElementById('b-zoom-mas') as HTMLButtonElement | null);
 // teclas Alt+1…9: etapas
 document.addEventListener('keydown', ev => {
   if (!ev.altKey || ev.ctrlKey || ev.metaKey) return;
