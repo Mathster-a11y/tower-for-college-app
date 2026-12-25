@@ -47,7 +47,7 @@ export function montarConica(api: ApiTangentes, h: AyudaModo): ModoTangentes {
     if (!a.c && !b.c) { const u = me(b.p, a.p); return mas(medio(a.p, b.p), { x: -u.y, y: u.x }, 0.5); }
     const [t, o] = a.c ? [a, b] : [b, a], u = dirP(t), w = me(o.p, t.p), x = po(u, w), al = Math.abs(u.x * w.y - u.y * w.x);
     if (al < 0.03 * D) return 'Ese punto está sobre la tangente: saldría una recta. Tocá más al costado.';
-    const v = isosceles(t.p, u, o.p), l = v ? Math.min(3 * D, L(me(v, t.p))) : 0.7 * D; return mas(t.p, u, (x < 0 ? -1 : 1) * l);
+    const v = isosceles(t.p, u, o.p), l = v ? Math.min(1.2 * D, L(me(v, t.p))) : 0.7 * D; return mas(t.p, u, (x < 0 ? -1 : 1) * l);
   };
   const armarDibujo = (a: Punta, b: Punta): Dibujo | string => { const v = vInicial(a, b); return typeof v === 'string' ? v : { a, b, v, rho: tipo === 'catenaria' ? 0.5 : RHO_DE[tipo], cat: tipo === 'catenaria' }; };
   const puntaEn = (ev: PointerEvent): Punta => { const w = api.aMundo(ev), c = h.bajo(w); return c ? { p: c.p, c } : { p: api.pegar(ev).p, c: null }; };
