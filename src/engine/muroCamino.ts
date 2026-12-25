@@ -11,7 +11,7 @@
  * Si el contorno se edita a mano (vértice por vértice), la receta se suelta y el muro queda como un perfil cualquiera.
  */
 import type { Muro } from './modelo';
-import { perfilSobreCamino, type Justificacion } from './colocar';
+import { largoCamino, perfilSobreCamino, puntosCamino, type Justificacion } from './colocar';
 import { ponerPerfil, type VerticePerfil } from './perfil';
 
 export type Receta = NonNullable<Muro['receta']>;
@@ -35,7 +35,59 @@ export function muroDesdeReceta(m: Muro, r: Receta): Muro | { error: string } {
   if ('error' in pf) return pf;
   const n = ponerPerfil(m, pf);
   n.receta = { v: mover(r.v, -n.x, -n.y), cerrado: r.cerrado, e: r.e, just: r.just };
+  // las puertas y ventanas siguen a la misma distancia del comienzo del camino; las que ya no entran, salen
+  if (m.aberturas?.length) {
+    const L = ejeDe(n)!.L, ab = m.aberturas.filter(a => (r.cerrado ? a.ancho < L / 2 : a.s - a.ancho / 2 >= 0.1 - 1e-6 && a.s + a.ancho / 2 <= L - 0.1 + 1e-6));
+    if (ab.length) n.aberturas = ab;
+  }
   return n;
+}
+
+// ------------------------------------------------------------------ el eje recorrido por su largo (puertas y ventanas)
+interface Eje { pts: P[]; acum: number[]; L: number; cerrado: boolean }
+const ejes = new WeakMap<Receta, Eje>();
+/** el camino del muro como polilínea fina, relativo a (x, y), con el largo acumulado (null si el muro no sigue un camino) */
+export function ejeDe(m: Muro): Eje | null {
+  const r = m.receta; if (!r) return null;
+  const ya = ejes.get(r); if (ya) return ya;
+  const pts = puntosCamino({ id: '', nombre: '', v: r.v, cerrado: r.cerrado }, 2), acum = [0];
+  if (r.cerrado && pts.length && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) > 1e-6) pts.push({ ...pts[0] });
+  for (let i = 1; i < pts.length; i++) acum.push(acum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const e = { pts, acum, L: acum[acum.length - 1] ?? 0, cerrado: r.cerrado }; ejes.set(r, e); return e;
+}
+/** el punto del camino a la distancia s del comienzo (planta) y su dirección */
+export function enEje(m: Muro, s: number): { p: P; u: P } | null {
+  const e = ejeDe(m); if (!e || e.pts.length < 2) return null;
+  const q = e.cerrado ? ((s % e.L) + e.L) % e.L : Math.max(0, Math.min(e.L, s));
+  let i = 1; while (i < e.pts.length - 1 && e.acum[i] < q) i++;
+  const a = e.pts[i - 1], b = e.pts[i], d = e.acum[i] - e.acum[i - 1] || 1, t = (q - e.acum[i - 1]) / d;
+  return { p: { x: m.x + a.x + (b.x - a.x) * t, y: m.y + a.y + (b.y - a.y) * t }, u: { x: (b.x - a.x) / d, y: (b.y - a.y) / d } };
+}
+/** a qué distancia del comienzo del camino cae el punto q (planta) */
+export function sobreEje(m: Muro, q: P): number | null {
+  const e = ejeDe(m); if (!e || e.pts.length < 2) return null;
+  let mejor = 0, dm = Infinity;
+  for (let i = 1; i < e.pts.length; i++) {
+    const a = e.pts[i - 1], b = e.pts[i], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - m.x - a.x) * dx + (q.y - m.y - a.y) * dy) / l2));
+    const d = Math.hypot(m.x + a.x + dx * t - q.x, m.y + a.y + dy * t - q.y);
+    if (d < dm - 1e-12) { dm = d; mejor = e.acum[i - 1] + Math.sqrt(l2) * t; }
+  }
+  return mejor;
+}
+/** el pedazo del muro entre las distancias s0 y s1 del camino (en uno cerrado, s1 puede pasar del largo): polígono en planta */
+export function tramoDeMuro(m: Muro, s0: number, s1: number): P[] {
+  const e = ejeDe(m), r = m.receta; if (!e || !r || s1 - s0 < 1e-6) return [];
+  const a = enEje(m, s0)!.p, b = enEje(m, s1)!.p, v: P[] = [a];
+  for (let k = 0; k <= (e.cerrado ? 1 : 0); k++) e.pts.forEach((q, i) => { const s = e.acum[i] + k * e.L; if ((k && !i) || s <= s0 + 1e-4 || s >= s1 - 1e-4) return; v.push({ x: m.x + q.x, y: m.y + q.y }); });
+  v.push(b);
+  // las dos caras, en paralelo a la polilínea (en inglete en los quiebres): sin redondeos, para que el área dé exacta
+  const u = v.slice(1).map((q, i) => { const d = Math.hypot(q.x - v[i].x, q.y - v[i].y) || 1; return { x: (q.x - v[i].x) / d, y: (q.y - v[i].y) / d }; });
+  const cara = (d: number) => v.map((q, i) => {
+    const a0 = u[Math.max(0, i - 1)], b0 = u[Math.min(u.length - 1, i)], k = 1 + a0.x * b0.x + a0.y * b0.y;
+    return k < 0.05 ? { x: q.x - b0.y * d, y: q.y + b0.x * d } : { x: q.x - ((a0.y + b0.y) / k) * d, y: q.y + ((a0.x + b0.x) / k) * d };
+  });
+  const dI = r.just === 'izq' ? r.e : r.just === 'eje' ? r.e / 2 : 0;
+  return [...cara(dI - r.e), ...cara(dI).reverse()];
 }
 
 /**
@@ -51,8 +103,18 @@ export function transformarConReceta(m: Muro, f: (q: P) => P, op: { espejo?: boo
     return { x: r6(a.x), y: r6(a.y), ...(q.b ? { b: op.espejo ? -q.b : q.b } : {}), ...(q.c1 && q.c2 ? { c1: f(q.c1), c2: f(q.c2) } : {}) };
   });
   const just: Justificacion = op.espejo ? (r.just === 'izq' ? 'der' : r.just === 'der' ? 'izq' : 'eje') : r.just;
-  const n = muroDesdeReceta(m, { v, cerrado: r.cerrado, e: r6(r.e * (op.factorEspesor ?? 1)), just });
+  // al escalar, las puertas y ventanas guardan su lugar relativo (el ancho no cambia)
+  const largo = (w: VerticePerfil[]) => largoCamino({ id: '', nombre: '', v: w, cerrado: r.cerrado }), k = m.aberturas?.length ? largo(v) / (largo(r.v) || 1) : 1;
+  const m1 = Math.abs(k - 1) > 1e-4 ? { ...m, aberturas: m.aberturas!.map(a => ({ ...a, s: Math.round(a.s * k * 1000) / 1000 })) } : m;
+  const n = muroDesdeReceta(m1, { v, cerrado: r.cerrado, e: r6(r.e * (op.factorEspesor ?? 1)), just });
   return 'error' in n ? null : n;
+}
+
+/** un tabique recto como muro sobre un camino (su eje, del extremo menor al mayor): así gira a cualquier ángulo con sus puertas y ventanas */
+export function tabiqueConReceta(m: Muro): Muro {
+  const h = m.largo / 2, d = m.dir === 'X' ? { x: h, y: 0 } : { x: 0, y: h };
+  const n = muroDesdeReceta({ ...m, ...(m.aberturas?.length ? { aberturas: m.aberturas.map(a => ({ ...a, s: r6(a.s + h) })) } : {}) }, { v: [{ x: m.x - d.x, y: m.y - d.y }, { x: m.x + d.x, y: m.y + d.y }], cerrado: false, e: m.espesor, just: 'eje' });
+  return 'error' in n ? m : n;
 }
 
 // ------------------------------------------------------------------ arco simple: sus números

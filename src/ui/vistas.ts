@@ -49,9 +49,9 @@ export function plantaSVG(p: Proyecto, i: number, ancho = 900, alto = 620): SVGS
   const zCorte = z + 1.2;
   p.muros.filter(m => presenteEn(m, zCorte, zF, zT)).forEach(m => {
     const t = tipoDe(m);
-    const pgs = t === 'perfil' ? [] : solidosEnAltura(m, 1.2);
+    const calado = t === 'perfil' && !!m.receta && !!m.aberturas?.length, pgs = t === 'perfil' && !calado ? [] : solidosEnAltura(m, 1.2);
     pgs.forEach(pg => svg.append(el('polygon', { points: poly(pg, X, Y), fill: '#222', stroke: '#111', 'stroke-width': 0.6 })));
-    if (t === 'perfil' && m.perfil) svg.append(el('polygon', { points: poly(m.perfil.v.map(q => ({ x: m.x + q.x, y: m.y + q.y })), X, Y), fill: '#222' }));
+    if (t === 'perfil' && m.perfil && !calado) svg.append(el('polygon', { points: poly(m.perfil.v.map(q => ({ x: m.x + q.x, y: m.y + q.y })), X, Y), fill: '#222' }));
     // puertas: arco de abrir; ventanas: doble línea (en los tabiques)
     (m.aberturas ?? []).forEach(a => {
       if (t !== 'tabique') return;

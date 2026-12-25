@@ -133,6 +133,7 @@ export function ponerPerfil(m: Muro, p: Perfil): Muro {
   delete n.ladoY;
   // un contorno nuevo ya no sale de la receta del muro curvo: se suelta (muroCamino.ts la vuelve a poner si corresponde)
   delete n.receta;
+  delete n.aberturas;   // (las de un muro sobre un camino las vuelve a poner muroCamino.ts; un contorno a mano no las lleva)
   return n;
 }
 

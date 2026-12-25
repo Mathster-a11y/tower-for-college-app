@@ -19,7 +19,7 @@ import { comunLosas, tramoEn } from './carpinteria';
 import { contornoEnvolventeEnZ } from './envolvente';
 import { cajaSilueta, carpinteriaDeNivel, contornoAlViento, medidasAlViento, plantaDeNivel, puntosSilueta, type Punto } from './silueta';
 
-export type TipoAviso = 'fuera-losa' | 'hueco-fuera' | 'sobre-hueco' | 'carpinteria-fuera' | 'losa-fuera-envolvente' | 'carpinteria-vacio' | 'carpinteria-partida' | 'bl-caja' | 'sin-pieza' | 'muros-superpuestos' | 'junta-abierta' | 'sin-pieza-un-viento' | 'se-tocan';
+export type TipoAviso = 'fuera-losa' | 'hueco-fuera' | 'sobre-hueco' | 'carpinteria-fuera' | 'losa-fuera-envolvente' | 'carpinteria-vacio' | 'carpinteria-partida' | 'bl-caja' | 'sin-pieza' | 'muros-superpuestos' | 'junta-abierta' | 'sin-pieza-un-viento' | 'se-tocan' | 'dintel-curvo';
 export interface AvisoDiseno {
   tipo: TipoAviso;
   /** texto para el usuario */
@@ -150,6 +150,9 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
     const max = Math.max(...ids.map(id => fuera.get(id)!.max));
     out.push({ tipo: 'fuera-losa', muro: ids[0], muros: ids, cotas: f.cotas, texto: `${lista(ids)} ${ids.length > 1 ? 'salen' : 'sale'} de la losa ${rangoNiveles(p, f.cotas)} (hasta ${f2(max)} m).`, arreglo: `${ids.length > 1 ? 'Corrrelos' : 'Correlo'} hacia adentro o agrandá la losa de esos niveles (botón «Losa»). Un tabique tiene que apoyar en la losa en todos los pisos.`.replace('Corrrelos', 'Correlos') });
   });
+  // el corte en el dintel se verifica en tabiques rectos (en x o en y): en los curvos o en diagonal hay que hacerlo aparte
+  const dintel = p.muros.filter(m => m.receta && m.aberturas?.length).map(m => m.id);
+  if (dintel.length) out.push({ tipo: 'dintel-curvo', muro: dintel[0], muros: dintel, cotas: [], texto: `${lista(dintel)}: las puertas y ventanas de un muro curvo o en diagonal cuentan en la sección, pero el corte en sus dinteles no se verifica.`, arreglo: 'Verificá esos dinteles aparte, o usá un tabique recto donde el dintel trabaje mucho.' });
   huecoFuera.forEach(f => out.push({ tipo: 'hueco-fuera', cotas: f.cotas, texto: `«${f.nombre}» sale de la losa ${rangoNiveles(p, f.cotas)} (hasta ${f2(f.max)} m).`, arreglo: 'Correlo hacia adentro (se arrastra en la planta) o cambiá desde y hasta qué nivel va.' }));
   juntar(enHueco, f => f.hueco).forEach(({ ids, f }) => out.push({ tipo: 'sobre-hueco', muro: ids[0], muros: ids, cotas: f.cotas, texto: `${lista(ids)} ${ids.length > 1 ? 'caen' : 'cae'} en el hueco de losa «${f.hueco}» ${rangoNiveles(p, f.cotas)}.`, arreglo: 'Corré los muros o achicá el hueco (Calar → Losa): ahí no hay losa que los ate.' }));
   // carpintería por losa editada a mano: tiene que quedar en lo común a su losa y la de arriba (si no, pasa sobre un vacío)

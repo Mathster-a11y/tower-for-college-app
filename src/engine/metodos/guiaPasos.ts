@@ -84,7 +84,9 @@ export function datosGuia(p: Proyecto, piezas: PiezaEquivalente[]): DatosGuia {
       continue;
     }
     if (t === 'perfil') {
-      const k = propiedades(m.perfil!);
+      const k = propiedades(m.perfil!), cal = m.aberturas?.length ? (seccionDebil(m) ?? []).filter(pg => pg.length >= 3) : [];
+      // muro curvo con puertas o ventanas: su sección más débil, como el tabique calado
+      if (cal.length) { const q = propsPoligonos(cal); rects.push({ ...base, ...primero, x: q.xg, y: q.yg, ax: 2 * k.cB, ay: 2 * k.cA, A: q.A, JA: q.Jx, JB: q.Jy }); continue; }
       rects.push({ ...base, ...primero, x: m.x, y: m.y, ax: 2 * k.cB, ay: 2 * k.cA, A: k.A, JA: k.JA, JB: k.JB });
       continue;
     }

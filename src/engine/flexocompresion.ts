@@ -83,7 +83,7 @@ export function partesDePieza(muros: Muro[], dir: 'A' | 'B'): { partes: ParteMur
       lista.push({ id: m.id, papel: 'tubo', A: areaMuro(m), b: m.largo, h: m.largo, s: dir === 'A' ? m.y : m.x });
       continue;
     }
-    if (t === 'perfil') {
+    if (t === 'perfil' && !m.aberturas?.length) {
       // perfil: una parte con su J exacto; h = 2·c (la fibra real más alejada) para las tensiones de borde
       const k = propiedades(m.perfil!), c = dir === 'A' ? k.cA : k.cB;
       lista.push({ id: m.id, papel: 'alma', A: k.A, b: k.A / (2 * c), h: 2 * c, s: dir === 'A' ? m.y : m.x, Jp: dir === 'A' ? k.JA : k.JB });

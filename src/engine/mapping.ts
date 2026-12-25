@@ -779,7 +779,9 @@ export function aPlanilla(p: Proyecto): Asignacion {
         unidos.push([a, b]);
       });
       // calados: por defecto entero (como la cátedra: las aberturas no cambian el J); «con el corte», la sección más débil
-      const calEnteros = ms.filter(m => m.aberturas?.length && (m.caladoJ ?? 'entero') === 'entero');
+      // (método CIRSOC: los muros curvos calados no entran en los muros acoplados, así que van con la sección cortada: del
+      // lado seguro, sin contar los dinteles)
+      const calEnteros = ms.filter(m => m.aberturas?.length && (m.caladoJ ?? 'entero') === 'entero' && !(config.acoplar && tipoDe(m) === 'perfil'));
       ms = ms.map(m => (calEnteros.includes(m) ? { ...m, aberturas: null } : m));
       const cfg = p.clasesPieza?.[nombre];
       let pz: PiezaEquivalente;

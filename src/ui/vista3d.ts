@@ -391,7 +391,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const z0 = Math.max(fondoCota, m.zDesde ?? fondoCota), z1 = Math.min(top, m.zHasta ?? top);
       if (z1 - z0 <= 0) return;
       const zs = [z0, ...cotas.filter(z => z > z0 + 1e-6 && z < z1 - 1e-6), z1];
-      if (tipoDe(m) === 'perfil') {
+      if (tipoDe(m) === 'perfil' && !(m.aberturas?.length && m.receta)) {
         const pp = enPlanta(m), ext = discretizarCurva(pp.v), hs = (pp.huecos ?? []).map(hh => discretizarCurva(hh));
         const pr = new Prisma(ext, zs, mat, tinta, undefined, hs); pr.conBordes = def; prismas.push(pr);
         return;

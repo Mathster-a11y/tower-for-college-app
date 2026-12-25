@@ -78,7 +78,9 @@ export function rototraslacionGuia(p: Proyecto, piezas: PiezaEquivalente[], g: P
     if (tipoDe(m) === 'tubo-circ') { perp.push({ nombre: m.id, pos: A ? m.y : m.x, posT: A ? m.x : m.y, J: (Math.PI * (m.largo ** 4 - dInterior(m) ** 4)) / 64, muros: [m.id] }); return; }
     if (tipoDe(m) === 'perfil') {
       // perfil: entra como perpendicular si es más rígido en la otra dirección (como un tabique más largo en la transversal)
-      const k = propiedades(m.perfil!), Jesta = A ? k.JA : k.JB, Jotra = A ? k.JB : k.JA;
+      // (con puertas o ventanas y el armado de la app, el de su corte débil, como el tabique calado de abajo)
+      const cal = config.metodo === 'app' && m.aberturas?.length ? (seccionDebil(m) ?? []).filter(pg => pg.length >= 3) : [], kc = cal.length ? propsPoligonos(cal) : null;
+      const k = kc ? { JA: kc.Jx, JB: kc.Jy } : propiedades(m.perfil!), Jesta = A ? k.JA : k.JB, Jotra = A ? k.JB : k.JA;
       if (Jotra > Jesta) perp.push({ nombre: m.id, pos: A ? m.y : m.x, posT: A ? m.x : m.y, J: Jotra, muros: [m.id] });
       return;
     }

@@ -1,5 +1,6 @@
 /** Editor de la planta de PB en SVG: grilla, contorno, ejes, muros coloreados por su papel; arrastrar para mover. */
 import { CARP_MUROS_DEF } from '../engine/cortePiel';
+import { ejeDe, enEje, sobreEje, tramoDeMuro } from '../engine/muroCamino';
 import { problemaAbertura, ubicarAbertura, type Abertura } from '../engine/aberturas';
 import { claveJunta, conEspesor, detectarJuntas, ejeDeMuro, huellasLimpias, lineaReferencia, quienPasa } from '../engine/juntas';
 import { conExtension, nudos as nudosMuro } from '../engine/extensiones';
@@ -1931,6 +1932,7 @@ export function montarPlanta(cont: HTMLElement) {
       const int = Array.from({ length: n + 1 }, (_, i) => { const th = c + w / 2 - (w * i) / n; return { x: m.x + r * Math.cos(th), y: m.y + r * Math.sin(th) }; });
       return [[...ext, ...int]];
     }
+    if (t === 'perfil') { const pg = tramoDeMuro(m, a.s - a.ancho / 2, a.s + a.ancho / 2); return pg.length ? [pg] : []; }
     const e = t === 'tubo-rect' ? Math.min(m.espesor, m.largo / 2, (m.ladoY ?? m.largo) / 2) : m.espesor;
     const caja = (cx: number, cy: number, ax: number, ay: number) => [{ x: cx - ax / 2, y: cy - ay / 2 }, { x: cx + ax / 2, y: cy - ay / 2 }, { x: cx + ax / 2, y: cy + ay / 2 }, { x: cx - ax / 2, y: cy + ay / 2 }];
     if (t === 'tabique') return [m.dir === 'X' ? caja(m.x + a.s, m.y, a.ancho, e) : caja(m.x, m.y + a.s, e, a.ancho)];
@@ -2035,6 +2037,14 @@ export function montarPlanta(cont: HTMLElement) {
       const ref = i === 0 ? izq : i === 2 ? der : undefined;
       g.appendChild(el('text', { x: tx, y: ty, class: 'cota-txt' + (i === 1 ? ' cota-ancho' : '') + (ref ? ` ${ref.tipo}` : ''), 'text-anchor': !corto || i === 1 ? 'middle' : i === 0 ? 'end' : 'start', 'dominant-baseline': 'central', ...(vert ? { transform: `rotate(-90 ${tx} ${ty})` } : {}) }, ref ? `${fm(v)} · ${ref.nombre}` : fm(v)));
     }
+    return g;
+  };
+  /** en un muro curvo, las medidas de la abertura se leen sobre la curva: hasta cada punta y el ancho */
+  const dibCotasCurva = (X: (x: number) => number, Y: (y: number) => number, w: Muro, a: Abertura) => {
+    const g = el('g', { class: 'cota cotas-vano' }), L = ejeDe(w)?.L ?? 0; if (!L) return g;
+    const poner = (s: number, t: string, cls = '') => { const c = enEje(w, s); if (!c) return; const e = (w.receta?.e ?? w.espesor) + 13 / escala; g.appendChild(el('text', { x: X(c.p.x + c.u.y * e), y: Y(c.p.y - c.u.x * e), class: 'cota-txt' + cls, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, t)); };
+    poner(a.s, fm(a.ancho), ' cota-ancho');
+    if (!w.receta?.cerrado) { const i = a.s - a.ancho / 2, f = L - a.s - a.ancho / 2; if (i > 0.3) poner(i / 2, fm(i)); if (f > 0.3) poner(L - f / 2, fm(f)); }
     return g;
   };
   /** la abertura bajo el punto (en el piso que se ve) */
@@ -3793,7 +3803,7 @@ export function montarPlanta(cont: HTMLElement) {
       const w = abSel && p.muros.find(x => x.id === abSel!.id), a = w && w.aberturas?.[abSel!.i];
       if (w && a) {
         marcasAbertura(w, a).forEach(pg => svg.appendChild(el('polygon', { points: pg.map(q => `${X(q.x)},${Y(q.y)}`).join(' '), class: 'abertura-sel' })));
-        const k = caraAbertura(w, a); if (k) svg.appendChild(dibCotasCara(X, Y, escala, k, a.s - a.ancho / 2, a.s + a.ancho / 2, 'sel', [...refsGuia(k), ...refsCalados(w, a.cara, abSel!.i)]));
+        const k = caraAbertura(w, a); if (!k && tipoDe(w) === 'perfil') svg.appendChild(dibCotasCurva(X, Y, w, a)); if (k) svg.appendChild(dibCotasCara(X, Y, escala, k, a.s - a.ancho / 2, a.s + a.ancho / 2, 'sel', [...refsGuia(k), ...refsCalados(w, a.cara, abSel!.i)]));
       }
       const vm = vanoSel && p.muros.find(x => x.id === vanoSel), vo = vm && vm.vano && p.muros.find(x => x.id === vm.vano!.con);
       if (vm && vo) {
@@ -3822,11 +3832,11 @@ export function montarPlanta(cont: HTMLElement) {
       if (w && ab) {
         const ok = !problemaAbertura({ ...w, aberturas: [...(w.aberturas ?? []), ab] }, ab, entrepisoMin(w));
         marcasAbertura(w, ab).forEach(pg => svg.appendChild(el('polygon', { points: pg.map(q => `${X(q.x)},${Y(q.y)}`).join(' '), class: `previa-vano${ok ? '' : ' no-entra'}` })));
-        const k = caraAbertura(w, ab); if (k) svg.appendChild(dibCotasCara(X, Y, escala, k, ab.s - ab.ancho / 2, ab.s + ab.ancho / 2, 'previa', [...refsGuia(k), ...refsCalados(w, ab.cara)]));
+        const k = caraAbertura(w, ab); if (!k && tipoDe(w) === 'perfil') svg.appendChild(dibCotasCurva(X, Y, w, ab)); if (k) svg.appendChild(dibCotasCara(X, Y, escala, k, ab.s - ab.ancho / 2, ab.s + ab.ancho / 2, 'previa', [...refsGuia(k), ...refsCalados(w, ab.cara)]));
       }
     } else if (modo === 'calar' && previaCalar) {
       const w = p.muros.find(x => x.id === previaCalar!.id);
-      if (w && tipoDe(w) !== 'tubo-circ') {
+      if (w && tipoDe(w) !== 'tubo-circ' && tipoDe(w) !== 'perfil') {
         // dónde quedaría el vano (en un núcleo, sobre la cara más cercana), con el imán de las guías
         const { c, kc, sc, cen, ok, refs } = huecoPrevio(w, previaCalar.q);
         const ax = c.dir === 'X' ? calAncho : c.espesor + 0.1, ay = c.dir === 'X' ? c.espesor + 0.1 : calAncho;
@@ -4643,7 +4653,7 @@ export function montarPlanta(cont: HTMLElement) {
         if (bajo) {
           const w = estado.proyecto.muros.find(x => x.id === bajo.id)!, a = w.aberturas![bajo.i], mot = motivoNoEditable(estado.proyecto, w, estado.contexto);
           abSel = bajo; vanoSel = null; previaCalar = null;
-          if (mot) mensaje(mot); else { const k = caraAbertura(w, a); if (k) arrAb = { ...bajo, s0: a.s, q0: sobreCara(k, q), movio: false }; mensaje(`${w.id}: abertura elegida. Arrastrala para moverla; Supr la quita.`); }
+          if (mot) mensaje(mot); else { const k = caraAbertura(w, a); const s1 = k ? sobreCara(k, q) : tipoDe(w) === 'perfil' ? sobreEje(w, q) : null; if (s1 !== null) arrAb = { ...bajo, s0: a.s, q0: s1, movio: false }; mensaje(`${w.id}: abertura elegida. Arrastrala para moverla; Supr la quita.`); }
           armarPanelCal(); dibujar(); return;
         }
         const vb = vanoBajo(q);
@@ -4657,7 +4667,7 @@ export function montarPlanta(cont: HTMLElement) {
         // puerta o ventana: el elemento no se parte; se le agrega la abertura (en todos sus pisos)
         const mm = estado.proyecto.muros.find(x => x.id === idM)!;
         const ab = aberturaEn(mm, aMundo(ev));
-        if (!ab) { mensaje(`${idM}: este elemento no se cala con puertas o ventanas (los perfiles irregulares se editan con su contorno).`); return; }
+        if (!ab) { mensaje(`${idM}: este elemento no se cala con puertas o ventanas (un perfil de contorno libre se edita con su contorno; un muro hecho con «Curva» sí lleva puertas).`); return; }
         const err = problemaAbertura({ ...mm, aberturas: [...(mm.aberturas ?? []), ab] }, ab, entrepisoMin(mm));
         if (err) { mensaje(`No se puede calar ${idM}: ${err}.`); return; }
         estado.cambiar(pp => { const w = pp.muros.find(x => x.id === idM); if (w) w.aberturas = [...(w.aberturas ?? []), ab]; });
@@ -4665,7 +4675,7 @@ export function montarPlanta(cont: HTMLElement) {
         mensaje(`${calTipo === 'puerta' ? 'Puerta' : 'Ventana'} de ${String(calAncho).replace('.', ',')} × ${String(calAlto).replace('.', ',')} m en ${idM}${ab.cara ? ` (cara ${ab.cara})` : ''}, en todos sus pisos. El elemento sigue entero; el cálculo usa la sección más débil.`);
         return;
       }
-      const mmH = estado.proyecto.muros.find(x => x.id === idM)!, hp = tipoDe(mmH) === 'tubo-circ' ? null : huecoPrevio(mmH, aMundo(ev));
+      const mmH = estado.proyecto.muros.find(x => x.id === idM)!, hp = tipoDe(mmH) === 'tubo-circ' || tipoDe(mmH) === 'perfil' ? null : huecoPrevio(mmH, aMundo(ev));
       const r = calarMuro(estado.proyecto.muros, idM, hp ? (hp.c.dir === 'X' ? { x: hp.cen, y: hp.c.y } : { x: hp.c.x, y: hp.cen }) : aMundo(ev), calAncho, 'hueco');
       if ('error' in r) { mensaje(`No se puede calar ${idM}: ${r.error}.`); return; }
       estado.cambiar(() => { estado.proyecto.muros = r.muros; });
@@ -4904,6 +4914,14 @@ export function montarPlanta(cont: HTMLElement) {
     if (modo === 'insertar') { const q = aMundo(ev); cursor = { x: aj(q.x), y: aj(q.y) }; pedirDibujo(); return; }
     if (modo === 'calar' && arrAb) {
       const ar = arrAb, w = estado.proyecto.muros.find(x => x.id === ar.id), a = w?.aberturas?.[ar.i], k = w && a && caraAbertura(w, a);
+      if (w && a && tipoDe(w) === 'perfil') {
+        // muro curvo: la abertura corre sobre la curva
+        const L = ejeDe(w)?.L ?? 0, cerr = !!w.receta?.cerrado, s1 = sobreEje(w, aMundo(ev)); if (s1 === null || !L) return;
+        let sN = aj(ar.s0 + s1 - ar.q0); if (cerr) sN = ((sN % L) + L) % L; else sN = Math.max(0.1 + a.ancho / 2, Math.min(L - 0.1 - a.ancho / 2, sN));
+        const nueva = { ...a, s: +sN.toFixed(3) };
+        if (Math.abs(nueva.s - a.s) > 1e-6 && !problemaAbertura({ ...w, aberturas: [...w.aberturas!.filter((_, q) => q !== ar.i), nueva] }, nueva, entrepisoMin(w))) { a.s = nueva.s; ar.movio = true; pedirDibujo(); }
+        return;
+      }
       if (!w || !a || !k) return;
       const lim = k.L / 2 - 0.1 - a.ancho / 2;
       const sN = Math.max(-lim, Math.min(lim, aGuia(k, aj(ar.s0 + sobreCara(k, aMundo(ev)) - ar.q0), a.ancho)));

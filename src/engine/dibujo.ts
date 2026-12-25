@@ -321,6 +321,7 @@ export function calarMuro(muros: Muro[], id: string, punto: Punto, ancho: number
   let m = lista.find(x => x.id === id);
   if (!m) return { error: 'no se encontró el muro' };
   if (tipoDe(m) === 'tubo-circ') return { error: 'las columnas y tubos circulares no se calan en esta versión' };
+  if (tipoDe(m) === 'perfil') return { error: 'el hueco de toda la altura es para tabiques y núcleos rectos. En un muro curvo, poné una puerta o una ventana (queda entero, con dintel)' };
   if (tipoDe(m) === 'tubo-rect') {
     const caras = tuboEnTabiques(m, nuevoId);
     lista = lista.flatMap(x => (x.id === id ? caras : [x]));

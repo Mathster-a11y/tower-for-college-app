@@ -51,7 +51,7 @@ export function losasDibujo(p: Proyecto, desde = -Infinity): { n: Proyecto['nive
 
 /** la planta de un muro en una altura h sobre su piso (con sus vanos cortados si los atraviesa) */
 export function plantaMuro(m: Muro, hSobrePiso: number): { pts: P[]; huecos?: P[][] }[] {
-  if (tipoDe(m) === 'perfil') { const pp = enPlanta(m); return [{ pts: discretizarCurva(pp.v), huecos: (pp.huecos ?? []).map(h => discretizarCurva(h)) }]; }
+  if (tipoDe(m) === 'perfil' && !(m.receta && m.aberturas?.length)) { const pp = enPlanta(m); return [{ pts: discretizarCurva(pp.v), huecos: (pp.huecos ?? []).map(h => discretizarCurva(h)) }]; }
   return solidosEnAltura(m, hSobrePiso).map(pts => ({ pts }));
 }
 

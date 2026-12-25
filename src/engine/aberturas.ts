@@ -1,5 +1,6 @@
 /**
- * Calados (aberturas) en elementos continuos: tabiques, tubos rectangulares (núcleos) y tubos circulares.
+ * Calados (aberturas) en elementos continuos: tabiques, tubos rectangulares (núcleos), tubos circulares y muros sobre un
+ * camino (curvos o en diagonal, los que guardan su receta).
  *
  * El elemento NO se parte: sigue siendo uno solo (se dibuja entero en la planta) y en cada piso tiene sus aberturas,
  * puertas (desde el piso) o ventanas (con antepecho), de un ancho y un alto. Entre una abertura y la del piso de arriba
@@ -11,6 +12,7 @@
  */
 import type { Muro } from './modelo';
 import { tipoDe, dInterior } from './modelo';
+import { ejeDe, sobreEje, tramoDeMuro } from './muroCamino';
 
 export type P = { x: number; y: number };
 /** cara de un tubo rectangular (la del lado +x, −x, +y o −y) */
@@ -19,7 +21,7 @@ export interface Abertura {
   /**
    * dónde está el centro de la abertura: tabique, a lo largo de su eje desde su centro (m); tubo rectangular, a lo
    * largo de la cara desde el medio de la cara (m); tubo circular, ángulo del centro de la abertura (grados, 0 = +x,
-   * antihorario)
+   * antihorario); muro sobre un camino, distancia desde el comienzo del camino, medida sobre él (m)
    */
   s: number;
   /** ancho (m; en el tubo circular, medido sobre el círculo medio de la pared) */
@@ -102,6 +104,14 @@ export function solidosEnAltura(m: Muro, h: number): P[][] {
     }
     return out;
   }
+  if (t === 'perfil') {
+    const e = ejeDe(m); if (!e) return [];
+    if (!e.cerrado) return restar(0, e.L, ab.map(a => ({ c: a.s, w: a.ancho }))).map(([u, v]) => tramoDeMuro(m, u, v));
+    // camino cerrado: los pedazos van del final de un hueco al comienzo del siguiente (entero: dos mitades, sin agujero)
+    if (!ab.length) return [tramoDeMuro(m, 0, e.L / 2), tramoDeMuro(m, e.L / 2, e.L)];
+    const hs = ab.map(a => { const u = (((a.s - a.ancho / 2) % e.L) + e.L) % e.L; return [u, u + a.ancho]; }).sort((p, q) => p[0] - q[0]);
+    return hs.flatMap(([, fin], i) => { const sig = i + 1 < hs.length ? hs[i + 1][0] : hs[0][0] + e.L; return sig > fin + 1e-6 ? [tramoDeMuro(m, fin, sig)] : []; });
+  }
   return [];
 }
 
@@ -160,7 +170,8 @@ export function ubicarAbertura(m: Muro, q: P): { s: number; cara?: CaraTubo } | 
     const c = [...cs].sort((a, b) => d(a) - d(b))[0];
     return { s: c.enX ? q.x - c.cx : q.y - c.cy, cara: c.cara };
   }
-  return null;
+  const s = sobreEje(m, q);
+  return s === null ? null : { s };
 }
 
 /** ¿entra la abertura? (no sale del elemento ni se pisa con otra en la misma cara y altura) */
@@ -179,7 +190,12 @@ export function problemaAbertura(m: Muro, a: Abertura, hPiso: number): string | 
     const R = m.largo / 2, r = dInterior(m) / 2, rm = (R + r) / 2 || R / 2;
     if (a.ancho > Math.PI * rm) return 'la abertura no puede pasar media vuelta del tubo';
   }
+  const eje = t === 'perfil' ? ejeDe(m) : null;
+  if (t === 'perfil' && !eje) return 'un perfil de contorno libre no lleva puertas ni ventanas: se edita su contorno';
+  if (eje && !eje.cerrado && (a.s - a.ancho / 2 < borde - 1e-6 || a.s + a.ancho / 2 > eje.L - borde + 1e-6)) return `no entra: el muro mide ${eje.L.toFixed(2).replace('.', ',')} m sobre la curva y tiene que quedar al menos ${borde} m de cada lado`;
+  if (eje?.cerrado && a.ancho > eje.L / 2) return 'la abertura no puede pasar media vuelta del muro';
+  const lejos = (u: number, v: number) => { const d = Math.abs(u - v); return eje?.cerrado ? Math.min(d, eje.L - d) : d; };
   const otras = (m.aberturas ?? []).filter(o => o !== a && (o.cara ?? '') === (a.cara ?? ''));
-  const pisa = otras.some(o => Math.abs(o.s - a.s) < (o.ancho + a.ancho) / 2 && o.desde < a.desde + a.alto && a.desde < o.desde + o.alto);
+  const pisa = otras.some(o => lejos(o.s, a.s) < (o.ancho + a.ancho) / 2 && o.desde < a.desde + a.alto && a.desde < o.desde + o.alto);
   return pisa ? 'se pisa con otra abertura' : null;
 }

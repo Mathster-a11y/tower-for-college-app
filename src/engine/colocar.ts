@@ -7,7 +7,7 @@
  * giros son de 90°, 180° o 270°, y en las matrices polares o sobre un camino con otros ángulos las copias no giran
  * (o giran al múltiplo de 90° más cercano a la tangente).
  */
-import { muroDesdeReceta, transformarConReceta } from './muroCamino';
+import { muroDesdeReceta, tabiqueConReceta, transformarConReceta } from './muroCamino';
 import type { Camino, Muro, Proyecto, Ubicacion } from './modelo';
 import { cajaMuro, tipoDe } from './modelo';
 import { agruparNodos, copiarNodo, desagruparNodo, espejarMuro, girarMuro, grupoPorId, muroBloqueado, murosDe, rehacerPiezas, subgrupos } from './grupos';
@@ -533,9 +533,11 @@ export function girarLibre(p: Proyecto, sel: Seleccion, c: Punto, grados: number
   const a = (grados * Math.PI) / 180, cs = Math.cos(a), sn = Math.sin(a);
   const despues = seguirCotas(p, ids, q => ({ x: c.x + (q.x - c.x) * cs - (q.y - c.y) * sn, y: c.y + (q.x - c.x) * sn + (q.y - c.y) * cs }));
   let convertidos = 0;
-  p.muros = p.muros.map(m => {
-    if (!ids.has(m.id)) return m;
-    if (tipoDe(m) !== 'perfil') convertidos++;
+  p.muros = p.muros.map(m0 => {
+    if (!ids.has(m0.id)) return m0;
+    if (tipoDe(m0) !== 'perfil') convertidos++;
+    // un tabique pasa a ser un muro sobre su eje: en diagonal sigue teniendo largo, espesor, puertas y ventanas
+    const m = tipoDe(m0) === 'tabique' && m0.largo >= 2.5 * m0.espesor && !m0.espesores?.length ? tabiqueConReceta(m0) : m0;
     // muro sobre un camino: gira el camino y se rehace (arcos exactos, mismo espesor)
     const rc = transformarConReceta(m, q => ({ x: c.x + (q.x - c.x) * cs - (q.y - c.y) * sn, y: c.y + (q.x - c.x) * sn + (q.y - c.y) * cs }));
     if (rc) { const { pegadoA: _a, pegadoB: _b, rolA: _ra, rolB: _rb, ...r0 } = rc; void _a; void _b; void _ra; void _rb; return { ...r0, pegadoA: '', pegadoB: '' } as Muro; }
