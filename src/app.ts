@@ -18,6 +18,7 @@ import { botonesExportar } from './ui/exportarDibujo';
 import { avisoActual } from './autoria';
 import { recorrido, recorridoSiEsPrimeraVez } from './ui/recorrido';
 import { tablaComparacion, comparar } from './ui/comparar';
+import { fotoParaArchivo, separarFoto } from './ui/fondo';
 import { borrarVersion, fechaCorta, guardarVersion, leerVersion, versiones } from './ui/biblioteca';
 import { cantidadAvisos } from './ui/paneles';
 import { ETAPAS, ETAPAS_FIN, etapaPorId, todas, datosRoto3D, type Etapa } from './ui/etapas';
@@ -577,7 +578,8 @@ async function abrirArchivo(f: File) {
   if (f.name.toLowerCase().endsWith('.json')) {
     // el lector único valida antes de tocar nada: si el archivo está dañado, el proyecto abierto queda como estaba
     const texto = new TextDecoder().decode(buf);
-    if (await reemplazarConCopia(texto)) { plantillaAbierta = null; avisarSinMetodo(texto); }
+    const { proyecto, foto } = separarFoto(texto);   // la foto de fondo de la planta viaja adentro del .json, aparte del proyecto
+    if (await reemplazarConCopia(proyecto)) { plantillaAbierta = null; avisarSinMetodo(texto); if (foto) document.dispatchEvent(new CustomEvent('torre:foto-archivo', { detail: foto })); }
     return;
   }
   const nombre = f.name.toLowerCase();
@@ -925,7 +927,10 @@ async function reemplazarConCopia(p: unknown): Promise<boolean> {
   return true;
 }
 /** descarga el proyecto abierto como .json */
-function descargarProyecto() { descargar(nombreArchivo('.json'), JSON.stringify(estado.proyecto, null, 1), 'application/json'); }
+async function descargarProyecto() {
+  const p = JSON.stringify(estado.proyecto, null, 1), n = nombreArchivo('.json'), foto = await fotoParaArchivo().catch(() => null);
+  descargar(n, foto ? `${p.trimEnd().slice(0, -1).trimEnd()},\n "fotoPlanta": ${JSON.stringify(foto)}\n}` : p, 'application/json');
+}
 /** antes de exportar: los resultados tienen que ser los del proyecto actual y el cálculo no tiene que haber fallado */
 function resultadosListos(que: string): boolean {
   estado.asegurarCalculo();

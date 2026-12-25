@@ -47,6 +47,7 @@ import { aplicar as aplicarOp, cajaSel, copiarCon, resolver as resolverSel, vaci
 import { enPlanta, ponerPerfil, principales, propiedades as propsPerfil } from '../engine/perfil';
 import { datosArco, muroDesdeReceta, recetaArco, recetaEnPlanta, type DatosArco, type Receta } from '../engine/muroCamino';
 import { imanDeGuias, montarGuias, opGuias } from './guias';
+import { esquinasFoto, montarFondo, type FotoArchivo } from './fondo';
 import { montarCurva } from './curva';
 import { crucesSobre } from '../engine/guias';
 import { montarEditorContorno } from './editorContorno';
@@ -590,7 +591,7 @@ export function montarPlanta(cont: HTMLElement) {
       panelAv.append(d);
     });
   }
-  const ponerModo = (m: typeof modo) => { if (m !== 'silueta') { modoTangente = false; modoBaranda = false; } if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); cur.cerrar(false); } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); if (m !== 'calar') bArt?.setAttribute('aria-pressed', 'false'); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; arrHueco = null; if (m === 'calar') armarPanelCal(); if (m === 'entrepiso') entP?.activar(); else if (entP?.activo) entP.desactivar(); svg.classList.toggle('dibujando', svg.classList.contains('dibujando') || m === 'entrepiso'); dibujar(); refrescarBarraTr(); indicar(m === 'calar' && calQue === 'losa' ? INDIC_HUECO : m === 'entrepiso' && entP ? INDIC_ENT[entP.que] : INDIC[m]); requestAnimationFrame(() => acomodar()); };
+  const ponerModo = (m: typeof modo) => { if (m !== 'silueta') { modoTangente = false; modoBaranda = false; } if (m !== 'mover' && m !== 'lazo' && m !== 'colocar') { col.cerrar(); gui.cerrar(); if (edc.activo()) edc.cerrar(); cur.cerrar(false); fon.cerrar(); fonTrabaja = false; } modo = m; lazo = null; bLazo.setAttribute('aria-pressed', String(m === 'lazo')); svg.classList.toggle('con-lazo', m === 'lazo'); inicio = null; calib = []; bMover.setAttribute('aria-pressed', String(m === 'mover')); bDibujar.setAttribute('aria-pressed', String(m === 'dibujar')); pintarLosaCarp(m); svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar'); svg.classList.toggle('editando-silueta', m === 'silueta'); panelSil.hidden = m !== 'silueta'; bIns.setAttribute('aria-pressed', String(m === 'insertar')); panelIns.hidden = m !== 'insertar'; svg.classList.toggle('dibujando', m === 'dibujar' || m === 'calibrar' || m === 'insertar'); if (m === 'insertar') armarPanelIns(); bCalar.setAttribute('aria-pressed', String(m === 'calar')); if (m !== 'calar') bArt?.setAttribute('aria-pressed', 'false'); panelCal.hidden = m !== 'calar'; svg.classList.toggle('calando', m === 'calar'); previaCalar = null; abSel = null; vanoSel = null; arrAb = null; arrHueco = null; if (m === 'calar') armarPanelCal(); if (m === 'entrepiso') entP?.activar(); else if (entP?.activo) entP.desactivar(); svg.classList.toggle('dibujando', svg.classList.contains('dibujando') || m === 'entrepiso'); dibujar(); refrescarBarraTr(); indicar(m === 'calar' && calQue === 'losa' ? INDIC_HUECO : m === 'entrepiso' && entP ? INDIC_ENT[entP.que] : INDIC[m]); requestAnimationFrame(() => acomodar()); };
   bMover.addEventListener('click', () => ponerModo('mover'));
   bDibujar.addEventListener('click', () => ponerModo(modo === 'dibujar' ? 'mover' : 'dibujar'));
   bArmar.addEventListener('click', () => unirElegidosEnPieza());
@@ -607,15 +608,7 @@ export function montarPlanta(cont: HTMLElement) {
     const ext = f.name.toLowerCase().split('.').pop();
     if (ext === 'dxf') { inCalco.value = ''; cargarDXF(f.name, await f.text()); return; }
     if (ext === 'pdf') { inCalco.value = ''; await cargarPDF(f); return; }
-    const url = URL.createObjectURL(f);
-    const img = new Image();
-    img.onload = () => {
-      const p = estado.proyecto;
-      const B = p.niveles.find(n => n.B)?.B ?? 20;
-      estado.calco = { url, aspecto: img.naturalHeight / img.naturalWidth || 1, ancho: B * 1.2, x: 0, y: 0, opacidad: 0.5 };
-      armarPanelCalco(); dibujar();
-    };
-    img.src = url;
+    try { await fon.cargar(f, f.name); mensaje(`${f.name}: de fondo. «Escala con dos puntos» le da su medida real.`); } catch { mensaje(`${f.name}: el navegador no pudo leer esa imagen (probá con JPG o PNG).`); }
     inCalco.value = '';
   });
   // ---- DXF de fondo: capas, uso de cada capa e imán a sus nodos
@@ -753,10 +746,8 @@ export function montarPlanta(cont: HTMLElement) {
   async function cargarPDF(f: File) {
     try {
       const { pdfAImagen } = await import('./pdf');
-      const { url, aspecto } = await pdfAImagen(f);
-      const B = estado.proyecto.niveles.find(n => n.B)?.B ?? 20;
-      estado.calco = { url, aspecto, ancho: B * 1.2, x: 0, y: 0, opacidad: 0.5 };
-      armarPanelCalco(); dibujar();
+      const { url } = await pdfAImagen(f);
+      await fon.cargar(await (await fetch(url)).blob(), f.name); URL.revokeObjectURL(url);
       mensaje(`${f.name}: primera página como imagen de fondo. Ajustá la escala con «Escala con dos puntos».`);
     } catch (e) { mensaje(`No se pudo leer el PDF: ${String(e)}`); }
   }
@@ -2581,7 +2572,7 @@ export function montarPlanta(cont: HTMLElement) {
   function refrescarTr() {
     const hay = col.hayEleccion(), act = col.herramientaActiva();
     // solo con algo elegido (o una herramienta de transformar en curso): si no, tapaba la parte de abajo de la planta
-    barraTr.hidden = (modo !== 'mover' && modo !== 'lazo' && modo !== 'colocar') || (!hay && !act) || act === 'cota' || act === 'medir' || edc.activo() || cur.activo();   // (con el contorno abierto, «Borrar» habría borrado el muro elegido antes)
+    barraTr.hidden = (modo !== 'mover' && modo !== 'lazo' && modo !== 'colocar') || (!hay && !act) || act === 'cota' || act === 'medir' || edc.activo() || cur.activo() || fon.activo();   // (con el contorno abierto, «Borrar» habría borrado el muro elegido antes)
     bBorrarTr.disabled = !hay;
     botonesTr.forEach(b => { b.setAttribute('aria-disabled', String(!hay && !(b.dataset.h && b.dataset.h === act))); b.setAttribute('aria-pressed', String(!!b.dataset.h && b.dataset.h === act)); });
   }
@@ -2792,29 +2783,13 @@ export function montarPlanta(cont: HTMLElement) {
   cont.appendChild(panelAv);
   cont.appendChild(indic); indicar(INDIC[modo]);
   cont.appendChild(barra);
-  const panelCalco = document.createElement('div');
-  panelCalco.className = 'calco-panel fondo-panel';
-  panelCalco.hidden = true;
-  dock.appendChild(panelCalco);
-  function armarPanelCalco() {
-    const c = estado.calco;
-    panelCalco.hidden = !c;
-    panelCalco.replaceChildren();
-    if (!c) return;
-    const campo = (t: string, k: 'ancho' | 'x' | 'y' | 'opacidad', paso: string, min?: string, max?: string) => {
-      const l = document.createElement('label'); const i = document.createElement('input');
-      i.type = k === 'opacidad' ? 'range' : 'number'; i.step = paso; if (min) i.min = min; if (max) i.max = max; i.value = String(+c[k].toFixed(k === 'opacidad' ? 2 : 3));
-      i.addEventListener('input', () => { const v = Number(i.value); if (isFinite(v) && estado.calco) { estado.calco[k] = v; dibujar(); } });
-      l.append(t, i); return l;
-    };
-    const cal = document.createElement('button'); cal.type = 'button'; cal.textContent = 'Escala con dos puntos';
-    cal.title = 'Clic en dos puntos del plano cuya distancia real conocés (por ejemplo, los extremos de una cota) y escribí esa distancia.';
-    cal.addEventListener('click', () => ponerModo('calibrar'));
-    const quitar = document.createElement('button'); quitar.type = 'button'; quitar.textContent = 'Quitar';
-    quitar.addEventListener('click', () => { if (estado.calco) URL.revokeObjectURL(estado.calco.url); estado.calco = null; armarPanelCalco(); dibujar(); });
-    const tit = document.createElement('b'); tit.textContent = 'Plano de fondo';
-    panelCalco.append(tit, campo('ancho (m)', 'ancho', '0.1', '0.1'), campo('centro x', 'x', '0.05'), campo('centro y', 'y', '0.05'), campo('opacidad', 'opacidad', '0.05', '0.05', '1'), cal, quitar);
-  }
+  // foto o plano de fondo: mover, girar, nivelar, enderezar y guardar con el proyecto
+  let fonTrabaja = false, fijaFoto = '';
+  const fon = montarFondo({
+    svg, dock, el, aMundo: ev => aMundo(ev), pegar: ev => apiPlanta.pegar(ev), dibujar: () => dibujar(), pedirDibujo: () => pedirDibujo(), mensaje: t => mensaje(t),
+    seleccion: () => apiPlanta.seleccion(), activar: on => { if (!on) fonTrabaja = false; apiPlanta.activar(on); }, escalar: () => ponerModo('calibrar'), trabajar: () => { fonTrabaja = true; },
+  });
+  document.addEventListener('torre:foto-archivo', ev => fon.deArchivo((ev as CustomEvent<FotoArchivo>).detail));
   const nuevoId = () => { let k = 1; while (estado.proyecto.muros.some(m => m.id === `M${k}`)) k++; return `M${k}`; };
   /** al arrastrar: los muros que llegaban en L o en T a los que se mueven los siguen (seguirUniones.ts); con Alt, no */
   const seguirAlArrastrar = (foto: Muro[], movidos: Set<string>, soltar: boolean) => {
@@ -3261,11 +3236,11 @@ export function montarPlanta(cont: HTMLElement) {
     const w = svg.clientWidth || 600, h = svg.clientHeight || 500;
     const extJusta = Math.max(B, L, ...p.muros.map(m => 2 * (Math.abs(m.x) + huella(m).ax / 2)), ...p.muros.map(m => 2 * (Math.abs(m.y) + huella(m).ay / 2)),
       // con un plano de fondo entra entero: al darle la escala quedaba media planta fuera de la vista
-      ...(estado.calco ? [2 * Math.abs(estado.calco.x) + estado.calco.ancho - 5, 2 * Math.abs(estado.calco.y) + estado.calco.ancho * estado.calco.aspecto - 5] : [])) + (w < 520 ? 12 : 6);   // en pantallas chicas, más margen para los rótulos
+      ...(estado.calco && !estado.calco.oculto ? [...esquinasFoto(estado.calco).flatMap(q => [2 * Math.abs(q.x) - 5, 2 * Math.abs(q.y) - 5])] : [])) + (w < 520 ? 12 : 6);   // en pantallas chicas, más margen para los rótulos
     // la vista no salta mientras se trabaja: el tamaño se vuelve a medir al abrir un proyecto, al cambiar de planta, de
     // tamaño de la vista o con «encuadrar» (⤢). Antes, cada columna puesta cerca del borde cambiaba la escala y el toque
     // siguiente caía en otro lado (y tocar el último punto de un encadenado hacía otro muro)
-    const claveExt = `${estado.aperturas}|${iN}|${B}|${L}|${w}|${estado.calco?.ancho ?? ''}`;
+    const claveExt = `${estado.aperturas}|${iN}|${B}|${L}|${w}|${fon.activo() ? fijaFoto : fijaFoto = `${estado.calco?.ancho ?? ''} ${estado.calco?.url ?? ''}`}`;
     if (claveExt !== claveExtFija) { claveExtFija = claveExt; extFija = extJusta; }
     const ext = extFija;
     // con un cuadro flotante abierto a la derecha (calar, insertar, silueta) la planta se encuadra en lo que queda
@@ -3273,9 +3248,10 @@ export function montarPlanta(cont: HTMLElement) {
     // las cartas abiertas que el usuario no movió se reservan su costado (izquierdo o derecho, según dónde estén)
     // (con «Curva», desde el primer toque el encuadre queda fijo: si la carta o el cartel cambian de alto, la planta se
     // corría unos píxeles y el punto siguiente caía al lado de la línea de la foto)
-    if (!cur.trabajando()) encuadreCurva = null; else encuadreCurva ??= encuadreAntes;
+    const quieta = cur.trabajando() || (fonTrabaja && fon.activo());
+    if (!quieta) encuadreCurva = null; else encuadreCurva ??= encuadreAntes;
     const enc = encuadreCurva && encuadreCurva.w === w && encuadreCurva.h === h ? encuadreCurva : { w, h, ...(w > 640 ? reservasCartas(w) : { izq: 0, der: 0 }), arriba: reservaArriba(h), abajo: reservaAbajo(h) };
-    if (cur.trabajando()) encuadreCurva = enc; else encuadreAntes = enc;
+    if (quieta) encuadreCurva = enc; else encuadreAntes = enc;
     const { izq: reservaI, der: reservaD } = enc, wUtil = w - reservaI - reservaD;
     // (y arriba, lo que tapan la tira de pasos y la barra de herramientas)
     const reservaA = enc.arriba, hUtil = h - reservaA - enc.abajo;
@@ -3307,11 +3283,7 @@ export function montarPlanta(cont: HTMLElement) {
         svg.insertBefore(el('path', { d, class: 'grilla-fina' }), g);
       }
     }
-    const c = estado.calco;
-    if (c) {
-      const alto = c.ancho * c.aspecto;
-      svg.appendChild(el('image', { href: c.url, x: X(c.x - c.ancho / 2), y: Y(c.y + alto / 2), width: c.ancho * escala, height: alto * escala, opacity: c.opacidad, preserveAspectRatio: 'none', class: 'calco' }));
-    }
+    fon.imagen({ X, Y, escala });
     // dibujo de CAD (capas visibles), color según el uso de la capa
     const cad = estado.cad;
     if (cad) {
@@ -3657,7 +3629,7 @@ export function montarPlanta(cont: HTMLElement) {
     gui.capa({ X, Y, escala });
     col.capa({ X, Y, escala });
     edc.capa({ X, Y, escala });
-    cur.capa({ X, Y, escala });
+    cur.capa({ X, Y, escala }); fon.capa({ X, Y, escala });
     if (modo === 'silueta' && !editaCarp) {
       // lado elegido para un saliente (resaltado) y el contorno que se dibuja a mano
       const lados = ladosLosa(pl.silueta), w = antihorario(pl.silueta);
@@ -4474,7 +4446,7 @@ export function montarPlanta(cont: HTMLElement) {
       const enUso = col.herramientaActiva(), pasos = enUso ? INDIC_COLOCAR[enUso] : undefined;
       const gu = [...dock.querySelectorAll<HTMLElement>(':scope > .guias-panel')].find(visible), co = [...dock.querySelectorAll<HTMLElement>(':scope > .colocar-panel:not(.guias-panel)')].find(visible);
       const tit = (co?.querySelector(':scope > b')?.textContent ?? '').toLowerCase();
-      const t = pasos ? pasos : cur.activo() ? cur.instr() : edc.activo() ? 'Editar el contorno: arrastrá los vértices (□); tocá el medio de un lado (○) para elegirlo (recto, arco o Bézier); en un arco, arrastrá su centro (✛) sin mover los extremos. Enter: listo · Esc: cancelar.'
+      const t = pasos ? pasos : cur.activo() ? cur.instr() : fon.activo() ? fon.instr() : edc.activo() ? 'Editar el contorno: arrastrá los vértices (□); tocá el medio de un lado (○) para elegirlo (recto, arco o Bézier); en un arco, arrastrá su centro (✛) sin mover los extremos. Enter: listo · Esc: cancelar.'
         : gu ? 'Guías: armá la grilla de ejes o elegí una herramienta de líneas o círculos en la carta y tocá la planta. Con el imán prendido, los muros se pegan a las guías.'
         : co ? (tit.startsWith('cota') ? INDIC_COLOCAR.cota! : INDIC.colocar)
         : !estado.proyecto.muros.length && modo === 'mover' && estado.proyecto.niveles.some(n => n.silueta && n.silueta.length >= 3) ? 'La losa está. Ahora los muros: «Dibujar», «Insertar…» (columnas, núcleos) o «Curva» → Muro. Para cambiar la losa, «Losa».'
@@ -4683,7 +4655,7 @@ export function montarPlanta(cont: HTMLElement) {
           const f = real / medida;
           // escala alrededor del primer punto: ese punto queda en su lugar
           c.x = +(p0.x + (c.x - p0.x) * f).toFixed(3); c.y = +(p0.y + (c.y - p0.y) * f).toFixed(3); c.ancho = +(c.ancho * f).toFixed(3);
-          armarPanelCalco(); dibujar();
+          fon.armar(); fon.guardar(); dibujar();
         });
       }
       return;

@@ -68,8 +68,8 @@ class Estado {
   juntasLimpias = (() => { try { return localStorage.getItem('torre3d.juntas') !== '0'; } catch { return true; } })();
   /** rototraslación en 3D: exageración de la traslación y extra del giro (null = automáticas), torre sin deformar, animación y rótulos */
   roto3d: { exag: number | null; giro: number | null; original: boolean; animar: boolean; rotulos: boolean } = { exag: null, giro: null, original: true, animar: false, rotulos: true };
-  /** plano para calcar en la planta (no se guarda en el proyecto): imagen, ancho real (m), centro (m) y opacidad */
-  calco: { url: string; aspecto: number; ancho: number; x: number; y: number; opacidad: number } | null = null;
+  /** plano o foto para calcar en la planta: imagen, ancho real (m), centro (m), giro (°, antihorario) y opacidad (se guarda aparte del proyecto: ui/fondo.ts) */
+  calco: { url: string; aspecto: number; ancho: number; x: number; y: number; opacidad: number; giro?: number; oculto?: boolean; nombre?: string; blob?: Blob; original?: Blob } | null = null;
   /** plano calcado en el corte de la torre (alzado o corte del proyecto): x = borde izquierdo y z = borde de arriba, en m */
   calcoCorte: { url: string; aspecto: number; ancho: number; x: number; z: number; opacidad: number } | null = null;
   /** dibujo de CAD (DXF) de fondo en la planta: entidades en metros, capas (visible y uso) y nodos para el imán */
