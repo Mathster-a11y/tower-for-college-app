@@ -189,6 +189,8 @@ export interface OpcionesLineas {
   recuadro?: boolean;
   /** cómo se rellenan las caras: solo líneas (blanco y negro), sombreado en grises, por sistemas o con los colores del 3D */
   modo?: ModoRelleno3D;
+  /** con «sistemas»: otros colores por capa (la paleta de las láminas estéticas) */
+  colores?: Record<string, number>;
   /** sombras proyectadas (sol fijo desde el sudoeste, el mismo en todas las láminas) */
   sombras?: boolean;
   /** líneas del mundo que se dibujan encima, sin tapar (los ejes en el piso de un corte perspectivado) */
@@ -279,7 +281,7 @@ export function dibujoLineas(raiz: THREE.Object3D, o: OpcionesLineas): Dibujo {
   });
   // sombreado o color: la imagen del 3D con la misma cámara, debajo de las líneas
   if (o.modo && o.modo !== 'lineas') {
-    const jpeg = imagen3D(raiz, cam, W, H, o.modo, o.capas ?? CAPAS_EDIFICIO, o.cortes ?? [], o.extras ?? [], !!o.sombras);
+    const jpeg = imagen3D(raiz, cam, W, H, o.modo, o.capas ?? CAPAS_EDIFICIO, o.cortes ?? [], o.extras ?? [], !!o.sombras, o.colores);
     if (jpeg) limpias.unshift({ t: 'imagen', p0: aDib(0, 0), p1: aDib(W, H), jpeg: jpeg.jpeg, alfa: jpeg.alfa, png: jpeg.png, ancho: W, alto: H, capa: 'vista' });
   }
   if (o.recuadro) limpias.push({ t: 'poli', pts: [aDib(0, 0), aDib(W, 0), aDib(W, H), aDib(0, H)], cerrada: true, capa: 'vista' });
@@ -377,6 +379,22 @@ export function camaraPeaton(caja: THREE.Box3, cu: Cuadrante): THREE.Perspective
   cam.setViewOffset(1200, 900, 0, -300, 1200, 900);
   return cam;
 }
+/**
+ * La vista del peatón para una lámina de proporción «asp» (ancho ÷ alto), a sangre: verticales a plomo, el horizonte a un
+ * 12 % del borde de abajo y la torre un poco más angosta que el cuadro. «m»: cuánto mide 1 m al pie de la torre.
+ */
+export function camaraCalle(caja: THREE.Box3, cu: Cuadrante, asp: number): { camara: THREE.PerspectiveCamera; ancho: number; alto: number } {
+  const c = caja.getCenter(new THREE.Vector3()), s = caja.getSize(new THREE.Vector3()), diag = Math.hypot(s.x, s.z), BAJO = 0.12;
+  const sx = cu === 'SE' || cu === 'NE' ? 1 : -1, sz = cu === 'SO' || cu === 'SE' ? 1 : -1, dist = diag / 2 + Math.max(24, diag * 0.85), ojo = Math.max(0, caja.min.y) + 1.6;
+  // el cuadro a la distancia de la torre: 1,45 veces su diagonal de ancho; el objetivo descentrado sube el encuadre
+  const w = diag * 1.45, h = w / asp, sube = (1 - BAJO) * h;
+  const cam = new THREE.PerspectiveCamera((2 * Math.atan(sube / dist) * 180) / Math.PI, w / (2 * sube), 0.5, 5000);
+  // (apenas corrida del bisel, para que una cara domine)
+  const ang = Math.atan2(sz, sx) + 0.16; cam.position.set(c.x + Math.cos(ang) * dist, ojo, c.z + Math.sin(ang) * dist); cam.lookAt(new THREE.Vector3(c.x, ojo, c.z));
+  const alto = asp >= 1 ? Math.round(2600 / asp) : 2600, ancho = Math.round(alto * asp);
+  cam.setViewOffset(ancho, Math.round(alto * 2 * (1 - BAJO)), 0, 0, ancho, alto);
+  return { camara: cam, ancho, alto };
+}
 /** corte perspectivado de una planta: la torre cortada a «zc» (1,20 m sobre el piso), vista desde arriba en perspectiva */
 export function camaraPlantaPerspectivada(caja: THREE.Box3, zc: number): THREE.PerspectiveCamera {
   const c = caja.getCenter(new THREE.Vector3()), s = caja.getSize(new THREE.Vector3());
@@ -445,7 +463,7 @@ export function barrasDel3D(raiz: THREE.Object3D): import('./exoPlano').BarraExo
  * exo con su esfuerzo) y «sombreado» en grises con una luz desde arriba a la izquierda, como una maqueta blanca. Lo que
  * no es del edificio (cotas, etiquetas, el terreno del 3D) no entra; los planos de corte recortan igual que las líneas.
  */
-function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'sistemas' | 'estructura' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[], sombras = false): { jpeg: string; alfa: string; png: string } | null {
+function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number, modo: 'sombreado' | 'sistemas' | 'estructura' | 'color', capas: Set<string>, cortes: THREE.Plane[], extras: THREE.Object3D[], sombras = false, colores?: Record<string, number>): { jpeg: string; alfa: string; png: string } | null {
   // con planos de corte no hay sombras: lo que el corte saca seguiría tirando sombra sobre la losa cortada y el piso
   if (cortes.length) sombras = false;
   try {
@@ -458,7 +476,7 @@ function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number,
     if (modo === 'sombreado') escena.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.material = gris; });   // (no overrideMaterial: taparía el piso que recibe la sombra)
     // por sistemas: cada capa con su color (el vidrio apenas transparente)
     const mats = new Map<string, THREE.Material>();
-    const paleta = modo === 'estructura' ? COLOR_ESTRUCTURA : COLOR_SISTEMA, planos = modo === 'sistemas' || modo === 'estructura';
+    const paleta = modo === 'estructura' ? COLOR_ESTRUCTURA : { ...COLOR_SISTEMA, ...colores }, planos = modo === 'sistemas' || modo === 'estructura';
     if (planos) escena.traverse(o => {
       const m = o as THREE.Mesh; if (!m.isMesh) return;
       const capa = String(o.userData.capa ?? 'Extra'); let mt = mats.get(capa);
@@ -466,8 +484,9 @@ function imagen3D(raiz: THREE.Object3D, cam: THREE.Camera, W: number, H: number,
       m.material = mt;
     });
     const caja = new THREE.Box3().setFromObject(copia), cc = caja.getCenter(new THREE.Vector3()), R = caja.getSize(new THREE.Vector3()).length() * 0.6 + 2;
-    escena.add(new THREE.AmbientLight(0xffffff, modo === 'sombreado' ? 0.55 : planos ? 1.6 : 0.7));
-    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : planos ? 0.9 : 1.3);
+    // (con la paleta de las láminas estéticas, lo que mira para abajo queda en penumbra)
+    escena.add(colores ? new THREE.HemisphereLight(0xffffff, 0x8f8b80, 2.3) : new THREE.AmbientLight(0xffffff, modo === 'sombreado' ? 0.55 : planos ? 1.6 : 0.7));
+    const sol = new THREE.DirectionalLight(0xffffff, modo === 'sombreado' ? 1.6 : colores ? 1.5 : planos ? 0.9 : 1.3);
     // el sol: desde el sudoeste, a 50° de altura (en el 3D el sur es +z y el oeste −x)
     sol.position.copy(cc).add(new THREE.Vector3(-0.55, 1.15, 0.55).normalize().multiplyScalar(R * 2)); sol.target.position.copy(cc); escena.add(sol, sol.target);
     if (sombras) {

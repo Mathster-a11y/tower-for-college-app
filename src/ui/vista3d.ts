@@ -104,7 +104,8 @@ class Prisma {
     const horario = THREE.ShapeUtils.isClockWise(pol.map(p => new THREE.Vector2(p.x, p.y)));
     for (const [z, arriba] of [[zs[0], false], [zs[zs.length - 1], true]] as const) { dk = csz(z); tris.forEach(([i0, i1, i2]) => {
       const a: [number, number, number] = [todos[i0].x, todos[i0].y, z], b: [number, number, number] = [todos[i1].x, todos[i1].y, z], c: [number, number, number] = [todos[i2].x, todos[i2].y, z];
-      if (arriba !== horario) tri(a, c, b); else tri(a, b, c);
+      // (el giro del triángulo, de acuerdo con su normal: si no, el 3D ilumina la tapa como si mirara para el otro lado)
+      if (arriba === horario) tri(a, c, b); else tri(a, b, c);
       const nz = arriba ? 1 : -1; nrm(0, 0, nz, 0, 0, nz, 0, 0, nz);
     }); }
     // bordes: contorno arriba y abajo y, si es un rectángulo, las aristas verticales piso por piso

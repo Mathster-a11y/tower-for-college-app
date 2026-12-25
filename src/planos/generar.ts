@@ -30,11 +30,11 @@ import type { BarraExo } from './exoPlano';
 import { ESCALAS_BASE, cajaDibujo, fm, nombreCorto, anchoTextoMm, type Dibujo, type Entidad, type P, type Relleno } from './dibujo';
 
 type Ents = Entidad[];
-const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-const nivelesOrden = (p: Proyecto) => p.niveles.map((n, i) => ({ n, i })).sort((a, b) => a.n.cota - b.n.cota);
-const zTope = (p: Proyecto) => Math.max(...p.niveles.map(n => n.cota));
-const zFondo = (p: Proyecto) => Math.min(...p.niveles.map(n => n.cota));
-const presente = (m: Muro, z: number, p: Proyecto) => z >= (m.zDesde ?? zFondo(p)) - 1e-6 && z <= (m.zHasta ?? zTope(p)) + 1e-6;
+export const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+export const nivelesOrden = (p: Proyecto) => p.niveles.map((n, i) => ({ n, i })).sort((a, b) => a.n.cota - b.n.cota);
+export const zTope = (p: Proyecto) => Math.max(...p.niveles.map(n => n.cota));
+export const zFondo = (p: Proyecto) => Math.min(...p.niveles.map(n => n.cota));
+export const presente = (m: Muro, z: number, p: Proyecto) => z >= (m.zDesde ?? zFondo(p)) - 1e-6 && z <= (m.zHasta ?? zTope(p)) + 1e-6;
 /** terminaciones sobre la losa y espesor dibujado de la platea (los mismos del corte de fachada) */
 /**
  * TERM: lo que la losa queda por debajo del NPT en los dibujos. Es 0: el modelo 3D pone la cara de arriba de la losa en el
@@ -43,14 +43,14 @@ const presente = (m: Muro, z: number, p: Proyecto) => z >= (m.zDesde ?? zFondo(p
  */
 const TERM = 0, PLATEA = 1.0, MURO_SS = 0.25;
 /** las losas que se dibujan: la de cada nivel y las de los pisos que junta un nivel (losasJuntas, como en el 3D) */
-function losasDibujo(p: Proyecto, desde = -Infinity): { n: Proyecto['niveles'][number]; i: number; z: number; pol: P[] }[] {
+export function losasDibujo(p: Proyecto, desde = -Infinity): { n: Proyecto['niveles'][number]; i: number; z: number; pol: P[] }[] {
   const out = nivelesOrden(p).filter(x => !x.n.sinLosa && x.n.cota >= desde - 1e-6).map(({ n, i }) => ({ n, i, z: n.cota, pol: puntosSilueta(plantaDeNivel(p, i).silueta, 3) }));
   losasJuntas(p).filter(j => j.z >= desde - 1e-6).forEach(j => out.push({ n: p.niveles[j.i], i: j.i, z: j.z, pol: puntosSilueta(j.v, 3) }));
   return out.sort((a, b) => a.z - b.z);
 }
 
 /** la planta de un muro en una altura h sobre su piso (con sus vanos cortados si los atraviesa) */
-function plantaMuro(m: Muro, hSobrePiso: number): { pts: P[]; huecos?: P[][] }[] {
+export function plantaMuro(m: Muro, hSobrePiso: number): { pts: P[]; huecos?: P[][] }[] {
   if (tipoDe(m) === 'perfil') { const pp = enPlanta(m); return [{ pts: discretizarCurva(pp.v), huecos: (pp.huecos ?? []).map(h => discretizarCurva(h)) }]; }
   return solidosEnAltura(m, hSobrePiso).map(pts => ({ pts }));
 }
@@ -83,7 +83,7 @@ export function unir(ps: { pts: P[]; huecos?: P[][] }[]): { pts: P[]; huecos: P[
 }
 const areaPol = (q: P[]) => q.reduce((s, a, i) => { const b = q[(i + 1) % q.length]; return s + a.x * b.y - b.x * a.y; }, 0) / 2;
 /** el contorno corrido d hacia adentro (esquinas en inglete) */
-function haciaAdentro(q0: P[], d: number): P[] {
+export function haciaAdentro(q0: P[], d: number): P[] {
   const q = areaPol(q0) < 0 ? [...q0].reverse() : q0, n = q.length;
   const nor = (a: P, b: P) => { const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return { x: -dy / l, y: dx / l }; };   // normal hacia adentro (antihorario)
   return q.map((p, i) => {
@@ -93,7 +93,7 @@ function haciaAdentro(q0: P[], d: number): P[] {
     return { x: p.x + (mx * d) / cos, y: p.y + (my * d) / cos };
   });
 }
-function dentro(q: P, pol: P[]): boolean {
+export function dentro(q: P, pol: P[]): boolean {
   let c = false;
   for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) { const a = pol[i], b = pol[j]; if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c; }
   return c;
@@ -547,6 +547,20 @@ function arbol(x: number, h = 7): Ents {
   const r = h * 0.3, c = { x, y: h - r };
   return [{ t: 'linea', a: { x, y: 0 }, b: { x, y: h - 2 * r * 0.8 }, capa: 'lejos' }, { t: 'circulo', c, r, capa: 'lejos' }, { t: 'circulo', c: { x: x - r * 0.35, y: c.y + r * 0.2 }, r: r * 0.55, capa: 'lejos' }];
 }
+/**
+ * Un paño que se ve desde un lado aunque esté detrás del medio de la torre: el de una cara inclinada (una corona) que sube
+ * y se aleja del que mira. (hx, hy) apunta al observador.
+ */
+export function inclinadoVisible(q: { x: number; y: number; z: number }[], hx: number, hy: number): boolean {
+  const n = normalInclinada(q); return !!n && n.x * hx + n.y * hy > 0.1;
+}
+/** la normal hacia arriba de un paño inclinado (ni vertical ni horizontal); null si no lo es */
+export function normalInclinada(q: { x: number; y: number; z: number }[]): { x: number; y: number; z: number } | null {
+  if (q.length < 3) return null;
+  const [a, b, c] = [q[0], q[1], q[q.length - 1]], ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = c.x - a.x, vy = c.y - a.y, vz = c.z - a.z;
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const L = Math.hypot(nx, ny, nz) || 1, s = nz < 0 ? -1 : 1; nx *= s / L; ny *= s / L; nz *= s / L;
+  return nz > 0.12 && nz < 0.995 ? { x: nx, y: ny, z: nz } : null;
+}
 /** la fachada vista desde un lado (sur: el observador en −y, mirando hacia +y, con x a la derecha) */
 export function vistaArq(p: Proyecto, lado: Lado, o: OpcionesPlano = {}): Dibujo {
   const esc = o.escala ?? 100, mm = esc / 1000;
@@ -571,8 +585,9 @@ export function vistaArq(p: Proyecto, lado: Lado, o: OpcionesPlano = {}): Dibujo
   const r = calcularPaneleria(bandas, pn);
   const centro = (() => { const q = puntosSilueta(plantaDeNivel(p, 0).silueta, 6); return q.reduce((s, v) => ({ x: s.x + v.x / q.length, y: s.y + v.y / q.length }), { x: 0, y: 0 }); })();
   const frente = (a: { x: number; y: number }) => (a.x - centro.x) * cfg.hx + (a.y - centro.y) * cfg.hy > -0.05;
-  r.paneles.filter(pa => !pa.opaco && pa.p.every(frente)).forEach(pa => E.push({ t: 'area', pts: pa.p.map(q => ({ x: cfg.w(q), y: q.z })), relleno: 'vidrio', capa: 'lejos', borde: false }));
-  r.paneles.filter(pa => pa.opaco && pa.p.every(frente)).forEach(pa => E.push({ t: 'area', pts: pa.p.map(q => ({ x: cfg.w(q), y: q.z })), relleno: 'claro', capa: 'lejos', borde: false }));
+  const seVe = (pa: { p: { x: number; y: number; z: number }[] }) => pa.p.every(frente) || inclinadoVisible(pa.p, cfg.hx, cfg.hy);
+  r.paneles.filter(pa => !pa.opaco && seVe(pa)).forEach(pa => E.push({ t: 'area', pts: pa.p.map(q => ({ x: cfg.w(q), y: q.z })), relleno: 'vidrio', capa: 'lejos', borde: false }));
+  r.paneles.filter(pa => pa.opaco && seVe(pa)).forEach(pa => E.push({ t: 'area', pts: pa.p.map(q => ({ x: cfg.w(q), y: q.z })), relleno: 'claro', capa: 'lejos', borde: false }));
   // sombra a 45°: debajo de cada losa, tan alta como lo que la losa sale por delante del vidrio
   bandas.forEach(bd => {
     const tr = tramoEn(p, bd.z0), ret = tr?.modo === 'losa' ? Math.max(0, tr.retiro ?? p.carpinteriaRetiro ?? 0) : 0;

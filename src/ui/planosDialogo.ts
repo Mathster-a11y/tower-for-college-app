@@ -6,6 +6,8 @@
  *  3 · Cómo se dibuja: la estructura cortada (rayado o relleno), los pisos tipo interrumpidos, la escala;
  *  4 · Hoja y rótulo: A1 o A3, el rótulo abajo o en columna, carátula, quién dibujó, materia y revisión;
  *  5 · Cada dibujo: sacarlo, cambiarle el título o la escala (aparece después de ver las láminas).
+ * Arriba de todo se elige qué láminas salen: las técnicas, las estéticas (para mostrar: ../planos/estetica.ts, con su propia
+ * sección de paleta, textos y láminas) o las dos.
  * A la derecha, la vista previa de las láminas (lo mismo que sale en el PDF). Abajo, bajar el PDF o el DXF.
  */
 import { estado } from './estado';
@@ -17,13 +19,18 @@ import { plantaExo, alzadoExo, corteExo, nudoYTabla, type BarraExo } from '../pl
 import { pdfDeHojas } from '../planos/pdf';
 import { dxfDeDibujos, dxfDeHojas } from '../planos/dxf';
 import { dibujarHoja } from '../planos/vistaPrevia';
+import { plantaDeNivel, puntosSilueta } from '../engine/silueta';
+import { sombraDe, laminasEsteticas, orientacionEstetica, colores3D, campoDe, HOJAS_ESTETICAS, PALETAS, type NombrePaleta, type ClaveEstetica, type AjusteEstetico, type PedidoEstetico } from '../planos/estetica';
 import { ESCALAS, ESCALAS_BASE } from '../planos/dibujo';
 import { interseccion as interPol } from '../engine/poligonos';
 import type { Proyecto } from '../engine/modelo';
 import { espesorLosaEn } from '../engine/losasTipo';
 
 const CLAVE = 'torre3d.planos';
+/** qué láminas salen: las técnicas (para construir), las estéticas (para mostrar) o las dos */
+type TipoLaminas = 'tecnicas' | 'esteticas' | 'dos';
 type Pref = PedidoPlanos & {
+  tipoLaminas?: TipoLaminas; est?: { paleta?: NombrePaleta; muebles?: boolean; lema?: string; ajustes?: Partial<Record<ClaveEstetica, AjusteEstetico>> };
   formato: Formato; rotulo?: ModoRotulo; orientacion?: Orientacion; tipoJuego?: string; autor: string; curso?: string; revision?: string; caratula?: boolean; exoLaminas?: boolean;
   axo?: boolean; aerea?: boolean; peaton?: boolean; plantaPersp?: boolean; sistemas?: boolean; sombras?: boolean; proyeccion?: 'iso' | 'dimetrica'; cuadrante?: Cuadrante; nivelPersp?: number; cortesPersp?: { nivel: number; tipo: 'planta' | 'piso' | 'axo' }[]; notas3D?: boolean; laminasPres?: boolean; modo3D?: ModoRelleno3D;
 };
@@ -80,7 +87,16 @@ export function abrirPlanos() {
   juegoBox.append(el('span', { className: 'nota-chica', textContent: 'Tipo de juego: ' }), segmentado<string>('tipo de juego', Object.entries(JUEGOS).map(([k, j]) => [k, j.nombre, j.ayuda] as [string, string, string]), pref.tipoJuego ?? '', k => {
     Object.assign(pref, JUEGOS[k].p, { tipoJuego: k }); guardar(pref); d.close(); d.remove(); abrirPlanos();
   }), nota('Cada tipo deja tildadas las piezas, las escalas y el estilo que corresponden; después se puede cambiar todo.'));
-  cuerpo.append(juegoBox);
+
+  // ---- qué láminas: técnicas, estéticas o las dos; cada parte de la carta se ve solo si hace falta
+  const soloTec: HTMLElement[] = [juegoBox];
+  const conTec = () => (pref.tipoLaminas ?? 'tecnicas') !== 'esteticas', conEst = () => (pref.tipoLaminas ?? 'tecnicas') !== 'tecnicas';
+  const acomodar = () => { soloTec.forEach(x => { x.hidden = !conTec(); }); sE.hidden = !conEst(); if (conEst()) sE.open = true; [bDxfL, bDxf].forEach(b => { b.disabled = !conTec(); b.dataset.ayuda ??= b.title; b.title = conTec() ? b.dataset.ayuda : 'El DXF sale de las láminas técnicas: elegí «Técnicas» o «Las dos»'; }); };
+  cuerpo.append(el('div', { className: 'pe-juegos pe-tipo' }, segmentado<TipoLaminas>('láminas', [
+    ['tecnicas', 'Técnicas', 'Los planos con ejes, cotas, niveles y rótulo: para construir, corregir o presentar al municipio'],
+    ['esteticas', 'Estéticas', 'Las mismas plantas, cortes y fachadas con color, sombras y gente, sin cotas ni rótulo: para mostrarle a un cliente'],
+    ['dos', 'Las dos', 'Primero las estéticas y después las técnicas, en el mismo PDF']], pref.tipoLaminas ?? 'tecnicas', v => { pref.tipoLaminas = v; cambio(); acomodar(); void ver(); }),
+    nota('Las estéticas muestran la torre a quien no lee planos; las técnicas llevan las medidas. Salen del mismo modelo.')), juegoBox);
 
   // ---- 1 · dibujos
   const nPl = gruposDePlantas(p).length;
@@ -188,7 +204,7 @@ export function abrirPlanos() {
   rev.addEventListener('input', () => { pref.revision = rev.value; cambio(); });
   const s4 = seccion('4 · Hoja y rótulo', false,
     el('div', { className: 'pe-fila' }, lab0('hoja', hoja)),
-    tilde('laminasPres', 'Láminas de presentación', 'al principio, cuatro láminas armadas: la torre, el piso, la estructura y el exo, cada una con una imagen dominante, el apoyo y la banda de título'),
+    tilde('laminasPres', 'Láminas de presentación técnicas', 'al principio, cuatro láminas armadas: la torre, el piso, la estructura y el exo, cada una con una imagen dominante, el apoyo y la banda de título'),
     segmentado<Orientacion>('orientación', [['auto', 'Automática', 'Cada grupo de láminas como le conviene: lo alto (cortes y vistas de una torre) en vertical, las plantas apaisadas'], ['horizontal', 'Apaisada', 'Todas las láminas apaisadas'], ['vertical', 'Vertical', 'Todas las láminas en vertical']], pref.orientacion ?? 'auto', v => { pref.orientacion = v; cambio(); }),
     segmentado<ModoRotulo>('rótulo', [['abajo', 'Abajo a la derecha', 'IRAM 4508: 185 × 50 mm en la esquina'], ['columna', 'En columna', 'Una franja a la derecha de toda la altura: deja libre la fila de abajo (conviene en A3)']], pref.rotulo ?? 'abajo', v => { pref.rotulo = v; cambio(); }),
     tilde('caratula', 'Carátula con el índice y los datos de la obra', 'con la axonometría si se pide', true),
@@ -220,17 +236,55 @@ export function abrirPlanos() {
     }
   };
 
+  // ---- láminas estéticas: paleta, textos y cuáles van
+  const est = (pref.est ??= {}), ajEst = (est.ajustes ??= {});
+  const lema = el('input', { type: 'text', value: est.lema ?? '', placeholder: 'una frase para la portada (opcional)' }); lema.setAttribute('aria-label', 'Lema de la portada');
+  lema.addEventListener('input', () => { est.lema = lema.value; cambio(); });
+  const muebles = el('input', { type: 'checkbox' }); muebles.checked = est.muebles !== false;
+  muebles.addEventListener('change', () => { est.muebles = muebles.checked; cambio(); });
+  const cuE = el('select'); cuE.setAttribute('aria-label', 'Desde dónde se mira');
+  ([['SO', 'sudoeste'], ['SE', 'sudeste'], ['NE', 'noreste'], ['NO', 'noroeste']] as const).forEach(([v, t]) => cuE.append(new Option(`desde el ${t}`, v, false, (pref.cuadrante ?? 'SO') === v)));
+  cuE.addEventListener('change', () => { pref.cuadrante = cuE.value as Cuadrante; cu.value = cuE.value; cambio(); });
+  cu.addEventListener('change', () => { cuE.value = cu.value; });
+  const paletas = el('div', { className: 'pe-paletas' }); paletas.setAttribute('role', 'radiogroup'); paletas.setAttribute('aria-label', 'Paleta');
+  (Object.keys(PALETAS) as NombrePaleta[]).forEach(k => {
+    const q = PALETAS[k], b = el('button', { type: 'button', title: q.ayuda }), m = el('span', { className: 'pe-muestra' });
+    [q.cielo, q.suelo, q.vidrio, q.losa, q.acento, q.tinta].forEach(c => { const i = el('i'); i.style.background = c; m.append(i); });
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String((est.paleta ?? 'salvia') === k)); b.append(m, q.nombre);
+    b.addEventListener('click', () => { est.paleta = k; paletas.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b))); cambio(); void ver(); });
+    paletas.append(b);
+  });
+  const hojasBox = el('div', { className: 'pe-esteticas' });
+  HOJAS_ESTETICAS.forEach(([k, nom, det]) => {
+    const i = el('input', { type: 'checkbox' }); i.checked = !ajEst[k]?.quitar;
+    i.addEventListener('change', () => { ajEst[k] = { ...ajEst[k], quitar: !i.checked }; cambio(); });
+    const tit = el('input', { type: 'text', value: ajEst[k]?.titulo ?? '', placeholder: k === 'portada' ? 'título (el nombre de la obra)' : `título («${nom}»)` }); tit.setAttribute('aria-label', `Título de la lámina ${nom}`);
+    tit.addEventListener('input', () => { ajEst[k] = { ...ajEst[k], titulo: tit.value }; cambio(); });
+    const fila = el('div', { className: 'pe-est-hoja' }, el('label', { className: 'campo-linea', title: det }, i, el('span', {}, el('b', { textContent: nom }), el('span', { className: 'nota-chica', textContent: ` · ${det}` }))), tit);
+    if (k !== 'portada') {
+      const tx = el('textarea', { value: ajEst[k]?.texto ?? '', rows: 2, placeholder: 'texto (vacío: el que sale del modelo)' }); tx.setAttribute('aria-label', `Texto de la lámina ${nom}`);
+      tx.addEventListener('input', () => { ajEst[k] = { ...ajEst[k], texto: tx.value }; cambio(); }); fila.append(tx);
+    }
+    hojasBox.append(fila);
+  });
+  const sE = seccion('Láminas estéticas', conEst(),
+    el('div', { className: 'campo-esq' }, el('span', { textContent: 'paleta ' }), paletas),
+    el('div', { className: 'pe-fila' }, lab0('vistas', cuE)), lab0('frase de la portada', lema),
+    el('label', { className: 'campo-linea' }, muebles, el('span', {}, 'Muebles de referencia', el('span', { className: 'nota-chica', textContent: ' · mesas y sillones en las plantas, para dar la escala (no son parte del modelo)' }))),
+    hojasBox, nota('La portada, «Cómo está hecha» y «Desde la calle» usan la axonometría de la derecha con las capas que estén prendidas. La hoja y la orientación se eligen en «Hoja y rótulo».'));
+  soloTec.push(s1, s2, s3, s5);
+
   // ---- vista previa
   const previa = el('div', { className: 'pe-previa' });
   const grande = el('canvas', { className: 'pe-grande' }); grande.setAttribute('role', 'img');
   const tira = el('div', { className: 'pe-tira' }); tira.setAttribute('role', 'listbox'); tira.setAttribute('aria-label', 'Láminas');
   const pie = el('div', { className: 'pe-pie nota-chica' });
   previa.append(grande, pie, tira);
-  let hojas: Hoja[] = [], actual = 0, ultimas: { piezas: (Pieza & { clave?: string })[]; portada: Pieza | null } | null = null;
+  let hojas: Hoja[] = [], tecnicas: Hoja[] = [], pedido = 0, actual = 0, ultimas: { piezas: (Pieza & { clave?: string })[]; portada: Pieza | null } | null = null;
   const mostrar = (k: number) => {
     actual = Math.max(0, Math.min(hojas.length - 1, k)); const h = hojas[actual]; if (!h) return;
-    const w = Math.max(200, previa.clientWidth - 8);
-    dibujarHoja(grande, h, w, () => dibujarHoja(grande, h, w));
+    const w = Math.max(200, Math.min(previa.clientWidth - 8, h.alto > h.ancho ? (window.innerHeight * 0.6 * h.ancho) / h.alto : Infinity));
+    dibujarHoja(grande, h, w, () => { if (hojas[actual] === h) dibujarHoja(grande, h, w); });
     grande.setAttribute('aria-label', `Lámina ${actual + 1} de ${hojas.length}: ${h.nombre}`);
     pie.textContent = `Lámina ${actual + 1} de ${hojas.length} · ${h.nombre}`;
     tira.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-selected', String(i === actual)));
@@ -339,6 +393,54 @@ export function abrirPlanos() {
     if (!js.length) { estadoTxt.textContent = 'No hay dibujos: elegí al menos uno.'; return null; }
     return { piezas: js, portada };
   };
+  /** las imágenes del 3D para las láminas estéticas: se rehacen solo si cambia la paleta o el punto de vista */
+  let guardadas3D: { clave: string; vistas: PedidoEstetico['vistas']; exo: BarraExo[] | null } | null = null;
+  const vistasEsteticas = async (paleta: NombrePaleta, formato: Formato) => {
+    const c = pref.cuadrante ?? 'SO', clave = `${paleta}|${c}|${formato}|${JSON.stringify(HOJAS_ESTETICAS.map(([k]) => !!ajEst[k]?.quitar))}`;
+    if (guardadas3D?.clave === clave) return guardadas3D;
+    const [{ modelo3DVisible }, L] = await Promise.all([import('./vista3d'), import('../planos/lineas3d')]), raiz = modelo3DVisible();
+    if (!raiz) return { clave, vistas: null, exo: null };
+    const exo = p.exo ? L.barrasDel3D(raiz) : null, caja = L.cajaEdificio(raiz), va = (k: ClaveEstetica) => !ajEst[k]?.quitar;
+    const base = { modo: 'sistemas' as const, colores: colores3D(PALETAS[paleta]), sombras: true };
+    const sobreTierra = caja.clone(); sobreTierra.min.y = Math.max(0, caja.min.y);
+    const cam = L.camaraAxonometrica(sobreTierra, c, 'dimetrica');
+    // (los subsuelos no van en la imagen de la portada: la torre apoya en el campo de color)
+    const { Plane, Vector3 } = await import('three'), tierra = [new Plane(new Vector3(0, 1, 0), 0.02)];
+    const capas: [string, string, string[]][] = [
+      ['Hormigón', 'El núcleo, los tabiques y las columnas sostienen el peso y frenan el viento.', ['Muros', 'Entrepiso']],
+      ['Losas', 'Los pisos: reparten el peso y atan todas las piezas en cada nivel.', ['Losas']],
+      ...(exo?.length ? [['Exoesqueleto', 'La estructura de afuera ayuda a que la torre no se mueva con el viento.', ['Exoesqueleto']] as [string, string, string[]]] : []),
+      ['Fachada', 'La piel: deja entrar la luz y protege del clima.', ['Fachada', 'Barandas', 'Techo']]];
+    const portadaE = va('portada') ? L.dibujoLineas(raiz, { ...base, sombras: false, camara: cam, cortes: tierra, titulo: 'Portada' }) : null;
+    if (portadaE) {
+      // la sombra de la torre en el suelo, corta y hacia la derecha, para que apoye (proyectada con la misma cámara)
+      const h = Math.min(sobreTierra.max.y * 0.22, 22), der = new Vector3().setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize().multiplyScalar(h);
+      const aD = (q: { x: number; y: number }) => { const v = new Vector3(q.x, 0, -q.y).project(cam); return { x: ((v.x + 1) / 2) * (cam.right - cam.left), y: ((v.y + 1) / 2) * (cam.top - cam.bottom) }; };
+      const iPBn = Math.max(0, p.niveles.findIndex(x => Math.abs(x.cota) < 1e-6)), pie = puntosSilueta(plantaDeNivel(p, iPBn).silueta, 4);
+      portadaE.entidades.unshift(...sombraDe(pie, der.x, -der.z).map(s => ({ t: 'area' as const, pts: s.pts.map(aD), relleno: 'sombra' as const, capa: 'lejos' as const, borde: false })));
+    }
+    // el horizonte de la vista del peatón y cuánto mide 1 m al pie de la torre (para poner la gente)
+    const campo = campoDe(formato), { camara: camP, ancho, alto } = L.camaraCalle(sobreTierra, c, campo.w / campo.h); camP.updateMatrixWorld(true);
+    const calleE = va('calle') ? L.dibujoLineas(raiz, { ...base, sombras: false, cortes: tierra, camara: camP, ancho, alto, titulo: 'Desde la calle' }) : null, imC = calleE?.entidades.find(e => e.t === 'imagen');
+    const horizonte = imC?.t === 'imagen' ? (() => {
+      const cc = caja.getCenter(new Vector3()), ojo = camP.position.y, H = imC.p1.y - imC.p0.y, Y = (y: number) => ((new Vector3(cc.x, y, cc.z).project(camP).y + 1) / 2) * H;
+      return { y: Y(ojo), m: Y(ojo) - Y(ojo - 1) };
+    })() : null;
+    const vistas: PedidoEstetico['vistas'] = {
+      axo: portadaE,
+      sistemas: va('sistemas') ? capas.map(([titulo, texto, cs]) => ({ titulo, texto, dibujo: L.dibujoLineas(raiz, { ...base, sombras: false, camara: cam, cortes: tierra, capas: new Set(cs), titulo }) })).filter(x => x.dibujo.entidades.some(e => e.t === 'poli')) : [],
+      calle: calleE, horizonte };
+    return (guardadas3D = { clave, vistas, exo });
+  };
+  const hojasEsteticas = async (): Promise<Hoja[]> => {
+    estadoTxt.textContent = 'Armando las láminas estéticas…'; await new Promise(r => setTimeout(r, 30));
+    const paleta = est.paleta ?? 'salvia', c = pref.cuadrante ?? 'SO', base = pref.formato.slice(0, 2) as Formato;
+    const or = !pref.orientacion || pref.orientacion === 'auto' ? orientacionEstetica(p) : pref.orientacion, formato = or === 'vertical' ? girada(base) : base, v = await vistasEsteticas(paleta, formato);
+    const hs = laminasEsteticas(p, { paleta, formato, lados: [c[0] === 'S' ? 'sur' : 'norte', c[1] === 'O' ? 'oeste' : 'este'], corte: pref.cortesDef?.[0] ?? { eje: 'x', c: 0 },
+      muebles: est.muebles !== false, lema: est.lema, autor: pref.autor || p.alumno || undefined, curso: pref.curso || undefined, fecha, ajustes: ajEst, exo: v.exo, vistas: v.vistas });
+    estadoTxt.textContent = v.vistas ? '' : 'Sin la axonometría de la derecha abierta, la portada usa la fachada y no van las láminas con imágenes 3D.';
+    return hs;
+  };
   const fecha = new Date().toLocaleDateString('es-AR');
   const hojasDe = (r: { piezas: Pieza[]; portada: Pieza | null }) => {
     const datos = { obra: p.nombre, autor: pref.autor || p.alumno || '', fecha, curso: pref.curso || undefined, revision: pref.revision || '0' };
@@ -349,8 +451,12 @@ export function abrirPlanos() {
     return pref.caratula !== false ? [hs[0], ...pres, ...hs.slice(1)] : [...pres, ...hs];
   };
   const ver = async () => {
-    const r = await armar(); if (!r) return;
-    ultimas = r; hojas = hojasDe(r); sucio = false; bVer.classList.remove('primario');
+    const vez = ++pedido, hE = conEst() ? await hojasEsteticas() : [], avisoE = conEst() ? estadoTxt.textContent : '';
+    const r = conTec() ? await armar() : null;
+    if (vez !== pedido || (conTec() && !r)) return;      // (se pidió otra vez mientras se armaba: vale la última)
+    if (conEst()) estadoTxt.textContent = [avisoE, r ? estadoTxt.textContent : ''].filter(Boolean).join(' ');
+    ultimas = r ?? { piezas: [], portada: null }; tecnicas = r ? hojasDe(r) : []; hojas = [...hE, ...tecnicas]; sucio = false; bVer.classList.remove('primario');
+    if (!hojas.length) { tira.replaceChildren(); estadoTxt.textContent = 'No hay láminas: elegí al menos una.'; return; }
     tira.replaceChildren();
     hojas.forEach((h, i) => {
       const cv = el('canvas'), b = el('button', { type: 'button', className: 'pe-mini', title: h.nombre }, cv, el('span', { textContent: String(i + 1) }));
@@ -358,22 +464,22 @@ export function abrirPlanos() {
       b.addEventListener('click', () => mostrar(i));
       tira.append(b); dibujarHoja(cv, h, 110, () => dibujarHoja(cv, h, 110));
     });
-    pintarCada(r.piezas); mostrar(Math.min(actual, hojas.length - 1));
+    if (r) pintarCada(r.piezas); mostrar(Math.min(actual, hojas.length - 1));
     estadoTxt.textContent = `${hojas.length} láminas ${pref.formato}${estadoTxt.textContent ? ' · ' + estadoTxt.textContent : ''}`;
   };
   const listas = async () => { if (sucio || !ultimas) await ver(); return ultimas; };
   bVer.addEventListener('click', () => { void ver(); });
   const bPdf = el('button', { type: 'button', textContent: 'Bajar PDF', className: 'primario' });
   bPdf.addEventListener('click', async () => {
-    const r = await listas(); if (!r) return;
-    bajar(`${nombreArchivo(p.nombre)}_planos_${pref.formato}.pdf`, pdfDeHojas(hojas, `${p.nombre} · planos`), 'application/pdf');
+    const r = await listas(); if (!r || !hojas.length) return;
+    bajar(`${nombreArchivo(p.nombre)}_${conTec() ? 'planos' : 'laminas'}_${pref.formato}.pdf`, pdfDeHojas(hojas, `${p.nombre} · planos`), 'application/pdf');
     estadoTxt.textContent = `PDF con ${hojas.length} láminas ${pref.formato}. Imprimilo a «tamaño real» (sin ajustar a la hoja) para que la escala sea exacta.`;
   });
   const bDxfL = el('button', { type: 'button', textContent: 'Bajar DXF de las láminas', title: 'Las láminas como en el PDF, en milímetros (1 unidad = 1 mm), con recuadro y rótulo' });
   bDxfL.addEventListener('click', async () => {
     const r = await listas(); if (!r) return;
-    bajar(`${nombreArchivo(p.nombre)}_laminas_${pref.formato}.dxf`, dxfDeHojas(hojas), 'application/dxf');
-    estadoTxt.textContent = `DXF con ${hojas.length} láminas en milímetros, una al lado de la otra (una capa por grosor: P-070 = 0,70 mm…).`;
+    bajar(`${nombreArchivo(p.nombre)}_laminas_${pref.formato}.dxf`, dxfDeHojas(tecnicas), 'application/dxf');
+    estadoTxt.textContent = `DXF con ${tecnicas.length} láminas técnicas en milímetros, una al lado de la otra (una capa por grosor: P-070 = 0,70 mm…).`;
   });
   const bDxf = el('button', { type: 'button', textContent: 'Bajar DXF del modelo', title: 'Los dibujos en metros (1 unidad = 1 m), con capas por tipo de línea, para seguir dibujando' });
   bDxf.addEventListener('click', async () => {
@@ -383,12 +489,13 @@ export function abrirPlanos() {
   });
   const cerrar = el('button', { type: 'button', textContent: 'Cerrar' });
   cerrar.addEventListener('click', () => { d.close(); d.remove(); });
-  const opciones = el('div', { className: 'pe-opciones' }, s1, s2, s3, s4, s5);
+  const opciones = el('div', { className: 'pe-opciones' }, sE, s1, s2, s3, s4, s5);
   const bot = el('div', { className: 'tarjeta-botones' }, bVer, bPdf, bDxfL, bDxf, cerrar);
   cuerpo.append(el('div', { className: 'pe-cuerpo' }, opciones, previa), bot, estadoTxt);
   d.append(cuerpo);
   d.addEventListener('cancel', ev => { ev.preventDefault(); d.close(); d.remove(); });
   d.addEventListener('keydown', ev => { if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && document.activeElement?.closest('.pe-tira')) { mostrar(actual + (ev.key === 'ArrowRight' ? 1 : -1)); (tira.children[actual] as HTMLElement)?.focus(); ev.preventDefault(); } });
+  acomodar();
   document.body.append(d); d.showModal();
   void ver();
 }

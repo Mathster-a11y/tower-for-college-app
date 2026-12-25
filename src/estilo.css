@@ -2716,6 +2716,15 @@ dialog.tarjeta.planos-dialogo.planos-editor, dialog.tarjeta.planos-dialogo.plano
 .planos-editor .pe-lados { margin-left: 22px; }
 .planos-editor .pe-cortes > button { justify-self: start; width: auto; }
 .planos-editor .pe-mini { border-radius: 4px; }
+.planos-editor [hidden] { display: none; }
+.planos-editor .pe-paletas { display: flex; flex-wrap: wrap; gap: 6px; }
+.planos-editor .pe-paletas button { display: grid; gap: 4px; justify-items: start; padding: 5px 7px; font-size: 13px; border-radius: 8px; }
+.planos-editor .pe-paletas button[aria-checked=true] { outline: 2px solid var(--acento, #1f6feb); outline-offset: 1px; }
+.planos-editor .pe-muestra { display: flex; border: 1px solid var(--linea, #d8dde2); }
+.planos-editor .pe-muestra i { width: 12px; height: 18px; }
+.planos-editor .pe-esteticas { display: grid; gap: 10px; }
+.planos-editor .pe-est-hoja { display: grid; gap: 4px; }
+.planos-editor .pe-est-hoja input[type=text], .planos-editor .pe-est-hoja textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; resize: vertical; }
 
 /* el zoom propio de la app (zoomUI.ts): una fila en el menú «Mostrar» */
 .menu .zoom-ui { display: flex; align-items: center; gap: 4px; padding: 6px 10px; }
