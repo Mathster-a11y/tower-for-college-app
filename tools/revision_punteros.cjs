@@ -175,12 +175,26 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       await enCarta('Guardar', '.tangentes-panel'); await espera(400);
       const e1 = await falla(), nV = await est(e => e.proyecto.caminos.at(-1).v.length);
       anota(tipo, 'curva libre corregida a mano, tangente a las dos', new Set([f0, f1, f2, f3]).size === 4 && nLibre === 1 && nV === 3 && e1 < 2e-3, `se aparta ${e1.toExponential(1)}, ${nV} vértices`);
-      // se mueve una de las curvas de apoyo: se vuelve a abrir y queda tangente otra vez
+      // cambia una curva de apoyo: lo que la toca se acomoda solo; se mueve con el puntero y también
+      const rotas = () => pg.evaluate(async () => { const { estado } = await import('/src/ui/estado.ts'), m = await import('/src/engine/seguirTangencias.ts'); return [(estado.proyecto.tangencias ?? []).length, m.tangenciasRotas(estado.proyecto).length]; });
+      const lib = () => est(e => { const g = e.proyecto.guias[1], v = e.proyecto.caminos.at(-1).v, q = v[2], c = v[1].c2; return Math.max(Math.abs(Math.hypot(q.x - g.c.x, q.y - g.c.y) - g.r), Math.abs(((c.x - q.x) * (q.x - g.c.x) + (c.y - q.y) * (q.y - g.c.y)) / Math.hypot(c.x - q.x, c.y - q.y) / g.r)); });
       await pg.evaluate(async () => { const { estado } = await import('/src/ui/estado.ts'); estado.cambiar(p => { p.guias[1].r = 1.95; }); }); await espera(300);
-      const nCam = await est(e => e.proyecto.caminos.length);
-      await boton(tipo, '.tangentes-panel button:visible:text-matches("⚠")'); await enCarta('Guardar', '.tangentes-panel'); await espera(300);
-      const e2 = await est(e => { const v = e.proyecto.caminos.at(-1).v, q = v[2], c = v[1].c2; return Math.max(Math.abs(Math.hypot(q.x - 3, q.y - 5) - 1.95), Math.abs(((c.x - q.x) * (q.x - 3) + (c.y - q.y) * (q.y - 5)) / Math.hypot(c.x - q.x, c.y - q.y) / 1.95)); });
-      anota(tipo, 'curva libre reabierta después de cambiar la curva de apoyo', e2 < 2e-3 && (await est(e => e.proyecto.caminos.length)) === nCam, `se aparta ${e2.toExponential(1)}`);
+      const e2 = await lib(), t2 = await rotas();
+      anota(tipo, 'el arco y la curva libre siguen a la curva que cambió', e2 < 2e-3 && t2[0] === 2 && t2[1] === 0, `se aparta ${e2.toExponential(1)}, ${t2[1]} de ${t2[0]} sin llegar`);
+      await enCarta('Curva libre', '.tangentes-panel'); await espera(500);                       // (sin herramienta, con la carta abierta)
+      const g1 = () => est(e => e.proyecto.guias[1].c.x), x1 = await g1(), borde = await aPx(4.95, 5);
+      if (tipo === 'touch') {
+        const t = (...ps) => ps.map((p, i) => ({ x: p[0], y: p[1], id: i + 1 }));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: t(borde) }); for (let i = 1; i <= 4; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: t([borde[0] + i * 8, borde[1]]) });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: t([borde[0] + 32, borde[1]], [borde[0] - 60, borde[1] + 90]) }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await espera(400);
+        anota(tipo, 'pellizcar mientras se mueve una guía la deja en su lugar', (await g1()) === x1);
+      }
+      const b1 = await aPx(4.95, 5); await gesto(tipo, [b1, [b1[0] + 45, b1[1] + 20]]); await espera(400);
+      const x2 = await g1(), e3 = await lib(), t3 = await rotas();
+      anota(tipo, 'mover una guía con el puntero: todo sigue tangente', x2 > x1 + 0.3 && e3 < 2e-3 && t3[1] === 0, `se corrió ${(x2 - x1).toFixed(2)} m, se aparta ${e3.toExponential(1)}`);
+      await pg.screenshot({ path: D + tipo + '_siguen.png' });
+      await pg.keyboard.press('Control+z'); await espera(300);
+      anota(tipo, 'deshacer vuelve la guía y lo que la seguía', (await g1()) === x1 && (await rotas())[1] === 0 && (await lib()) < 2e-3);
       // imán: un muro en cualquier ángulo se pega donde queda tangente al círculo
       await pg.keyboard.press('Escape'); await espera(200); await pg.keyboard.press('Escape'); await espera(200);
       await herr('Dibujar'); await boton(tipo, '#lienzo button:visible:text-matches("Orto|Libre")'); await espera(200);

@@ -134,7 +134,7 @@ export type Condicion =
   | { k: 'punto'; p: P }
   | { k: 'contacto'; c: Contacto }
   | { k: 'radio'; r: number }
-  | { k: 'direccion'; ang: number; nombre?: string };
+  | { k: 'direccion'; ang: number; nombre?: string; /** de qué recta salió */ c?: Contacto };
 export type Figura = 'recta' | 'circulo';
 export const PIDE: Record<Figura, number> = { recta: 2, circulo: 3 };
 export const vale = (c: Condicion) => (c.k === 'contacto' ? 2 : 1);

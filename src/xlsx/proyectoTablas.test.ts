@@ -47,6 +47,7 @@ function completo(): Proyecto {
   p.caminos = [{ id: 'C1', nombre: 'Arco', cerrado: false, v: [{ x: 0, y: 0, b: 0.5 }, { x: 4, y: 0 }] }];
   p.cotas = [{ id: 'K1', tipo: 'h', d: 1.5, a: { x: -4, y: 2, ref: { id: 'M5', k: 1 } }, b: { x: 4, y: 2 } }];
   p.guias = [{ id: 'L1', t: 'recta', p: { x: 0, y: 0 }, ang: 90, eje: 'A', deEjes: true }, { id: 'L2', t: 'circulo', c: { x: 1, y: 1 }, r: 3 }];
+  p.tangencias = [{ id: 't1', pieza: { t: 'camino', id: 'C1' }, que: 'circulo', cota: 0, nivel: 'PB', cs: [{ k: 'tangente', a: 'g:L2', en: { x: 4, y: 1 } }, { k: 'punto', p: { x: 0, y: 0 } }, { k: 'radio', r: 2.5 }], lados: [1] }];
   p.areasAuto = p.niveles[3].cota;
   p.lofts = [{ id: 'LF1', cotas: [p.niveles[6].cota, p.niveles[2].cota], tipo: 'suave', giro: 15 }, { id: 'LF2', cotas: [p.niveles[9].cota, p.niveles[8].cota, p.niveles[7].cota], bl: false }];
   p.juntas = { 'M5|M6': 'pasaA', 'M8|M9': 'inglete' };

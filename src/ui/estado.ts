@@ -1,3 +1,4 @@
+import { mantenerTangencias, textoSeguidas } from '../engine/seguirTangencias';
 import { gruposPorPieza } from '../engine/piezasGrupos';
 import { medir } from './medidor';
 import { ejemploGuia, type Proyecto } from '../engine/modelo';
@@ -269,6 +270,12 @@ class Estado {
     if (this.proyecto.lofts?.length) aplicarLofts(this.proyecto);
     if (this.proyecto.planosCorte?.length) aplicarPlanosCorte(this.proyecto);
     if (this.proyecto.carpinteriaTramos?.length || (this.proyecto.carpinteriaRetiro !== null && this.proyecto.carpinteriaRetiro !== undefined)) aplicarCarpinteriaTramos(this.proyecto);
+    // lo que sigue tangente a otras curvas se acomoda (después de la losa y la carpintería, que pueden ser su apoyo)
+    if (this.proyecto.tangencias?.length && this.historial.actual && !this.abriendo) {
+      const t = textoSeguidas(mantenerTangencias(JSON.parse(this.historial.actual) as Proyecto, this.proyecto));
+      // al final del turno: la herramienta que hizo el cambio escribe antes su propio mensaje
+      if (t && typeof document !== 'undefined') { const de = () => document.getElementById('mensaje'), viejo = de()?.textContent; setTimeout(() => { const e = de(); if (e) e.textContent = e.textContent === viejo ? t : `${e.textContent} ${t}`; }, 0); }
+    }
     // áreas de influencia al día (si se eligió un nivel tipo): se copian solas a «Área inf.»
     const pa = this.proyecto;
     if (pa.areasAuto !== undefined && pa.areasAuto !== null) {

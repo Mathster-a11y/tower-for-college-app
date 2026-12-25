@@ -1,4 +1,5 @@
 /** Paneles de datos de la etapa «Diseño» (proyecto, viento, materiales, niveles, muros, piezas), resultados, avisos y ayuda. */
+import { renombrarMuroTangencias } from '../engine/seguirTangencias';
 import { seccionQuePasaSi } from './quePasaSi';
 import { filaExcelJ } from '../engine/planilla';
 import { conEspesor } from '../engine/juntas';
@@ -500,6 +501,7 @@ export function panelMuros(c: H) {
       const nuevoId = v.trim(); if (!nuevoId || (nuevoId !== m.id && p.muros.some(o => o.id === nuevoId))) return false;
       const viejo = m.id; m.id = nuevoId;
       p.muros.forEach(o => { if (o.pegadoA === viejo) o.pegadoA = nuevoId; if (o.pegadoB === viejo) o.pegadoB = nuevoId; });
+      renombrarMuroTangencias(p, id => (id === viejo ? nuevoId : id));
       if (estado.seleccion === viejo) estado.seleccion = nuevoId;
     } },
     { titulo: 'Dir.', clave: 'dir', tipo: 'lista', opciones: ['Y', 'X'], leer: m => m.dir, escribir: (m, v) => { const d = v.trim().toUpperCase(); if (d !== 'X' && d !== 'Y') return false; m.dir = d; } },

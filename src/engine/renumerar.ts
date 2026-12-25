@@ -11,6 +11,7 @@
  * Se actualizan todas las referencias: piezas A y B de cada muro, «pegado a», dinteles, cotas pegadas a muros, juntas,
  * clases de pieza, el par de la rototraslación y los nombres de los grupos que nombran una pieza.
  */
+import { renombrarMuroTangencias } from './seguirTangencias';
 import type { Muro, Proyecto } from './modelo';
 import { tipoDe } from './modelo';
 import { Jreal } from './mapping';
@@ -126,6 +127,7 @@ export function aplicarRenumerar(p: Proyecto, plan: PlanRenumerar): void {
     if (m.vano?.con) m.vano = { ...m.vano, con: muro(m.vano.con) };
     if (m.grupo) m.grupo = pieza(m.grupo);
   });
+  renombrarMuroTangencias(p, muro);
   p.cotas?.forEach(c => [c.a, c.b].forEach(q => { if (q.ref) q.ref = { ...q.ref, id: muro(q.ref.id) }; }));
   if (p.clasesPieza) p.clasesPieza = Object.fromEntries(Object.entries(p.clasesPieza).map(([k, v]) => [pieza(k), v]));
   if (p.parPerp) {

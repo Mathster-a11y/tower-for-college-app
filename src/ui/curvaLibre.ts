@@ -5,6 +5,7 @@
  * las que ya están guardadas se vuelven a abrir desde la carta.
  */
 import { estado, fmt } from './estado';
+import type { Proyecto } from '../engine/modelo';
 import type { Vertice, Punto } from '../engine/silueta';
 import { caminoSilueta } from '../engine/silueta';
 import { muroSobreCamino, perfilSobreCamino } from '../engine/colocar';
@@ -13,6 +14,8 @@ import { motivoNoEditable } from '../engine/grupos';
 import { puntoTramo, unirPieza, type Contacto, type Curva } from '../engine/tangencias';
 import { cercaDe, curvaEntre, darVuelta, lados, medidas, mover, moverManija, nodos, partir, reapoyar, reconocer, sacar, verticesDe, type Cual, type CurvaLibre } from '../engine/curvaLibre';
 import type { Vista } from './colocar';
+import { atar, soltar, tangenciaDe, type PiezaTangente } from '../engine/seguirTangencias';
+import { casillaSeguir, opSeguir, ponerSeguir } from './seguir';
 import type { ApiTangentes } from './tangentes';
 
 type Queda = 'camino' | 'muro' | 'borde';
@@ -31,11 +34,11 @@ const num = (t: string) => { const v = parseFloat(t.replace(',', '.')); return i
 export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
   const { svg, el } = api;
   let activo = false, primera: Contacto | null = null, c: CurvaLibre | null = null, sel: number | null = null, queda: Queda = 'camino', esp = 0.25;
-  let editando: { que: 'camino' | 'muro'; id: string } | null = null, atras: CurvaLibre[] = [], adelante: CurvaLibre[] = [], esc = 0;
+  let editando: { que: 'camino' | 'muro'; id: string } | null = null, sigue = opSeguir.on, atras: CurvaLibre[] = [], adelante: CurvaLibre[] = [], esc = 0;
   let vista: Vista = { X: x => x, Y: y => y, escala: 1 }, cursor: Punto | null = null, sobre: Agarre | null = null;
   let arr: { g: Agarre; base: CurvaLibre; x: number; y: number; movio: boolean } | null = null, radio: HTMLElement | null = null;
 
-  const vaciar = () => { primera = null; c = null; sel = null; editando = null; atras = []; adelante = []; arr = null; sobre = null; };
+  const vaciar = () => { sigue = opSeguir.on; primera = null; c = null; sel = null; editando = null; atras = []; adelante = []; arr = null; sobre = null; };
   const cambio = (n: CurvaLibre) => { if (c) { atras.push(c); if (atras.length > 200) atras.shift(); } adelante = []; c = n; esc = 0; };
   const refrescar = () => { h.armar(); api.dibujar(); };
   const nombre = (k: Contacto) => h.a(k.curva.nombre);
@@ -51,7 +54,7 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
   };
   const abrirGuardada = (g: ReturnType<typeof guardadas>[number]) => {
     if (g.que === 'muro') { const m = estado.proyecto.muros.find(x => x.id === g.id), mot = m && motivoNoEditable(estado.proyecto, m, estado.contexto); if (mot) { api.mensaje(mot); return; } esp = m?.receta?.e ?? esp; }
-    vaciar(); c = g.r.c; editando = { que: g.que, id: g.id }; queda = g.que; refrescar();
+    vaciar(); c = g.r.c; editando = { que: g.que, id: g.id }; queda = g.que; sigue = !!tangenciaDe(estado.proyecto, { t: g.que, id: g.id }); refrescar();
     api.mensaje(g.r.corrida ? `${g.nombre}: sus puntas ya no llegaban tangentes. Ahora sí; «Guardar» lo deja así.` : `${g.nombre}: corregila y tocá «Guardar».`);
   };
 
@@ -63,22 +66,23 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
     if (!c) return;
     const mal = problema(), v = verticesDe(c), ed = editando; if (mal) { api.mensaje(`${mal}.`); return; }
     if (queda === 'borde') { const de = bordeDe()!, r = conBorde() as Vertice[]; vaciar(); api.ponerContorno(de, r); api.mensaje(`La curva ya es parte del borde de ${de === 'losa' ? 'la losa' : 'la carpintería'}, sin quiebres.`); refrescar(); return; }
-    let err = '', hecho = '';
+    let err = '', hecho = '', noSigue = '';
+    const cc = c, seguir = (p: Proyecto, z: PiezaTangente) => { if (!sigue) { soltar(p, z); return; } const e = atar(p, api.nivel(), z, 'libre', [cc.a, cc.b].map(q => ({ k: 'tangente', a: q.c.curva.id, en: q.c.p }))); if (e) noSigue = ` No va a seguir a sus curvas: ${e}.`; };
     estado.cambiar(p => {
       if (queda === 'camino') {
         const k = ed?.que === 'camino' ? p.caminos?.find(z => z.id === ed.id) : undefined;
-        if (k) { k.v = v; hecho = k.nombre; return; }
+        if (k) { k.v = v; hecho = k.nombre; seguir(p, { t: 'camino', id: k.id }); return; }
         const usados = new Set((p.caminos ?? []).map(z => z.id)); let i = 1; while (usados.has(`c${i}`)) i++;
-        hecho = `Camino ${i}`; (p.caminos ??= []).push({ id: `c${i}`, nombre: hecho, v, cerrado: false }); return;
+        hecho = `Camino ${i}`; (p.caminos ??= []).push({ id: `c${i}`, nombre: hecho, v, cerrado: false }); seguir(p, { t: 'camino', id: `c${i}` }); return;
       }
       const i = ed?.que === 'muro' ? p.muros.findIndex(z => z.id === ed.id) : -1, rec = i >= 0 ? p.muros[i].receta : undefined;
-      if (rec) { const n = muroDesdeReceta(p.muros[i], { v, cerrado: false, e: esp, just: rec.just }); if ('error' in n) { err = n.error; return; } p.muros[i] = n; hecho = n.id; return; }
+      if (rec) { const n = muroDesdeReceta(p.muros[i], { v, cerrado: false, e: esp, just: rec.just }); if ('error' in n) { err = n.error; return; } p.muros[i] = n; hecho = n.id; seguir(p, { t: 'muro', id: n.id }); return; }
       const r = muroSobreCamino(p, { id: '', nombre: '', v, cerrado: false }, esp, estado.contexto ?? undefined, 'eje'); if ('error' in r) { err = r.error; return; }
-      hecho = r.id; estado.multi = { m: [], g: [] }; estado.grupoSel = null; estado.seleccion = r.id;
+      hecho = r.id; seguir(p, { t: 'muro', id: r.id }); estado.multi = { m: [], g: [] }; estado.grupoSel = null; estado.seleccion = r.id;
     });
     if (err) { api.mensaje(err); return; }
     vaciar(); refrescar();
-    api.mensaje(`${hecho}: ${ed ? 'corregida' : 'lista'}, tangente en las dos puntas. Para corregirla otra vez, elegila en esta carta.`);
+    api.mensaje(`${hecho}: ${ed ? 'corregida' : 'lista'}, tangente en las dos puntas. Para corregirla otra vez, elegila en esta carta.${noSigue}`);
   };
   const deshacer = (reh: boolean) => { const q = (reh ? adelante : atras).pop(); if (!q || !c) { api.mensaje(reh ? 'Nada para rehacer en la curva.' : 'Nada para deshacer en la curva.'); return; } (reh ? atras : adelante).push(c); c = q; if (sel !== null && sel >= c.m.length) sel = null; refrescar(); };
 
@@ -178,6 +182,7 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
     }
     const mal = problema(); if (mal) panel.append(mk('p', `${mal}.`, 'col-nota tg-aviso'));
     if (queda === 'muro') panel.append(h.fila(campo('espesor', esp, v => { if (v <= 3) esp = v; else api.mensaje('El espesor va de 0,05 a 3 m.'); refrescar(); }, 'Espesor del muro')));
+    if (queda !== 'borde') panel.append(casillaSeguir(sigue, on => { sigue = on; if (!editando) ponerSeguir(on); }));
     const ok = h.boton('Guardar', 'Enter', guardar); ok.className = 'tg-poner'; ok.disabled = !!mal;
     const z = h.boton('↶', 'Deshacer (Ctrl+Z)', () => deshacer(false)), y = h.boton('↷', 'Rehacer (Ctrl+Y)', () => deshacer(true)); z.setAttribute('aria-label', 'Deshacer'); y.setAttribute('aria-label', 'Rehacer'); z.disabled = !atras.length; y.disabled = !adelante.length;
     panel.append(h.fila(ok, z, y, h.boton(editando ? 'Cancelar' : 'De nuevo', editando ? 'Deja la curva como estaba' : 'Descarta la curva y empieza otra', () => { vaciar(); refrescar(); })));

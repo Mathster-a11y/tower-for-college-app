@@ -2691,7 +2691,7 @@ export function montarPlanta(cont: HTMLElement) {
   // tangentes: rectas y círculos tangentes a cualquier curva de la planta
   const tan = montarTangentes({
     ...apiPlanta, nivel: () => iNivel,
-    muros: () => murosALaVista(),
+    muros: () => murosALaVista(), anotarPuntero: ev => { punteros.set(ev.pointerId, local(ev)); },
     contorno: q => (q === 'carpinteria' ? seccionEnv(iNivel)?.v ?? carpinteriaDeNivel(estado.proyecto, iNivel)?.v : undefined) ?? plantaDeNivel(estado.proyecto, iNivel).silueta,
     ponerContorno: (q, v) => { if (q === 'losa') { ponerLosaNueva(v); return; } estado.cambiar(() => { const nv = estado.proyecto.niveles[iNivel], sec = seccionEnv(iNivel); if (sec) sec.v = v; else { soltarCarp(nv); nv.carpinteria = v; } }); },
   });

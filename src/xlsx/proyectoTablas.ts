@@ -21,6 +21,7 @@ import type { Hoja, Valor } from './tablas';
 import { EXO_POR_DEFECTO, type TipoExo } from '../engine/exo';
 import { IDS_METODO, type IdMetodo } from '../engine/metodos/tipos';
 import { muroDesdeReceta } from '../engine/muroCamino';
+import { tangenciaSana } from '../engine/seguirTangencias';
 
 export interface Tabla { nombre: string; filas: Valor[][]; anchos: number[] }
 export const T = {
@@ -181,6 +182,9 @@ const DATOS: [string, string, (p: Proyecto) => Valor, (p: Proyecto, v: Valor) =>
   ['Planos de corte', 'planos que recortan las losas, en JSON: eje (x o y), a y b (w, z en m), saca (arriba o abajo); vacío = ninguno',
     p => (p.planosCorte?.length ? JSON.stringify(p.planosCorte.map(({ antes: _a, ...q }) => q)) : null),
     (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (Array.isArray(x)) p.planosCorte = x.filter(q => q && (q.eje === 'x' || q.eje === 'y') && q.a && q.b); } catch { /* no es JSON */ } }],
+  ['Tangencias que se mantienen', 'caminos, muros y guías que siguen tangentes a otras curvas (carta «Tangentes» de la planta), en JSON; vacío = ninguna',
+    p => (p.tangencias?.length ? JSON.stringify(p.tangencias) : null),
+    (p, v) => { if (!txt(v)) return; try { const x = JSON.parse(txt(v)); if (Array.isArray(x)) { const s = x.filter(tangenciaSana); if (s.length) p.tangencias = s; } } catch { /* no es JSON */ } }],
   ['Carpintería por tramos', 'desde una cota hacia arriba: «0 sin; 34,75 losa 0,3; 230 continua 0,3» (cota en m, modo sin, losa (por piso) o continua (envolvente), retiro en m y, si va, plana o curva)',
     p => (p.carpinteriaTramos?.length ? p.carpinteriaTramos.map(t => [String(t.desde).replace('.', ','), t.modo, ...(t.retiro ? [String(t.retiro).replace('.', ',')] : []), ...(t.forma ? [t.forma] : [])].join(' ')).join('; ') : null),
     (p, v) => { if (!txt(v)) return; const ts = txt(v).split(';').map(it => { const [d, m0, ...resto] = it.trim().split(/\s+/); const m = ({ piso: 'losa', envolvente: 'continua' } as Record<string, string>)[(m0 ?? '').toLowerCase()] ?? (m0 ?? '').toLowerCase(); const t: NonNullable<Proyecto['carpinteriaTramos']>[number] = { desde: num(d) ?? NaN, modo: m as 'sin' | 'losa' | 'continua' }; resto.forEach(x => { const f = x.toLowerCase(); if (f === 'plana' || f === 'curva') t.forma = f; else { const rr = num(x); if (rr !== null) t.retiro = rr; } }); return t; }).filter(t => isFinite(t.desde) && ['sin', 'losa', 'continua'].includes(t.modo)); if (ts.length) p.carpinteriaTramos = ts; }],
@@ -303,7 +307,7 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
   p.sitio = { ...p.sitio }; p.fundacion = { ...p.fundacion };
   delete p.areasAuto;
   delete p.exo;
-  delete p.perfilTorre; delete p.carpinteriaRetiro; delete p.planosCorte; delete p.carpinteriaTramos; delete p.paneleria; delete p.carpinteriaFija; delete p.gruposPorPieza; delete p.envolvente; delete p.techo;
+  delete p.perfilTorre; delete p.carpinteriaRetiro; delete p.planosCorte; delete p.tangencias; delete p.carpinteriaTramos; delete p.paneleria; delete p.carpinteriaFija; delete p.gruposPorPieza; delete p.envolvente; delete p.techo;
   for (const g of leerHoja(H(T.proyecto))) {
     const d = DATOS.find(x => norm(x[0]) === norm(g('Dato')));
     if (d) d[3](p, g('Valor'));

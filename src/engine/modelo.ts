@@ -328,6 +328,8 @@ export interface Proyecto {
   cotas?: Cota[];
   /** líneas guía y ejes de la grilla (geometría de construcción, no se calcula) */
   guias?: import('./guias').Guia[];
+  /** rectas, arcos y curvas libres que siguen tangentes a otras curvas (no se calcula) */
+  tangencias?: import('./seguirTangencias').Tangencia[];
   /** huecos de la losa (ascensores, escaleras, plenos): no tienen losa, no cargan los muros */
   huecosLosa?: HuecoLosa[];
   /** encuentros entre muros: qué pasa en cada junta («A|B» → inglete, pasa A o pasa B); vacío = el convenio por defecto */

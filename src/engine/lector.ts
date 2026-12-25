@@ -15,6 +15,7 @@
  * datos que la app nunca produce (tipos equivocados, números que no son números, listas con huecos).
  * Es código puro (sin DOM), así se prueba con vitest.
  */
+import { tangenciaSana } from './seguirTangencias';
 import { entrepisoValido } from './entrepiso';
 import { techoValido } from './techo';
 import { ACABADOS, TIPOS_BARANDA, type AcabadoMetal, type TipoBaranda } from './barandas';
@@ -171,7 +172,7 @@ export function leerProyecto(x: unknown): Lectura {
   }
 
   // --- listas opcionales del proyecto
-  for (const k of ['grupos', 'caminos', 'cotas', 'guias', 'huecosLosa', 'lofts', 'planosCorte'] as const) {
+  for (const k of ['grupos', 'caminos', 'cotas', 'guias', 'huecosLosa', 'lofts', 'planosCorte', 'tangencias'] as const) {
     if (!nulo(q[k]) && !(Array.isArray(q[k]) && (q[k] as unknown[]).every(esObj))) error(`«${k}» está dañado.`);
   }
   if (Array.isArray(q.grupos) && !(q.grupos as Record<string, unknown>[]).every(g => typeof g.id === 'string')) error('Hay un grupo sin identificador.');
@@ -288,6 +289,11 @@ export function leerProyecto(x: unknown): Lectura {
   // un grupo dentro de sí mismo (o en círculo con otro) colgaba la app al elegirlo o copiarlo: se suelta
   sueltas += cortarCiclosGrupos(proyecto);
   (proyecto.cotas ?? []).forEach(c => [c.a, c.b].forEach(pt => { if (pt?.ref && !ids.has(pt.ref.id)) { delete pt.ref; sueltas++; } }));
+  if (proyecto.tangencias) {
+    const sanas = proyecto.tangencias.filter(tangenciaSana);
+    sueltas += proyecto.tangencias.length - sanas.length;
+    if (sanas.length) proyecto.tangencias = sanas; else delete proyecto.tangencias;
+  }
   if (sueltas) avisos.push(`${sueltas === 1 ? 'Una referencia apuntaba' : `${sueltas} referencias apuntaban`} a muros o grupos que no existen: se soltó.`);
 
   return { ok: true, proyecto: normalizarProyecto(proyecto), avisos };

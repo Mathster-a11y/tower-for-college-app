@@ -110,6 +110,19 @@ export function reapoyar(c: CurvaLibre, curvas: Curva[]): CurvaLibre | null {
   const a = e(c.a), b = e(c.b); return a && b ? { ...c, a, b } : null;
 }
 
+/** la curva libre de unos vértices guardados, apoyada en dos contactos (null: tiene un quiebre o un lado que no es Bézier) */
+export function leerLibre(v: Vertice[], a: Contacto, b: Contacto): CurvaLibre | null {
+  const T = tramosDeContorno(v, false), n = v.length - 1, m: Medio[] = [];
+  if (n < 1 || v.slice(0, -1).some(q => !q.c1 || !q.c2)) return null;
+  for (let i = 1; i < n; i++) {
+    const p = { x: v[i].x, y: v[i].y }, d0 = me(p, v[i - 1].c2!), d1 = me(v[i].c1!, p), l0 = H(d0), l1 = H(d1);
+    if (l0 < 1e-6 || l1 < 1e-6 || po(d0, d1) / (l0 * l1) < 0.999) return null;        // un quiebre en el medio: no es una de estas
+    m.push({ p, u: { x: d1.x / l1, y: d1.y / l1 }, l0, l1 });
+  }
+  const s = (c: Contacto, u: P) => (po(direccionTramo(c.curva.tramos[c.tramo], c.t), u) < 0 ? -1 : 1);
+  return { a: { c: a, s: s(a, direccionTramo(T[0], 0)), l: Math.max(MANIJA_MIN, H(me(v[0].c1!, v[0]))) }, m, b: { c: b, s: s(b, direccionTramo(T[n - 1], 1)), l: Math.max(MANIJA_MIN, H(me(v[n], v[n - 1].c2!))) } };
+}
+
 /**
  * reconoce una curva libre en un camino (o en el eje de un muro) ya guardado, para volver a abrirla: sus dos puntas están
  * sobre otras curvas y salen tangentes. Si las curvas de apoyo cambiaron y las puntas quedaron cerca (1 m, 25°), la
@@ -125,11 +138,6 @@ export function reconocer(v: Vertice[], cerrado: boolean, curvas: Curva[]): { c:
   };
   const a = busca(v[0], direccionTramo(T[0], 0)), b = busca(v[n], direccionTramo(T[n - 1], 1));
   if (!a || !b) return null;
-  const m: Medio[] = [];
-  for (let i = 1; i < n; i++) {
-    const p = { x: v[i].x, y: v[i].y }, d0 = me(p, v[i - 1].c2!), d1 = me(v[i].c1!, p), l0 = H(d0), l1 = H(d1);
-    if (l0 < 1e-6 || l1 < 1e-6 || po(d0, d1) / (l0 * l1) < 0.999) return null;        // un quiebre en el medio: no es una de estas
-    m.push({ p, u: { x: d1.x / l1, y: d1.y / l1 }, l0, l1 });
-  }
-  return { c: { a: { c: a.c, s: a.s, l: Math.max(MANIJA_MIN, H(me(v[0].c1!, v[0]))) }, m, b: { c: b.c, s: b.s, l: Math.max(MANIJA_MIN, H(me(v[n], v[n - 1].c2!))) } }, corrida: Math.max(a.d, b.d) > 0.004 };
+  const c = leerLibre(v, a.c, b.c);
+  return c && { c, corrida: Math.max(a.d, b.d) > 0.004 };
 }

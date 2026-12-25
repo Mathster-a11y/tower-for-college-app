@@ -1199,6 +1199,7 @@ button.peligro { color: var(--mal); }
 .tg-pips { display: inline-flex; gap: 4px; } .tg-pips i { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid currentColor; } .tg-pips i.lleno { background: currentColor; }
 .tg-lista { list-style: none; margin: 2px 0; padding: 0; font-size: 12px; } .tg-lista li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--hair); } .tg-lista li span { flex: 1; }
 .colocar-panel .tg-sacar { border: 0; background: none; min-width: 26px; } .tg-sols { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .tangentes-panel .tg-sols button { min-width: 28px; font-weight: 700; }
+.tangentes-panel .tg-seguir { display: flex; justify-content: flex-start; gap: 6px; margin: 4px 0; } .tg-lista .tg-ver { flex: 1; text-align: left; border: 0; background: none; padding: 4px 2px; min-height: 28px; font-size: 12px; white-space: normal; } .tangentes-panel .tg-lista .tg-ver[aria-pressed="true"] { font-weight: 700; background: none; color: var(--tg); } .colocar-panel .tg-soltar { font-size: 12px; min-height: 26px; padding: 2px 7px; }
 .tangentes-panel .tg-punta { flex: 1 1 100%; font-size: 12px; }
 .tangentes-panel .tg-no { opacity: .5; } .tangentes-panel .tg-aviso { color: var(--revisar); } .tangentes-panel .tg-poner:not(:disabled) { background: var(--accent); color: var(--sobre-acento); border-color: var(--accent); font-weight: 600; }
 .colocar-panel .col-lista { display: flex; flex-direction: column; gap: 2px; }
