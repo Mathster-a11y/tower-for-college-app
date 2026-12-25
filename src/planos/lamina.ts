@@ -576,7 +576,8 @@ export function laminaPresentacion(formato: Formato, q: PedidoPresentacion, r: D
   // la banda de título, al pie y a la izquierda del rótulo
   const xT = m.izq + 12 * s, anchoBanda = F.ancho - m.der - ROT_W - xT - 10 * s;
   prims.push({ t: 'trazo', pts: [{ x: xT, y: yBanda + 4 * s }, { x: x1, y: yBanda + 4 * s }], cerrado: false, grosor: 0.7, tipo: 'continua', gris: 0 });
-  const altoT = Math.min(11 * s, (anchoBanda / Math.max(8, q.titulo.length)) * 1.55);
+  // (el título entra en la banda, sin meterse en el rótulo: el alto sale del ancho real del texto)
+  const altoT = Math.min(11 * s, anchoBanda / Math.max(1e-6, anchoTextoMm(q.titulo.toUpperCase(), 1, true)));
   prims.push({ t: 'texto', p: { x: xT, y: yBanda - 16 * s }, s: q.titulo.toUpperCase(), alto: altoT, ancla: 'inicio', rot: 0, negrita: true, gris: 0 });
   const palabras = q.epigrafe.split(' '), lineas: string[] = []; let ln = '';
   const maxC = Math.floor(anchoBanda / (3.4 * s * 0.55));

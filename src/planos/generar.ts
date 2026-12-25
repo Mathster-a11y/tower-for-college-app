@@ -713,7 +713,7 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
   type Caja = { x0: number; y0: number; x1: number; y1: number };
   const ocupado: Caja[] = [], cajaDe = (pts: P[]): Caja => ({ x0: Math.min(...pts.map(q => q.x)), y0: Math.min(...pts.map(q => q.y)), x1: Math.max(...pts.map(q => q.x)), y1: Math.max(...pts.map(q => q.y)) });
   const pisa = (a2: Caja, b2: Caja) => Math.max(0, Math.min(a2.x1, b2.x1) - Math.max(a2.x0, b2.x0)) * Math.max(0, Math.min(a2.y1, b2.y1) - Math.max(a2.y0, b2.y0));
-  const rotulos: { txt: string; sec: string; cands: P[] }[] = [];
+  const rotulos: { txt: string; sec: string; cands: P[]; ancla: P }[] = [];
   p.muros.filter(m => presente(m, zc, p)).forEach(m => {
     const me = muroEn(m, zc), tp = tipoEstructural(me), partes = plantaMuro(me, 1.2);
     partes.forEach(s2 => { E.push({ t: 'area', pts: s2.pts, ...(s2.huecos ? { huecos: s2.huecos } : {}), relleno: 'macizo', capa: 'corte', color: R }); if (!s2.huecos) ocupado.push(cajaDe(s2.pts)); else { const c2 = cajaDe(s2.pts), e2 = me.espesor; ocupado.push({ ...c2, y1: c2.y0 + e2 }, { ...c2, y0: c2.y1 - e2 }, { ...c2, x1: c2.x0 + e2 }, { ...c2, x0: c2.x1 - e2 }); } });
@@ -723,23 +723,46 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
     const cj = cajaDe(partes.flatMap(s2 => s2.pts)), cx = (cj.x0 + cj.x1) / 2, cy = (cj.y0 + cj.y1) / 2, g = 2.8 * mm;
     // dónde puede ir el nombre: adentro del núcleo, o a los costados y en las puntas del elemento
     const cands: P[] = tp.pref === 'N' ? [{ x: cx, y: cy }] : [{ x: cx, y: cj.y1 + g }, { x: cx, y: cj.y0 - g - 2.2 * mm }, { x: cj.x1 + g, y: cy - 1.1 * mm }, { x: cj.x0 - g, y: cy - 1.1 * mm }, { x: cj.x1 + g, y: cj.y1 + g }, { x: cj.x0 - g, y: cj.y0 - g - 2.2 * mm }];
-    rotulos.push({ txt: nom, sec: tp.seccion, cands });
+    rotulos.push({ txt: nom, sec: tp.seccion, cands, ancla: { x: cx, y: cy } });
   });
   // los nombres, cada uno donde no pisa estructura ni otro nombre (y del lado de afuera si se puede)
   // con muchos elementos, solo el nombre (las secciones están en la leyenda): si no, los rótulos se pisan
   const conSeccion = rotulos.length <= 24;
-  rotulos.forEach(({ txt: nom0, sec, cands }) => {
+  // el que no encuentra lugar libre junto a su elemento (un núcleo denso) sale afuera de la planta, con línea guía
+  const afuera: { txt: string; ancla: P }[] = [];
+  rotulos.forEach(({ txt: nom0, sec, cands, ancla }) => {
     const txt = conSeccion ? `${nom0} · ${sec}` : nom0;
     const w = anchoTextoMm(txt, 2.2, true) * mm + 1.2 * mm, h = 2.9 * mm;
     let mejor = cands[0], costo = Infinity;
     cands.forEach((q, k) => {
-      const xa = cands.length === 1 ? q.x - w / 2 : q.x - w / 2, b2 = { x0: xa, y0: q.y - 0.6 * mm, x1: xa + w, y1: q.y - 0.6 * mm + h };
-      const c2 = ocupado.reduce((s3, o2) => s3 + pisa(b2, o2), 0) / (w * h) + k * 0.02;
+      const xa = q.x - w / 2, b2 = { x0: xa, y0: q.y - 0.6 * mm, x1: xa + w, y1: q.y - 0.6 * mm + h };
+      const c2 = ocupado.reduce((s3, o2) => s3 + pisa(b2, o2), 0) / (w * h) + k * 0.001;
       if (c2 < costo) { costo = c2; mejor = q; }
     });
+    if (costo > 0.01) { afuera.push({ txt, ancla }); return; }
     ocupado.push({ x0: mejor.x - w / 2, y0: mejor.y - 0.6 * mm, x1: mejor.x + w / 2, y1: mejor.y + 2.3 * mm });
     E.push({ t: 'texto', p: mejor, s: txt, alto: 2.2, capa: 'textos', ancla: 'medio', negrita: true, fondo: true });
   });
+  if (afuera.length) {
+    // dos columnas, una a cada lado de la planta; en cada una, ordenados por altura y sin pisarse (las guías no se cruzan)
+    const xs = sil.map(q => q.x), ys = sil.map(q => q.y), xc = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const paso = 3.4 * mm, yTop = Math.max(...ys), yBot = Math.min(...ys);
+    ([['der', Math.max(...xs) + 9 * mm], ['izq', Math.min(...xs) - 9 * mm]] as const).forEach(([lado, xCol]) => {
+      const ls = afuera.filter(r => (lado === 'der') === (r.ancla.x >= xc)).sort((a2, b2) => b2.ancla.y - a2.ancla.y);
+      if (!ls.length) return;
+      // las alturas: cerca de su elemento, bajando de a un paso; si no entran, la columna se reparte en el alto de la planta
+      const ys2: number[] = [];
+      ls.forEach((r, k) => { let y = r.ancla.y; if (k > 0) y = Math.min(y, ys2[k - 1] - paso); ys2.push(y); });
+      const alto = (ls.length - 1) * paso, medio = (yTop + yBot) / 2;
+      if (ys2[ys2.length - 1] < yBot - 2 * paso) { const y0 = Math.min(yTop + paso, medio + alto / 2); ys2.forEach((_, k) => { ys2[k] = y0 - k * paso; }); }
+      ls.forEach((r, k) => {
+        const y = ys2[k], sg = lado === 'der' ? 1 : -1;
+        E.push({ t: 'circulo', c: r.ancla, r: 0.35 * mm, capa: 'vista', relleno: 'macizo' });
+        E.push({ t: 'poli', pts: [r.ancla, { x: xCol - sg * 4 * mm, y: y + 0.9 * mm }, { x: xCol - sg * 1 * mm, y: y + 0.9 * mm }], cerrada: false, capa: 'lejos' });
+        E.push({ t: 'texto', p: { x: xCol, y }, s: r.txt, alto: 2.2, capa: 'textos', ancla: lado === 'der' ? 'inicio' : 'fin', negrita: true });
+      });
+    });
+  }
   // vigas (bajo la losa, en trazos) y ábacos
   let nV = 0;
   vigasDe(p).filter(v => enCota(v, z)).forEach(v => {
