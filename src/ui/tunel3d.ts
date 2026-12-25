@@ -108,6 +108,8 @@ interface Corrida {
   /** abierta de un archivo (el nombre): no se simula, se miran sus resultados */
   guardada: string | null;
   corriendo: boolean; ocupado: boolean; k: number; mlups: number; ultimoCampo: number; ultimasLineas: number; sinMirar: number;
+  /** hay un bucle de cuadros andando (uno solo: «Seguir» no arranca otro) */
+  enBucle?: boolean;
   /** salvaguardas: la velocidad más alta en unidades de la red y, si se rompió, dónde (y se pausa) */
   maxRed: number; roto: string | null;
   /** banda de pisos: arrastre, fuerza lateral, Strouhal y Cp de la franja */
@@ -229,15 +231,25 @@ async function iniciar() {
   } catch (e) { c.error = e instanceof Error ? e.message : String(e); }
   c.cargando = false;
   estado.avisarPanel();
-  requestAnimationFrame(ciclo);
+  bucle();
 }
 function detener() { corrida?.gpu?.destruir(); corrida = null; }
+/** arranca el bucle de cuadros si no hay uno andando. En pausa no hay bucle: la vista se redibuja sola al girarla
+ *  (los controles avisan) y al cambiar lo que se muestra; antes seguía pintando la escena 60 veces por segundo y
+ *  cada «Seguir» sumaba un bucle más */
+function bucle() {
+  const c = corrida;
+  if (!c || c.enBucle) return;
+  c.enBucle = true;
+  requestAnimationFrame(ciclo);
+}
 
 async function ciclo() {
   const c = corrida;
-  if (!c || !c.gpu) return;
+  if (!c || !c.gpu) { if (c) c.enBucle = false; return; }
   dibujar();
-  if (!vista?.cont.isConnected) { if (++c.sinMirar > 30) { c.corriendo = false; return; } } else c.sinMirar = 0;
+  if (!vista?.cont.isConnected) { if (++c.sinMirar > 30) { c.corriendo = false; c.enBucle = false; return; } } else c.sinMirar = 0;
+  if (!c.corriendo) { c.enBucle = false; return; }
   if (c.corriendo && !c.ocupado) {
     c.ocupado = true;
     try {
@@ -250,7 +262,7 @@ async function ciclo() {
     const ahora = performance.now();
     if (ahora - c.ultimoCampo > 1200 || c.gpu.pasos - c.pasosCampo >= c.nMuestra) {
       c.campo = await c.gpu.campo(); c.ultimoCampo = performance.now(); c.pasosCampo = c.gpu.pasos;
-      if (vigilar3d(c)) { estado.avisarPanel(); return; }               // se rompió: se pausa y se dice dónde
+      if (vigilar3d(c)) { c.ocupado = false; c.enBucle = false; estado.avisarPanel(); return; }               // se rompió: se pausa y se dice dónde
       // se promedia pasada una pasada del aire por el canal
       if (c.gpu.pasos > (0.8 * c.geo.nx) / UH) {
         c.prom.sumar(c.campo, 4, 3);
@@ -263,7 +275,7 @@ async function ciclo() {
       actualizarCampo();
       actualizarPanel();
     }
-    } catch (e) { if (corrida !== c) return; c.error = e instanceof Error ? e.message : String(e); c.corriendo = false; estado.avisarPanel(); return; }
+    } catch (e) { if (corrida !== c) return; c.error = e instanceof Error ? e.message : String(e); c.corriendo = false; c.ocupado = false; c.enBucle = false; estado.avisarPanel(); return; }
     c.ocupado = false;
   }
   if (corrida !== c) return;
@@ -932,7 +944,7 @@ async function exportarSimulaciones() {
       for (let k = 0; k < 120 && (!vista || !corrida || vista.clave !== corrida.clave || !corrida.gpu); k++) await pausa(250);
       const c: Corrida | null = corrida;
       if (!c?.gpu || !vista) { fallas.push(`«${t.nombre}»: no arrancó (${c?.error ?? 'sin motor'})`); continue; }
-      if (!c.corriendo) { c.corriendo = true; requestAnimationFrame(ciclo); }
+      if (!c.corriendo) { c.corriendo = true; bucle(); }
       // calentar: el aire tiene que pasar por el túnel unas veces antes de grabar
       const t0 = performance.now();
       while (!enFila.cancelar && corrida === c && (c.gpu.pasos * UH) / c.geo.nx < t.calentar) {
@@ -1236,7 +1248,7 @@ export function centroTunel3d(c: H, _tam: Tam) {
   armarVista(marco);
   // una corrida guardada no tiene ciclo que pinte: se pinta acá (el campo ya está)
   if (cr.guardada && cr.campo) { cr.ultimasLineas = 0; actualizarCampo(); }
-  if (!cr.corriendo && cr.sinMirar > 30) { cr.sinMirar = 0; cr.corriendo = true; requestAnimationFrame(ciclo); }
+  if (!cr.corriendo && cr.sinMirar > 30) { cr.sinMirar = 0; cr.corriendo = true; bucle(); }
   const g = cr.geo;
   c.append(h('p', { class: 'nota' }, `${cfg.motor === 'procesador' ? 'Simulado con el procesador (sin placa de video), grilla gruesa. ' : ''}${g.vecinos.length ? `Con ${g.vecinos.length} edificios vecinos (en gris: el Cp y las caras son solo de la torre; túnel lento). ` : ''}${g.banda ? `Banda de pisos de ${fmt(g.banda.z0, 1)} a ${fmt(g.banda.z1, 1)} m sobre PB (${g.nz} celdas de alto, ${fmt(1 / g.escala, 2)} m por celda), sin suelo, con planos deslizantes arriba y abajo · viento ${estado.dir}${cfg.angulo ? ` girado ${cfg.angulo}°` : ''} entrando por la izquierda, parejo, con la velocidad de esa altura` : `Torre de ${fmt(g.H, 1)} m (${g.hC} celdas de alto, ${fmt(1 / g.escala, 2)} m por celda) · viento ${estado.dir}${cfg.angulo ? ` girado ${cfg.angulo}°` : ''} entrando por la izquierda, con el perfil del CIRSOC 102-25 (exposición ${datos102De(estado.proyecto).exposicion})`} · ancho ${fmt(g.B, 1)} m, largo ${fmt(g.L, 1)} m · paredes ${cfg.paredes === 'exactas' ? `exactas en planta y en altura: el aire choca con la planta real y, donde la fachada sigue de un piso al otro, con la piel inclinada o curva entre pisos (${g.paredes.celdas.length} celdas de pared con su corte exacto)` : cfg.paredes === 'planta' ? `exactas solo en planta: la planta real de cada piso, con un escalón en cada piso (${g.paredes.celdas.length} celdas de pared con su corte exacto)` : 'en escalera: la pared es el borde de las celdas'}. Caras: Cp promediado en el tiempo, azul la que empuja (comprime) y rojo la que succiona (tracciona). ${cfg.vereda ? (cfg.lawson ? 'Vereda: confort del peatón a 1,5 m, de verde claro (A, para sentarse) a marrón (E, incómodo); los porcentajes, en el panel.' : 'Vereda: velocidad a 1,5 m relativa al campo abierto (blanco quieto, verde igual, ámbar más viento).') : cfg.color === 'cp' ? 'Cortes: Cp instantáneo.' : `Cortes: velocidad con ${textoEspectro()} (60 % más rápido que el viento que llega a esa altura, o más). Las velocidades se leen con ${textoReferencia(zRef3d())}.`} Girá con el mouse.${nivelesProyecto().some(n => n.piezas) ? ` ${TEXTO_PISO_ABIERTO}` : ''}`));
   dibujar();
@@ -1262,7 +1274,7 @@ export function panelTunel3d(c: H) {
   };
   c.append(h('p', { class: 'nota' }, 'La torre entera dentro de un túnel de viento 3D, con el viento que crece con la altura como en el CIRSOC 102-25. Se ve cómo baja el aire por la cara de barlovento, cómo se despega en las esquinas y la estela detrás; el Cp de cada cara se promedia en el tiempo y se compara con el del reglamento. Usa la placa de video (WebGPU); sin ella, el procesador con una grilla gruesa. Didáctico: no cambia ningún número.'));
   const play = h('button', { type: 'button', class: 'boton' }, corrida && !corrida.corriendo ? '▶ Seguir' : '⏸ Pausa');
-  play.addEventListener('click', () => { if (!corrida) return; corrida.corriendo = !corrida.corriendo; if (corrida.corriendo) requestAnimationFrame(ciclo); estado.avisarPanel(); });
+  play.addEventListener('click', () => { if (!corrida) return; corrida.corriendo = !corrida.corriendo; if (corrida.corriendo) bucle(); estado.avisarPanel(); });
   const reini = h('button', { type: 'button', class: 'boton' }, '↺ Empezar de nuevo');
   reini.addEventListener('click', () => { void iniciar(); });
   c.append(h('div', { class: 'fila-acciones' }, play, reini));
