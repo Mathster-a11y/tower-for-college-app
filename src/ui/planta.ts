@@ -2734,6 +2734,9 @@ export function montarPlanta(cont: HTMLElement) {
   cmd(['EJ'], 'guías', () => gui.boton.click());
   cmd(['TAN'], 'recta tangente', () => tan.abrir('recta'));
   cmd(['TCL'], 'curva libre tangente', () => tan.abrir('libre'));
+  cmd(['CNI', 'CAT'], 'cónica o catenaria', () => tan.abrir('conica'));
+  cmd(['COR', 'CTG'], 'contorno: correa, por tangentes, inscripto', () => tan.abrir('contorno'));
+  cmd(['SUA'], 'suavizar una curva', () => tan.abrir('suavizar'));
   cmd(['TTR', 'TTT'], 'círculo tangente', () => tan.abrir('circulo'));
   cmd(['CON'], 'contornos', () => ponerModo('silueta'));
   let comando = '';

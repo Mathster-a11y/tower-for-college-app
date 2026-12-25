@@ -15,6 +15,7 @@
 import { seccionReal } from './seccionPieza';
 import { seTocan } from './dibujo';
 import { nombrePieza, sigueA, tangenciasRotas } from './seguirTangencias';
+import { esAbrazo } from './contornosTg';
 import { huecoEn, presenteEn, rectangulos, tipoDe, type Muro, type Proyecto } from './modelo';
 import { comunLosas, tramoEn } from './carpinteria';
 import { contornoEnvolventeEnZ } from './envolvente';
@@ -154,7 +155,7 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
   // el corte en el dintel se verifica en tabiques rectos (en x o en y): en los curvos o en diagonal hay que hacerlo aparte
   const dintel = p.muros.filter(m => m.receta && m.aberturas?.length).map(m => m.id);
   if (dintel.length) out.push({ tipo: 'dintel-curvo', muro: dintel[0], muros: dintel, cotas: [], texto: `${lista(dintel)}: las puertas y ventanas de un muro curvo o en diagonal cuentan en la sección, pero el corte en sus dinteles no se verifica.`, arreglo: 'Verificá esos dinteles aparte, o usá un tabique recto donde el dintel trabaje mucho.' });
-  if (p.tangencias?.length) { const r = tangenciasRotas(p); r.forEach(t => out.push({ tipo: 'tangencia', cotas: [], ...(t.pieza.t === 'muro' ? { muro: t.pieza.id } : {}), texto: `${nombrePieza(p, t.pieza)} ya no llega tangente ${sigueA(p, t)}.`, arreglo: 'Corregí esas curvas hasta que pueda (se acomoda sola) o soltala en «Tangentes».' })); }
+  if (p.tangencias?.length) { const r = tangenciasRotas(p); r.forEach(t => out.push({ tipo: 'tangencia', cotas: [], ...(t.pieza.t === 'muro' ? { muro: t.pieza.id } : {}), texto: `${nombrePieza(p, t.pieza)} ya no ${esAbrazo(t.que) ? 'puede seguir' : 'llega tangente'} ${sigueA(p, t)}.`, arreglo: 'Corregí esas curvas hasta que pueda (se acomoda sola) o soltala en «Tangentes».' })); }
   huecoFuera.forEach(f => out.push({ tipo: 'hueco-fuera', cotas: f.cotas, texto: `«${f.nombre}» sale de la losa ${rangoNiveles(p, f.cotas)} (hasta ${f2(f.max)} m).`, arreglo: 'Correlo hacia adentro (se arrastra en la planta) o cambiá desde y hasta qué nivel va.' }));
   juntar(enHueco, f => f.hueco).forEach(({ ids, f }) => out.push({ tipo: 'sobre-hueco', muro: ids[0], muros: ids, cotas: f.cotas, texto: `${lista(ids)} ${ids.length > 1 ? 'caen' : 'cae'} en el hueco de losa «${f.hueco}» ${rangoNiveles(p, f.cotas)}.`, arreglo: 'Corré los muros o achicá el hueco (Calar → Losa): ahí no hay losa que los ate.' }));
   // carpintería por losa editada a mano: tiene que quedar en lo común a su losa y la de arriba (si no, pasa sobre un vacío)

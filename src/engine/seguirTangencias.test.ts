@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { atar, mantenerTangencias, renombrarMuroTangencias, soltar, sigueA, tangenciasRotas, textoSeguidas, type CondTangencia, type PiezaTangente } from './seguirTangencias';
-import { caminoDe, curvasDePlanta, direccionTramo, masCercano, resolver, tramosDeContorno, type Condicion, type Solucion } from './tangencias';
+import { caminoDe, curvasDePlanta, curvaturaTramo, direccionTramo, masCercano, resolver, tramosDeContorno, type Condicion, type Solucion } from './tangencias';
 import { curvaEntre, partir, mover, verticesDe } from './curvaLibre';
 import { muroSobreCamino } from './colocar';
+import { conicaV, corteTangentes, leerConica, type Conica } from './conicas';
+import { hacerAbrazo, tangenciaSana, type Tangencia } from './seguirTangencias';
+import { lazos } from './contornosTg';
 import { rectaPorDosPuntos } from './guias';
 import { circulo } from './contorno';
 import { ejemploGuia, type Proyecto } from './modelo';
@@ -41,7 +44,7 @@ describe('las tangencias se mantienen solas', () => {
     let p = base(); const { s, cs } = rectaEntre(p, { x: 40, y: 3 }, { x: 52, y: 2 }); ponerCamino(p, 'c1', s, cs, 'recta');
     const v0 = JSON.stringify(p.caminos![0].v);
     let previo = copia(p); guia(p, 'L2').c = { x: 41, y: 1 };                          // un círculo dentro del otro
-    let r = mantenerTangencias(previo, p); expect(r.no).toEqual(['c1']); expect(textoSeguidas(r)).toContain('ya no puede ser tangente'); expect(JSON.stringify(p.caminos![0].v)).toBe(v0); expect(tangenciasRotas(p).length).toBe(1);
+    let r = mantenerTangencias(previo, p); expect(r.no).toEqual(['c1']); expect(textoSeguidas(r)).toContain('ya no puede seguir'); expect(JSON.stringify(p.caminos![0].v)).toBe(v0); expect(tangenciasRotas(p).length).toBe(1);
     previo = copia(p); guia(p, 'L2').c = { x: 52, y: 4 };
     r = mantenerTangencias(previo, p); expect(r.no).toEqual([]); expect(tangenciasRotas(p)).toEqual([]);
     p.caminos![0].v.forEach((q, i) => expect(Math.hypot(q.x - JSON.parse(v0)[i].x, q.y - JSON.parse(v0)[i].y)).toBeLessThan(0.01));
@@ -107,5 +110,46 @@ describe('las tangencias se mantienen solas', () => {
     for (let k = 0; k < 30; k++) { const previo = copia(p); guia(p, 'L1').c.x -= 0.4; guia(p, 'L2').r += 0.03; mantenerTangencias(previo, p); }
     expect(tangenciasRotas(p)).toEqual([]); const T = tramosDeContorno(p.caminos[0].v as Vertice[], false), u = direccionTramo(T[0], 0), q = p.caminos[0].v[0], g = guia(p, 'L1'); expect(Math.abs((u.x * (q.x - g.c.x) + u.y * (q.y - g.c.y)) / g.r)).toBeLessThan(1e-3);
     expect(p.caminos[0].v.length).toBe(2);
+  });
+  it('una curva con la misma curvatura la conserva cuando el apoyo se mueve, crece o pasa de la guía a otro lugar', () => {
+    let p = base(); const c0 = curvaEntre(masCercano(curva(p, 'g:L1'), { x: 40, y: 3 }), masCercano(curva(p, 'g:L2'), { x: 52, y: 6 }))!, c = { ...c0, a: { ...c0.a, g2: true } };
+    p.caminos = [{ id: 'c1', nombre: 'c1', v: verticesDe(c), cerrado: false }];
+    expect(atar(p, 0, { t: 'camino', id: 'c1' }, 'libre', [{ k: 'tangente', a: 'g:L1', en: c.a.c.p, g2: true }, { k: 'tangente', a: 'g:L2', en: c.b.c.p }])).toBeNull();
+    expect(tangenciasRotas(p)).toEqual([]);
+    const k = (q: Proyecto) => { const T = tramosDeContorno(q.caminos![0].v as Vertice[], false); return Math.abs(curvaturaTramo(T[0], 0)); };
+    expect(k(p)).toBeCloseTo(1 / 3, 2);
+    for (let i = 1; i <= 8; i++) { const previo = copia(p); p = copia(p); guia(p, 'L1').r = 3 + i * 0.3; guia(p, 'L2').c.y += 0.4; expect(mantenerTangencias(previo, p).siguieron).toEqual(['c1']); expect(tangenciasRotas(p)).toEqual([]); expect(k(p)).toBeCloseTo(1 / (3 + i * 0.3), 2); expect(p.caminos![0].v.length).toBe(4); }
+    expect(p.tangencias![0].cs.map(x => (x as { g2?: boolean }).g2)).toEqual([true, undefined]);
+    // solo cambia el radio, sin mover el contacto de lugar relativo: también cuenta
+    const previo = copia(p); p = copia(p); const g = guia(p, 'L1'), q = p.caminos![0].v[0], u = { x: (q.x - g.c.x) / g.r, y: (q.y - g.c.y) / g.r }; g.r += 1; g.c = { x: q.x - u.x * g.r, y: q.y - u.y * g.r };
+    expect(mantenerTangencias(previo, p).siguieron).toEqual(['c1']); expect(k(p)).toBeCloseTo(1 / g.r, 2);
+  });
+});
+
+describe('la correa, los círculos y las cónicas también siguen', () => {
+  const ponerAbrazo = (p: Proyecto, que: Tangencia['que'], cs: CondTangencia[], sep = 0) => { const h = hacerAbrazo({ que, cs, sep }, e => curvasDePlanta(p, 0).filter(c => c.id.startsWith(e))); if ('error' in h) throw new Error(h.error); (p.caminos ??= []).push({ id: 'c1', nombre: 'c1', v: h.v, cerrado: true }); return atar(p, 0, { t: 'camino', id: 'c1' }, que, cs, false, sep); };
+  const O = { x: 0, y: 0 }, area = (v: { x: number; y: number; b?: number }[]) => tramosDeContorno(v as Vertice[]).reduce((s, T) => { let q = T.k === 'arco' ? { x: T.c.x + T.r * Math.cos(T.a0), y: T.c.y + T.r * Math.sin(T.a0) } : T.k === 'recta' ? T.a : T.p[0]; for (let i = 1; i <= 60; i++) { const t = i / 60, z = T.k === 'arco' ? { x: T.c.x + T.r * Math.cos(T.a0 + T.da * t), y: T.c.y + T.r * Math.sin(T.a0 + T.da * t) } : T.k === 'recta' ? { x: T.a.x + (T.b.x - T.a.x) * t, y: T.a.y + (T.b.y - T.a.y) * t } : q; s += (q.x * z.y - z.x * q.y) / 2; q = z; } return s; }, 0);
+  it('la correa de dos círculos: se mueven, uno se borra, y se suelta cuando no queda ninguno', () => {
+    let p = base(); expect(ponerAbrazo(p, 'correa', [{ k: 'abraza', a: 'g:L1', en: O }, { k: 'abraza', a: 'g:L2', en: O }], 0.5)).toBeNull(); expect(sigueA(p, p.tangencias![0])).toContain('L2'); expect(tangenciasRotas(p)).toEqual([]);
+    expect(JSON.parse(JSON.stringify(p.tangencias)).every(tangenciaSana)).toBe(true); expect(tangenciaSana({ ...p.tangencias![0], que: 'otra' } as never)).toBe(false);          // va y vuelve por el archivo y el Excel
+    let previo = copia(p); guia(p, 'L2').c = { x: 40, y: 10 }; guia(p, 'L2').r = 3; expect(mantenerTangencias(previo, p).siguieron).toEqual(['c1']); expect(area(p.caminos![0].v)).toBeCloseTo(70 + Math.PI * 3.5 ** 2, 0); expect(tangenciasRotas(p)).toEqual([]);
+    previo = copia(p); correrCamino(p); expect(tangenciasRotas(p).length).toBe(1); expect(mantenerTangencias(previo, p).volvieron).toEqual(['c1']); expect(tangenciasRotas(p)).toEqual([]);
+    previo = copia(p); p.guias = p.guias!.filter(g => g.id === 'L1'); expect(mantenerTangencias(previo, p).siguieron).toEqual(['c1']); expect(area(p.caminos![0].v)).toBeCloseTo(Math.PI * 3.5 ** 2, 0);
+    previo = copia(p); p.guias = []; expect(mantenerTangencias(previo, p).sueltas).toEqual(['c1']); expect(p.tangencias).toBeUndefined();
+  });
+  const correrCamino = (p: Proyecto) => { p.caminos![0].v = p.caminos![0].v.map(q => ({ ...q, x: q.x + 1 })); };
+  it('el inscripto en la losa sin pisar los muros, y el circunscripto', () => {
+    const p = ejemploGuia(), l = lazos(curvasDePlanta(p, 0)).find(x => x.id === 'losa')!, m = p.muros[0].id;
+    expect(ponerAbrazo(p, 'inscripto', [{ k: 'abraza', a: l.curvas[0].id, en: O }, ...p.muros.map((z): CondTangencia => ({ k: 'esquiva', a: `m:${z.id}:0:0`, en: O }))])).toBeNull(); expect(tangenciasRotas(p)).toEqual([]);
+    const a0 = area(p.caminos![0].v), previo = copia(p); p.muros = [p.muros[0]]; const t0 = performance.now(); expect(mantenerTangencias(previo, p).siguieron).toEqual(['c1']); expect(performance.now() - t0).toBeLessThan(400); expect(area(p.caminos![0].v)).toBeGreaterThan(a0); expect(m).toBeTruthy();
+    const q = base(); expect(ponerAbrazo(q, 'circunscripto', [{ k: 'abraza', a: 'g:L1', en: O }, { k: 'abraza', a: 'g:L2', en: O }])).toBeNull(); const pr = copia(q); guia(q, 'L2').c = { x: 50, y: 0 }; mantenerTangencias(pr, q); expect(area(q.caminos![0].v)).toBeCloseTo(Math.PI * 7.5 ** 2, 0);
+  });
+  it('una cónica y una catenaria entre dos círculos, o entre un círculo y un punto, siguen tangentes y del mismo tipo', () => {
+    for (const cat of [false, true]) for (const suelta of [false, true]) {
+      let p = base(); const a = { x: 40, y: 3 }, b = { x: 54, y: 4 }, V = suelta ? { x: 47, y: 3 } : corteTangentes(a, { x: 1, y: 0 }, b, { x: 0, y: 1 })!, c: Conica = suelta ? { a, v: V, b: { x: 52, y: 12 }, rho: 0.35, cat } : { a, v: V, b, rho: 0.35, cat };
+      (p.caminos ??= []).push({ id: 'c1', nombre: 'c1', v: conicaV(c), cerrado: false });
+      expect(atar(p, 0, { t: 'camino', id: 'c1' }, 'conica', [{ k: 'tangente', a: 'g:L1', en: a }, suelta ? { k: 'punto', p: c.b } : { k: 'tangente', a: 'g:L2', en: b }])).toBeNull(); expect(tangenciasRotas(p)).toEqual([]);
+      for (let k = 0; k < 6; k++) { const previo = copia(p); p = copia(p); guia(p, 'L1').c.x -= 0.4; guia(p, 'L1').c.y -= 0.3; guia(p, 'L1').r += 0.1; expect(mantenerTangencias(previo, p).siguieron).toEqual(['c1']); expect(tangenciasRotas(p)).toEqual([]); const r = leerConica(p.caminos![0].v as Vertice[])!; expect(!!r.cat).toBe(cat); if (!cat) expect(r.rho).toBeCloseTo(0.35, 2); if (suelta) expect(r.b.x).toBeCloseTo(52, 3); }
+    }
   });
 });

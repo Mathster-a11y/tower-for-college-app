@@ -47,7 +47,7 @@ export function puntoTramo(T: Tramo, t: number): P {
   const [a, b, c, d] = T.p, u = 1 - t, f = (k: 'x' | 'y') => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k];
   return { x: f('x'), y: f('y') };
 }
-function derivada(T: Tramo, t: number): P {
+export function derivada(T: Tramo, t: number): P {
   if (T.k === 'recta') return me(T.b, T.a);
   if (T.k === 'arco') { const w = T.a0 + T.da * t; return { x: -T.r * T.da * Math.sin(w), y: T.r * T.da * Math.cos(w) }; }
   const [a, b, c, d] = T.p, u = 1 - t, f = (k: 'x' | 'y') => 3 * (u * u * (b[k] - a[k]) + 2 * u * t * (c[k] - b[k]) + t * t * (d[k] - c[k]));
@@ -58,6 +58,15 @@ export function direccionTramo(T: Tramo, t: number): P {
   const d = derivada(T, t);
   if (H(d) > 1e-9) return un(d);
   const h = t < 0.5 ? 1e-3 : -1e-3; return un(mas({ x: 0, y: 0 }, me(puntoTramo(T, t + h), puntoTramo(T, t)), Math.sign(h)));
+}
+
+/** curvatura (1/radio) en el sentido del recorrido: positiva si dobla a la izquierda */
+export function curvaturaTramo(T: Tramo, t: number): number {
+  if (T.k === 'recta') return 0;
+  if (T.k === 'arco') return Math.sign(T.da) / T.r;
+  const [a, b, c, d] = T.p, v = derivada(T, t), h = H(v); if (h < 1e-9) return 0;
+  const e = (k: 'x' | 'y') => 6 * ((1 - t) * (c[k] - 2 * b[k] + a[k]) + t * (d[k] - 2 * c[k] + b[k]));
+  return cr(v, { x: e('x'), y: e('y') }) / h ** 3;
 }
 
 /** los lados de un contorno (o de un camino abierto) como tramos */

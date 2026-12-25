@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cercaDe, curvaEntre, darVuelta, dirPunta, lados, medidas, mover, moverManija, partir, reapoyar, reconocer, sacar, verticesDe, type CurvaLibre } from './curvaLibre';
+import { cercaDe, curvaEntre, curvaturaPunta, darVuelta, dirPunta, emparejar, lados, medidas, mover, moverManija, partir, reapoyar, reconocer, sacar, trio, verticesDe, type CurvaLibre } from './curvaLibre';
 import { curvasParaIman, imanTangente, rotuloIman } from './imanTangente';
-import { cadenas, direccionTramo, masCercano, puntoTramo, tramosDeContorno, unirPieza, type Curva } from './tangencias';
+import { cadenas, curvaturaTramo, direccionTramo, masCercano, puntoTramo, tramosDeContorno, unirPieza, type Curva } from './tangencias';
 import { circulo, rectangulo, suavizarAnillo } from './contorno';
 import { areaSilueta, type Punto, type Vertice } from './silueta';
 import { ejemploGuia } from './modelo';
@@ -85,5 +85,41 @@ describe('imán tangente y perpendicular', () => {
     const p = ejemploGuia(), m = p.muros.find(x => x.id === 'M1')!, c = curvasParaIman(p, 0).filter(x => x.id.startsWith('e:M1:'));
     expect(c.length).toBe(1);
     const r = imanTangente(c, { x: m.x + 4, y: m.y + 0.3 }, { x: m.x + 0.1, y: m.y + 0.2 }, 0.4)!; expect(r.p.x).toBeCloseTo(m.x, 4); expect(r.p.y).toBeCloseTo(m.y + 0.3, 4);
+  });
+});
+
+describe('misma curvatura en las puntas', () => {
+  const salto = (v: Vertice[]) => { const T = tramosDeContorno(v, false); return Math.max(0, ...T.slice(1).map((t, i) => Math.abs(curvaturaTramo(t, 0) - curvaturaTramo(T[i], 1)))); };
+  const enPuntas = (c: CurvaLibre) => { const T = tramosDeContorno(verticesDe(c), false); return [Math.abs(curvaturaTramo(T[0], 0) - curvaturaPunta(c.a)), Math.abs(curvaturaTramo(T[T.length - 1], 1) - curvaturaPunta(c.b))]; };
+  const con = (c: CurvaLibre, a = true, b = true): CurvaLibre => ({ ...c, a: { ...c.a, g2: a }, b: { ...c.b, g2: b } });
+  it('siempre se logra, sin saltos en el medio, con y sin puntos libres', () => {
+    for (let k = 0; k < 300; k++) {
+      const c0 = curvaEntre(masCercano(A, { x: al(-6, 6), y: al(-6, 6) }), masCercano(B, { x: al(6, 20), y: al(0, 14) }))!;
+      let c = emparejar(con(c0)); { const x = medidas(c), y = medidas(con(c0)); expect(x.V + 60 * x.E).toBeLessThanOrEqual(y.V + 60 * y.E + 1e-6); }
+      if (k % 3 === 0) c = mover(partir(c, 0, al(0.2, 0.8)), 0, { x: al(2, 9), y: al(-3, 9) });
+      const [x, y] = enPuntas(c); expect(Math.max(x, y)).toBeLessThan(2e-3); expect(salto(verticesDe(c))).toBeLessThan(5e-3 + 0.01 / medidas(c).rMin); expect(falla(c)).toBeLessThan(1e-3);
+    }
+  });
+  it('si el lado ya tenía esa curvatura, no cambia', () => {
+    const b = lados(curvaEntre(masCercano(A, { x: 0, y: 3 }), masCercano(B, { x: 11, y: 10 }))!)[0], T = { lado: 0, k: 'bez' as const, p: b }, t = trio(b, curvaturaTramo(T, 0), curvaturaTramo(T, 1));
+    for (let i = 0; i <= 30; i++) { const s = i / 10, j = Math.min(2, Math.floor(s)), p = puntoTramo({ lado: 0, k: 'bez', p: t[j] }, s - j), q = puntoTramo(T, s / 3); expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThan(1e-9); }
+  });
+  it('se vuelve a abrir con las mismas puntas, manijas y puntos', () => {
+    const c0 = curvaEntre(masCercano(A, { x: 0, y: 3 }), masCercano(B, { x: 11, y: 10 }))!;
+    for (const [a, b] of [[true, true], [true, false], [false, true]]) {
+      const c = mover(partir(emparejar(con(c0, a, b)), 0, 0.5), 0, { x: 5, y: 8 }), r = reconocer(verticesDe(c), false, [A, B])!;
+      expect([!!r.c.a.g2, !!r.c.b.g2]).toEqual([a, b]); expect(r.c.m.length).toBe(1); expect(r.c.a.l).toBeCloseTo(c.a.l, 3); expect(r.c.m[0].l1).toBeCloseTo(c.m[0].l1, 3);
+    }
+    // una común, aunque tenga tres lados, sigue siendo común
+    const n = reconocer(verticesDe(partir(partir(c0, 0, 0.3), 1, 0.4)), false, [A, B])!; expect(n.c.a.g2).toBeFalsy(); expect(n.c.m.length).toBe(2);
+  });
+  it('agregar un punto casi no cambia la forma', () => {
+    const peor: number[] = [];
+    for (let k = 0; k < 40; k++) {
+      const c = emparejar(con(curvaEntre(masCercano(A, { x: al(-6, 6), y: al(-6, 6) }), masCercano(B, { x: al(6, 20), y: al(0, 14) }))!)), d = partir(c, 0, al(0.2, 0.8)); let m = 0;
+      lados(c).forEach(p => { for (let i = 0; i <= 5; i++) m = Math.max(m, cercaDe(d, puntoTramo({ lado: 0, k: 'bez', p }, i / 5)).d); });
+      peor.push(m / medidas(c).L);
+    }
+    peor.sort((a, b) => b - a); expect(peor[0]).toBeLessThan(0.045); expect(peor[10]).toBeLessThan(0.015);
   });
 });

@@ -7,6 +7,8 @@
  *    gira o crece, el contacto va con él.
  *  - De las varias soluciones queda la del mismo tipo que había (por fuera o cruzada, por adentro o por afuera), así no
  *    salta de un lado al otro. Si esa ya no existe, la pieza queda donde estaba y se avisa; cuando vuelve a existir, sigue.
+ *  - La correa y los círculos inscripto y circunscripto se vuelven a calcular con las formas como están; si una se borra,
+ *    siguen con las demás.
  *  - Si se mueven juntas la pieza y sus curvas, no se toca nada.
  */
 import type { Muro, Proyecto } from './modelo';
@@ -16,19 +18,22 @@ import { muroBloqueado, muroFijo } from './grupos';
 import { ejeDeMuro } from './juntas';
 import { muroDesdeReceta, recetaEnPlanta } from './muroCamino';
 import { circuloDeArco } from './tangente';
-import { caminoDe, curvasDePlanta, direccionTramo, masCercano, puntoTramo, resolver, tramosDeContorno, type Condicion, type Contacto, type Curva, type Solucion } from './tangencias';
-import { leerLibre, MANIJA_MIN, verticesDe, type CurvaLibre } from './curvaLibre';
+import { caminoDe, curvasDePlanta, curvaturaTramo, direccionTramo, masCercano, puntoTramo, resolver, tramosDeContorno, type Condicion, type Contacto, type Curva, type Solucion } from './tangencias';
+import { abrazar, esAbrazo, lazoDe, lazos, type Hecho } from './contornosTg';
+import { conicaV, corteTangentes, leerConica, problemaConica, type Conica } from './conicas';
+import { curvaturaPunta, leerLibre, MANIJA_MIN, verticesDe, type CurvaLibre } from './curvaLibre';
 
 type P = Punto;
 /** «a»: la curva de apoyo (la clave de Curva); «en»: el último contacto */
 export type CondTangencia =
-  | { k: 'tangente' | 'contacto'; a: string; en: P }
+  | { k: 'tangente' | 'contacto'; a: string; en: P; /** además, la misma curvatura (curva libre) */ g2?: boolean }
+  | { /** la correa y los círculos: el elemento entero (o el contorno, en el inscripto), y lo que no hay que pisar */ k: 'abraza' | 'esquiva'; a: string; en: P }
   | { k: 'punto'; p: P }
   | { k: 'radio'; r: number }
   | { k: 'direccion'; ang: number; a?: string; en?: P };
 export interface PiezaTangente { t: 'camino' | 'muro' | 'guia'; id: string }
 export interface Tangencia {
-  id: string; pieza: PiezaTangente; que: 'recta' | 'circulo' | 'libre';
+  id: string; pieza: PiezaTangente; que: 'recta' | 'circulo' | 'libre' | 'conica' | 'correa' | 'inscripto' | 'circunscripto';
   /** el nivel donde se dibujó (de ahí salen la losa y la carpintería) */
   cota: number; nivel: string;
   cs: CondTangencia[];
@@ -36,6 +41,8 @@ export interface Tangencia {
   lados?: number[];
   /** el contacto caía en la prolongación de la curva */
   fuera?: boolean;
+  /** la separación de la correa y de los círculos (m) */
+  sep?: number;
 }
 
 const me = (a: P, b: P): P => ({ x: a.x - b.x, y: a.y - b.y });
@@ -163,28 +170,63 @@ function rehacer(z: Pieza, g: Geo, t: Tangencia, cs: CC[]): { n: Pieza; cs: Cond
 
 // ---------------------------------------------------------------- curva libre
 const PIDE_PUNTA = (l: number) => Math.max(TOL, 2.5e-4 / Math.max(l, 1e-3));
-function puntas(v: Vertice[]): { p: P; u: P; l: number }[] {
+type PuntaV = { p: P; u: P; l: number; k: number };
+function puntas(v: Vertice[]): PuntaV[] {
   const T = tramosDeContorno(v, false), n = T.length, f = v[v.length - 1];
-  return [{ p: { x: v[0].x, y: v[0].y }, u: direccionTramo(T[0], 0), l: v[0].c1 ? H(me(v[0].c1, v[0])) : 1 }, { p: { x: f.x, y: f.y }, u: direccionTramo(T[n - 1], 1), l: v[v.length - 2].c2 ? H(me(f, v[v.length - 2].c2!)) : 1 }];
+  return [{ p: { x: v[0].x, y: v[0].y }, u: direccionTramo(T[0], 0), l: v[0].c1 ? H(me(v[0].c1, v[0])) : 1, k: curvaturaTramo(T[0], 0) }, { p: { x: f.x, y: f.y }, u: direccionTramo(T[n - 1], 1), l: v[v.length - 2].c2 ? H(me(f, v[v.length - 2].c2!)) : 1, k: curvaturaTramo(T[n - 1], 1) }];
 }
-const puntaCumple = (e: { p: P; u: P; l: number }, c: Contacto & { d: number }) => c.d < TOL && Math.abs(cr(dirC(c), e.u)) < PIDE_PUNTA(e.l);
-function rehacerLibre(v: Vertice[], cs: { viejo: Contacto; nuevo: Contacto; ahora: Curva[] }[], tocada: boolean): { v: Vertice[]; con: Contacto[] } | null {
+const mismaCurva = (e: PuntaV, c: Contacto) => { const k = curvaturaPunta({ c, s: sg(po(dirC(c), e.u)) as 1 | -1, l: 0 }); return Math.abs(e.k - k) < 0.003 + 0.03 * Math.abs(k); };
+const puntaCumple = (e: PuntaV, c: Contacto & { d: number }, g2?: boolean) => c.d < TOL && Math.abs(cr(dirC(c), e.u)) < PIDE_PUNTA(e.l) && (!g2 || mismaCurva(e, c));
+function rehacerLibre(v: Vertice[], cs: { viejo: Contacto; nuevo: Contacto; ahora: Curva[]; g2?: boolean }[], tocada: boolean): { v: Vertice[]; con: Contacto[] } | null {
   const E = puntas(v), con: Contacto[] = [], s: (1 | -1)[] = [];
   let igual = true;
   E.forEach((e, i) => {
-    const c = masCerca(cs[i].ahora, e.p)!, ok = puntaCumple(e, c); if (!ok) igual = false;
+    const c = masCerca(cs[i].ahora, e.p)!, ok = puntaCumple(e, c, cs[i].g2); if (!ok) igual = false;
     const x = ok || tocada ? c : cs[i].nuevo; con.push(x);
     s.push(sg(po(ok || tocada ? dirC(x) : dirC(cs[i].viejo), e.u)) as 1 | -1);
   });
   if (igual) return { v, con };
-  const c0 = leerLibre(v, con[0], con[1]); if (!c0) return null;
+  const c0 = leerLibre(v, con[0], con[1], [!!cs[0].g2, !!cs[1].g2]); if (!c0) return null;
   const D0 = H(me(E[1].p, E[0].p)) || 1, D1 = H(me(con[1].p, con[0].p)); if (D1 < 0.1) return null;
   const f = D1 / D0, l = (x: number) => Math.max(MANIJA_MIN, x * f), dA = me(con[0].p, E[0].p), dB = me(con[1].p, E[1].p);
   // los puntos libres acompañan a las puntas, en proporción a lo que tienen más cerca (si se movió la pieza, ya están en su lugar)
   const pts = [E[0].p, ...c0.m.map(q => q.p), E[1].p], ac = [0]; for (let i = 1; i < pts.length; i++) ac.push(ac[i - 1] + H(me(pts[i], pts[i - 1])));
-  const c: CurvaLibre = { a: { c: con[0], s: s[0], l: tocada ? c0.a.l : l(c0.a.l) }, b: { c: con[1], s: s[1], l: tocada ? c0.b.l : l(c0.b.l) }, m: tocada ? c0.m : c0.m.map((q, i) => { const w = ac[i + 1] / (ac[ac.length - 1] || 1); return { ...q, p: { x: q.p.x + dA.x * (1 - w) + dB.x * w, y: q.p.y + dA.y * (1 - w) + dB.y * w } }; }) };
+  const c: CurvaLibre = { a: { ...c0.a, c: con[0], s: s[0], l: tocada ? c0.a.l : l(c0.a.l) }, b: { ...c0.b, c: con[1], s: s[1], l: tocada ? c0.b.l : l(c0.b.l) }, m: tocada ? c0.m : c0.m.map((q, i) => { const w = ac[i + 1] / (ac[ac.length - 1] || 1); return { ...q, p: { x: q.p.x + dA.x * (1 - w) + dB.x * w, y: q.p.y + dA.y * (1 - w) + dB.y * w } }; }) };
   return { v: verticesDe(c), con };
 }
+
+// ---------------------------------------------------------------- cónica
+const adelante = (a: P, u: P, b: P) => po(me(b, a), u) > 1e-3;
+/** «x»: el contacto de ahora y el de antes en cada punta (null: punto suelto) */
+function rehacerConica(v: Vertice[], cs: ({ viejo: Contacto; nuevo: Contacto; ahora: Curva[] } | null)[], tocada: boolean): { v: Vertice[]; con: (Contacto | null)[] } | null {
+  const c0 = leerConica(v); if (!c0) return null;
+  const E = puntas(v), con: (Contacto | null)[] = [], q: { p: P; u: P | null }[] = []; let igual = true;
+  E.forEach((e, i) => {
+    const x = cs[i]; if (!x) { con.push(null); q.push({ p: e.p, u: null }); return; }
+    const c = masCerca(x.ahora, e.p)!, ok = puntaCumple(e, c); if (!ok) igual = false;
+    const k = ok || tocada ? c : x.nuevo, s = sg(po(ok || tocada ? dirC(k) : dirC(x.viejo), e.u)), d = dirC(k); con.push(k); q.push({ p: k.p, u: { x: d.x * s, y: d.y * s } });
+  });
+  if (igual) return { v, con };
+  const [A, B] = q, f = H(me(B.p, A.p)) / (H(me(c0.b, c0.a)) || 1); let V: P | null;
+  if (A.u && B.u) { V = corteTangentes(A.p, A.u, B.p, B.u); if (V && !(adelante(A.p, A.u, V) && adelante(V, B.u, B.p))) V = null; }
+  else { const k = A.u ? H(me(c0.v, c0.a)) * f : -H(me(c0.b, c0.v)) * f, z = A.u ? A : B; V = { x: z.p.x + z.u!.x * k, y: z.p.y + z.u!.y * k }; }
+  const c: Conica | null = V && { ...c0, a: A.p, b: B.p, v: V }; return c && !problemaConica(c) ? { v: conicaV(c), con } : null;
+}
+// ---------------------------------------------------------------- correa, inscripto y circunscripto
+const conA = (t: Tangencia) => t.cs.filter((c): c is Extract<CondTangencia, { k: 'abraza' | 'esquiva' }> => c.k === 'abraza' || c.k === 'esquiva');
+export function hacerAbrazo(t: Pick<Tangencia, 'que' | 'cs' | 'sep'>, curvas: (el: string) => Curva[]): Hecho | { error: string } {
+  if (!esAbrazo(t.que)) return { error: '' };
+  const cs = conA(t as Tangencia), ab = cs.filter(c => c.k === 'abraza'), sep = t.sep ?? 0;
+  if (t.que !== 'inscripto') return abrazar(t.que, sep, [...new Set(ab.map(c => elementoDe(c.a)))].flatMap(curvas));
+  const l = ab[0] && lazos(curvas(elementoDe(ab[0].a))).find(x => x.id === lazoDe(ab[0].a)); if (!l) return { error: 'El contorno ya no está cerrado.' };
+  return abrazar('inscripto', sep, l.curvas, [...new Set(cs.filter(c => c.k === 'esquiva').map(c => elementoDe(c.a)))].flatMap(e => lazos(curvas(e)).slice(0, 1).map(x => x.tramos)));
+}
+/** la pieza, con la forma recién calculada */
+const piezaHecha = (z: Pieza, h: Hecho): Pieza | null => ('guia' in z ? (h.circ && z.guia.t === 'circulo' ? { guia: { ...z.guia, c: r4p(h.circ.c), r: r4(h.circ.r) } } : null) : { forma: { v: h.v, cerrado: true } });
+const iguales = (x: Pieza, y: Pieza): boolean => {
+  if ('guia' in x || 'guia' in y) return 'guia' in x && 'guia' in y && x.guia.t === 'circulo' && y.guia.t === 'circulo' && H(me(x.guia.c, y.guia.c)) < 2e-4 && Math.abs(x.guia.r - y.guia.r) < 2e-4;
+  const a = x.forma.v, b = y.forma.v, cerca = (p?: P, q?: P) => (!p && !q) || (!!p && !!q && H(me(p, q)) < 2e-4); return a.length === b.length && a.every((q, i) => cerca(q, b[i]) && cerca(q.c1, b[i].c1) && cerca(q.c2, b[i].c2) && Math.abs((q.b ?? 0) - (b[i].b ?? 0)) < 1e-4);
+};
 
 // ---------------------------------------------------------------- atar y soltar
 const nombreElemento = (p: Proyecto, el: string): string => { const [k, id] = el.split(':'); return k === 'losa' ? 'la losa' : k === 'carp' ? 'la carpintería' : k === 'm' ? `el muro ${id}` : k === 'g' ? `la guía ${id}` : k === 'h' ? `el hueco ${p.huecosLosa?.find(h => h.id === id)?.nombre ?? id}` : `«${p.caminos?.find(c => c.id === id)?.nombre || id}»`; };
@@ -192,17 +234,17 @@ export const nombrePieza = (p: Proyecto, z: PiezaTangente) => (z.t === 'muro' ? 
 const apoyos = (t: Tangencia) => [...new Set(t.cs.flatMap(c => ('a' in c && c.a ? [elementoDe(c.a)] : [])))];
 const a = (n: string) => (n.startsWith('el ') ? `al ${n.slice(3)}` : `a ${n}`);
 /** «la losa y a «Camino 1»», para decir a qué sigue */
-export const sigueA = (p: Proyecto, t: Tangencia) => apoyos(t).map(e => a(nombreElemento(p, e))).join(' y ');
+export const sigueA = (p: Proyecto, t: Tangencia) => { const v = apoyos({ ...t, cs: t.cs.filter(c => c.k !== 'esquiva') }); return v.length > 3 ? `a ${v.length} formas` : v.map(e => a(nombreElemento(p, e))).join(' y '); };
 export const tangenciaDe = (p: Proyecto, z: PiezaTangente) => p.tangencias?.find(t => t.pieza.t === z.t && t.pieza.id === z.id);
 export function soltar(p: Proyecto, z: PiezaTangente) { p.tangencias = (p.tangencias ?? []).filter(t => !(t.pieza.t === z.t && t.pieza.id === z.id)); if (!p.tangencias.length) delete p.tangencias; }
 /** la pieza queda siguiendo a sus curvas. Devuelve por qué no se pudo (una da la vuelta: la curva de apoyo ya la sigue a ella) */
-export function atar(p: Proyecto, nivel: number, z: PiezaTangente, que: Tangencia['que'], cs: CondTangencia[], fuera = false): string | null {
+export function atar(p: Proyecto, nivel: number, z: PiezaTangente, que: Tangencia['que'], cs: CondTangencia[], fuera = false, sep?: number): string | null {
   soltar(p, z);
-  const n = p.niveles[nivel], t: Tangencia = { id: '', pieza: z, que, cota: n?.cota ?? 0, nivel: n?.nombre ?? '', cs: cs.map(c => ('en' in c && c.en ? { ...c, en: r4p(c.en) } : c)), ...(fuera ? { fuera } : {}) };
+  const n = p.niveles[nivel], t: Tangencia = { id: '', pieza: z, que, cota: n?.cota ?? 0, nivel: n?.nombre ?? '', cs: cs.map(c => ('en' in c && c.en ? { ...c, en: r4p(c.en) } : c)), ...(fuera ? { fuera } : {}), ...(sep ? { sep } : {}) };
   if (!apoyos(t).length) return null;
   const yo = elementoPieza(z), vistos = new Set<string>(), sigue = (e: string): boolean => { if (e === yo) return true; if (vistos.has(e)) return false; vistos.add(e); return (p.tangencias ?? []).some(x => elementoPieza(x.pieza) === e && apoyos(x).some(sigue)); };
   if (apoyos(t).some(sigue)) return 'una de esas curvas ya la sigue a ella';
-  if (que !== 'libre') {
+  if (que === 'recta' || que === 'circulo') {
     const pz = piezaDe(p, z), g = pz && geoDe(pz); if (!g) return 'la forma no es una recta ni un arco';
     t.lados = ladosDe(g, t.cs.map(c => ({ c, con: 'a' in c && c.a && c.en ? masCerca(curvasDe(p, t, elementoDe(c.a)).filter(x => x.id === c.a), c.en) ?? undefined : undefined })));
   }
@@ -213,8 +255,8 @@ export function atar(p: Proyecto, nivel: number, z: PiezaTangente, que: Tangenci
 /** ¿los datos leídos de un archivo están completos? */
 export function tangenciaSana(t: Tangencia): boolean {
   const n = (x: unknown) => typeof x === 'number' && isFinite(x), pt = (q?: P) => !!q && n(q.x) && n(q.y), en = (c: { a?: string; en?: P }) => typeof c.a === 'string' && pt(c.en);
-  return !!t && typeof t.id === 'string' && !!t.pieza && ['camino', 'muro', 'guia'].includes(t.pieza.t) && typeof t.pieza.id === 'string' && ['recta', 'circulo', 'libre'].includes(t.que) && n(t.cota) && Array.isArray(t.cs)
-    && t.cs.every(c => !!c && (c.k === 'punto' ? pt(c.p) : c.k === 'radio' ? n(c.r) : c.k === 'direccion' ? n(c.ang) && (!c.a || en(c)) : (c.k === 'tangente' || c.k === 'contacto') && en(c)));
+  return !!t && typeof t.id === 'string' && !!t.pieza && ['camino', 'muro', 'guia'].includes(t.pieza.t) && typeof t.pieza.id === 'string' && ['recta', 'circulo', 'libre', 'conica', 'correa', 'inscripto', 'circunscripto'].includes(t.que) && n(t.cota) && (t.sep === undefined || n(t.sep)) && Array.isArray(t.cs)
+    && t.cs.every(c => !!c && (c.k === 'punto' ? pt(c.p) : c.k === 'radio' ? n(c.r) : c.k === 'direccion' ? n(c.ang) && (!c.a || en(c)) : ['tangente', 'contacto', 'abraza', 'esquiva'].includes(c.k) && en(c)));
 }
 /** cambió el nombre de un muro */
 export function renombrarMuroTangencias(p: Proyecto, muro: (id: string) => string) {
@@ -251,8 +293,6 @@ export function mantenerTangencias(previo: Proyecto, p: Proyecto): Seguidas {
     if (viejas.get(t.id) !== JSON.stringify(t)) continue;           // recién puesta o corregida desde la carta
     const tocada = tocadas.has(t.id), enNivel = `${t.cota}|${t.nivel}|`;
     const curvas = (e: string) => { let x = mem.get(enNivel + e); if (!x) { const antes = curvasDe(previo, t, e), ahora = curvasDe(p, t, e); x = { antes, ahora, igual: JSON.stringify(antes) === JSON.stringify(ahora) }; mem.set(enNivel + e, x); } return x; };
-    if (apoyos(t).some(e => !curvas(e).ahora.length)) { fuera.add(t.id); r.sueltas.push(quien); continue; }
-    if (!tocada && apoyos(t).every(e => curvas(e).igual)) continue;
     const m = t.pieza.t === 'muro' ? p.muros.find(x => x.id === t.pieza.id) : undefined, trabado = !!m && (muroBloqueado(p, m) || muroFijo(p, m));
     const lleva = (c: { a: string; en: P }) => { const q = curvas(elementoDe(c.a)); return llevar(c.a, c.en, q.antes, q.ahora); };
     const hecho = (n: Pieza | null, cs: CondTangencia[]) => {
@@ -260,12 +300,28 @@ export function mantenerTangencias(previo: Proyecto, p: Proyecto): Seguidas {
       // no se pudo: los contactos siguen a su curva, para retomar cuando se pueda
       t.cs = t.cs.map(c => { const q = 'a' in c && c.a && c.en ? lleva(c as { a: string; en: P }) : null; return q ? { ...c, a: q.nuevo.curva.id, en: r4p(q.nuevo.p) } as CondTangencia : c; }); r.no.push(quien);
     };
+    if (esAbrazo(t.que)) {
+      if (!tocada && apoyos(t).every(e => curvas(e).igual)) continue;
+      const cs = conA(t).filter(c => curvas(elementoDe(c.a)).ahora.length); if (!cs.some(c => c.k === 'abraza')) { fuera.add(t.id); r.sueltas.push(quien); continue; }
+      t.cs = cs; const h = hacerAbrazo(t, e => curvas(e).ahora), n = 'error' in h ? null : piezaHecha(z0, h); if (n && iguales(z0, n)) continue;
+      hecho(n, cs); continue;
+    }
+    if (apoyos(t).some(e => !curvas(e).ahora.length)) { fuera.add(t.id); r.sueltas.push(quien); continue; }
+    if (!tocada && apoyos(t).every(e => curvas(e).igual)) continue;
+    if (t.que === 'conica') {
+      const forma = 'forma' in z0 ? z0.forma : null; if (!forma || forma.cerrado || t.cs.length !== 2 || !leerConica(forma.v)) { fuera.add(t.id); r.sueltas.push(quien); continue; }
+      const E = puntas(forma.v), n = rehacerConica(forma.v, t.cs.map(c => { const x = 'a' in c && c.a && c.en ? lleva(c as { a: string; en: P }) : null; return x && { ...x, ahora: curvas(elementoDe((c as { a: string }).a)).ahora }; }), tocada);
+      const cs = n ? t.cs.map((_, i): CondTangencia => { const k = n.con[i]; return k ? { k: 'tangente', a: k.curva.id, en: r4p(k.p) } : { k: 'punto', p: r4p(E[i].p) }; }) : t.cs;
+      if (n && n.v === forma.v) { t.cs = cs; continue; }
+      hecho(n && { forma: { v: n.v, cerrado: false } }, cs); continue;
+    }
     if (t.que === 'libre') {
       const forma = 'forma' in z0 ? z0.forma : null, ll = t.cs.map(c => ('a' in c && c.a && c.en ? lleva(c as { a: string; en: P }) : null));
       if (!forma || forma.cerrado || forma.v.length < 2 || !forma.v.slice(0, -1).every(q => q.c1 && q.c2) || ll.length !== 2 || !ll[0] || !ll[1]) { fuera.add(t.id); r.sueltas.push(quien); continue; }
-      const n = rehacerLibre(forma.v, ll.map((x, i) => ({ ...x!, ahora: curvas(elementoDe((t.cs[i] as { a: string }).a)).ahora })), tocada);
-      if (n && n.v === forma.v) { t.cs = n.con.map(c => ({ k: 'tangente', a: c.curva.id, en: r4p(c.p) })); continue; }
-      hecho(n && { forma: { v: n.v, cerrado: false } }, n ? n.con.map(c => ({ k: 'tangente', a: c.curva.id, en: r4p(c.p) })) : t.cs); continue;
+      const n = rehacerLibre(forma.v, ll.map((x, i) => ({ ...x!, ahora: curvas(elementoDe((t.cs[i] as { a: string }).a)).ahora, g2: (t.cs[i] as { g2?: boolean }).g2 })), tocada);
+      const cond = (con: Contacto[]): CondTangencia[] => con.map((c, i) => ({ ...(t.cs[i] as { k: 'tangente'; a: string; en: P }), a: c.curva.id, en: r4p(c.p) }));
+      if (n && n.v === forma.v) { t.cs = cond(n.con); continue; }
+      hecho(n && { forma: { v: n.v, cerrado: false } }, n ? cond(n.con) : t.cs); continue;
     }
     const g = geoDe(z0), g0 = (() => { const x = piezaDe(previo, t.pieza); return x && geoDe(x); })();
     if (!g || g.t !== t.que) { fuera.add(t.id); r.sueltas.push(quien); continue; }
@@ -288,14 +344,16 @@ export function mantenerTangencias(previo: Proyecto, p: Proyecto): Seguidas {
 export function tangenciasRotas(p: Proyecto): Tangencia[] {
   return (p.tangencias ?? []).filter(t => {
     const z = piezaDe(p, t.pieza); if (!z) return false;
+    if (esAbrazo(t.que)) { const h = hacerAbrazo(t, e => curvasDe(p, t, e)), n = 'error' in h ? null : piezaHecha(z, h); return !n || !iguales(z, n); }
     const cs = t.cs.map((c): CC => ({ c, con: 'a' in c && c.a && c.en ? masCerca(curvasDe(p, t, elementoDe(c.a)), c.en) ?? undefined : undefined }));
-    if (t.que === 'libre') { if (!('forma' in z) || z.forma.v.length < 2) return true; const E = puntas(z.forma.v); return !cs.every((x, i) => !!x.con && puntaCumple(E[i], masCercano(x.con.curva, E[i].p))); }
+    if (t.que === 'conica') { if (!('forma' in z) || z.forma.v.length < 2) return true; const E = puntas(z.forma.v); return !cs.every((x, i) => x.c.k === 'punto' || (!!x.con && puntaCumple(E[i], masCercano(x.con.curva, E[i].p)))); }
+    if (t.que === 'libre') { if (!('forma' in z) || z.forma.v.length < 2) return true; const E = puntas(z.forma.v); return !cs.every((x, i) => !!x.con && puntaCumple(E[i], masCercano(x.con.curva, E[i].p), (x.c as { g2?: boolean }).g2)); }
     const g = geoDe(z); return !g || !cumple(g, cs);
   });
 }
 /** el texto para el cartel, o vacío */
 export function textoSeguidas(r: Seguidas): string {
   const y = (v: string[]) => (v.length > 4 ? `${v.length} piezas` : v.length > 1 ? `${v.slice(0, -1).join(', ')} y ${v[v.length - 1]}` : v[0]), s = (v: string[], uno: string, mas: string) => (v.length ? [`${y(v)} ${v.length > 1 ? mas : uno}`] : []);
-  return [...s(r.siguieron, 'se acomodó y sigue tangente.', 'se acomodaron y siguen tangentes.'), ...s(r.volvieron, 'volvió a quedar tangente a sus curvas. Para moverla libre, soltala en «Tangentes».', 'volvieron a quedar tangentes a sus curvas. Para moverlas libres, soltalas en «Tangentes».'),
-    ...s(r.no, 'ya no puede ser tangente y quedó donde estaba.', 'ya no pueden ser tangentes y quedaron donde estaban.'), ...s(r.sueltas, 'dejó de seguir a sus curvas.', 'dejaron de seguir a sus curvas.')].join(' ');
+  return [...s(r.siguieron, 'se acomodó y sigue a sus curvas.', 'se acomodaron y siguen a sus curvas.'), ...s(r.volvieron, 'volvió a sus curvas. Para moverla libre, soltala en «Tangentes».', 'volvieron a sus curvas. Para moverlas libres, soltalas en «Tangentes».'),
+    ...s(r.no, 'ya no puede seguir a sus curvas y quedó donde estaba.', 'ya no pueden seguir a sus curvas y quedaron donde estaban.'), ...s(r.sueltas, 'dejó de seguir a sus curvas.', 'dejaron de seguir a sus curvas.')].join(' ');
 }

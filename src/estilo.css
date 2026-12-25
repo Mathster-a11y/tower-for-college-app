@@ -1194,12 +1194,14 @@ button.peligro { color: var(--mal); }
 .colocar-panel .col-nota { margin: 2px 0; color: var(--ink2); font-size: 11.5px; }
 .colocar-panel .col-seg { display: flex; } .colocar-panel .col-seg button { flex: 1; }
 .colocar-panel select { max-width: 100%; font-size: 12px; }
-.tangentes-panel .seg { display: flex; margin: 4px 0; } .tangentes-panel .seg button { flex: 1; white-space: nowrap; padding: 3px 4px; } .tangentes-panel .tg-que button { font-size: 13px; min-height: 30px; }
+.tangentes-panel .seg { display: flex; margin: 4px 0; } .tangentes-panel .seg button { flex: 1; white-space: nowrap; padding: 3px 4px; } .tangentes-panel .tg-que { display: grid; grid-template-columns: repeat(3, 1fr); } .tangentes-panel .tg-que button { font-size: 13px; min-height: 30px; }
 .tg-cuenta { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; margin: 5px 0 2px; } .tg-cuenta.listo { color: var(--ok); } .tg-cuenta.nada { color: var(--revisar); }
 .tg-pips { display: inline-flex; gap: 4px; } .tg-pips i { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid currentColor; } .tg-pips i.lleno { background: currentColor; }
 .tg-lista { list-style: none; margin: 2px 0; padding: 0; font-size: 12px; } .tg-lista li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--hair); } .tg-lista li span { flex: 1; }
 .colocar-panel .tg-sacar { border: 0; background: none; min-width: 26px; } .tg-sols { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .tangentes-panel .tg-sols button { min-width: 28px; font-weight: 700; }
 .tangentes-panel .tg-seguir { display: flex; justify-content: flex-start; gap: 6px; margin: 4px 0; } .tg-lista .tg-ver { flex: 1; text-align: left; border: 0; background: none; padding: 4px 2px; min-height: 28px; font-size: 12px; white-space: normal; } .tangentes-panel .tg-lista .tg-ver[aria-pressed="true"] { font-weight: 700; background: none; color: var(--tg); } .colocar-panel .tg-soltar { font-size: 12px; min-height: 26px; padding: 2px 7px; }
+.tangentes-panel .tg-sub { display: grid; grid-template-columns: 1fr 1fr; } .tangentes-panel .tg-queda5 { display: grid; grid-template-columns: repeat(3, 1fr); } .tangentes-panel .tg-ancho { display: flex; margin: 4px 0; }
+.tangentes-panel .tg-rango { flex: 1; min-width: 90px; }
 .tangentes-panel .tg-punta { flex: 1 1 100%; font-size: 12px; }
 .tangentes-panel .tg-no { opacity: .5; } .tangentes-panel .tg-aviso { color: var(--revisar); } .tangentes-panel .tg-poner:not(:disabled) { background: var(--accent); color: var(--sobre-acento); border-color: var(--accent); font-weight: 600; }
 .colocar-panel .col-lista { display: flex; flex-direction: column; gap: 2px; }
@@ -1258,6 +1260,9 @@ button.peligro { color: var(--mal); }
 .planta .tg-num-txt { font: 700 13px var(--fuente); fill: var(--ink); } .planta .tg-num-txt.elegida { fill: #fff; }
 .planta .tg-manija-lin { stroke: var(--tg); stroke-width: 1.2; stroke-dasharray: 4 3; } .planta .tg-manija { fill: var(--window, #fff); stroke: var(--tg); stroke-width: 2; }
 .planta .tg-medio { fill: var(--window, #fff); stroke: var(--tg); stroke-width: 2; } .planta .tg-medio.sel { fill: var(--tg); } .planta .capa-tangentes .sobre:not(.tg-curva) { stroke-width: 3.4; }
+.planta .tg-peine, .planta .tg-peine-borde { fill: none; stroke: var(--serie-3); stroke-width: 1; opacity: .55; } .planta .tg-peine-borde { stroke-width: 1.8; opacity: 1; } .planta .tg-peine.tenue { opacity: .3; } .planta .tg-peine-borde.tenue { opacity: .6; }
+.planta .tg-union { fill: var(--window, #fff); stroke: var(--ink2); stroke-width: 1.6; } .planta .tg-union.si { fill: var(--serie-3); stroke: var(--window, #fff); }
+.planta .tg-poligono { fill: none; stroke: var(--ink2); stroke-width: 1.1; stroke-dasharray: 5 4; } .planta .tg-centro { fill: none; stroke: var(--tg); stroke-width: 1.4; }
 .planta .tg-borde-nuevo { fill: color-mix(in srgb, var(--tg) 10%, transparent); stroke: var(--tg); stroke-width: 1.4; }
 .planta .tg-medida { font: 600 12px var(--fuente); fill: var(--ink); paint-order: stroke; stroke: var(--window, #fff); stroke-width: 3.5px; }
 .planta .globo-eje { fill: var(--window, #fff); stroke: #b0412e; stroke-width: 1.1; }

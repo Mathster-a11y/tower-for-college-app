@@ -8,7 +8,7 @@
 const { chromium } = require('playwright');
 const D = require('path').join(require('os').tmpdir(), 'revision_punteros_');
 const SOLO = process.argv[2];
-const PARTE = process.argv[3];   // 'nuevas' (curva, puertas en curvas, formas, ejes radiales) o 'resto'; sin nada, todo
+const PARTE = process.argv[3];   // 'nuevas' (curva, puertas en curvas, formas, ejes radiales), 'contornos' (misma curvatura, suavizar, correa, por tangentes, círculos, cónicas) o 'resto'; sin nada, todo
 const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
 (async () => {
   const b = await chromium.launch();
@@ -49,20 +49,22 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
 
   for (const tipo of ['mouse', 'pen', 'touch']) {
     if (SOLO && SOLO !== tipo) continue;
+    const herr = async (t) => { const s = `.herr-planta button:has(.tx:text-is("${t}"))`; if ((await pg.locator(s).getAttribute('aria-pressed')) !== 'true') await boton(tipo, s); await espera(300); };
+    const enCarta = async (t, raiz = '#lienzo') => boton(tipo, `${raiz} button:visible:text-is("${t}")`);
+    // metros de la planta a píxeles, con dos muros conocidos del ejemplo
+    const aPx = async (x, y) => pg.evaluate(async ([x, y]) => {
+      const { estado } = await import('/src/ui/estado.ts');
+      const cs = estado.proyecto.muros.filter(m => ['M1', 'M2'].includes(m.id)).map(m => { const r = document.querySelector(`[data-muro="${m.id}"] polygon, [data-muro="${m.id}"] rect`).getBoundingClientRect(); return { m, x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+      const m2 = cs.find(c => c.m.id === 'M2'), r2 = document.querySelector('[data-muro="M2"] polygon, [data-muro="M2"] rect').getBoundingClientRect(), k = Math.max(r2.width, r2.height) / m2.m.largo;
+      return [m2.x + (x - m2.m.x) * k, m2.y - (y - m2.m.y) * k];
+    }, [x, y]);
+    const tocar = async (x, y) => { await espera(420); await toque(tipo, await aPx(x, y)); };   // (la espera: que no sea un doble toque)
+    const arrastra = async (sel, k, dx, dy) => { const c = await pg.locator(sel).nth(k).boundingBox(), p = [c.x + c.width / 2, c.y + c.height / 2]; await gesto(tipo, [p, [p[0] + dx, p[1] + dy]]); };
+    const forma = () => pg.evaluate(() => [...document.querySelectorAll('.tg-sol.elegida')].map(e => e.getAttribute('d')).join(' '));
     // 0 · herramientas nuevas: estirar un muro, muro por puntos con una puerta, restar una forma, ejes radiales y zona común
-    if (PARTE !== 'resto') {
+    if (!PARTE || PARTE === 'nuevas') {
     await inicio();
     const nuevas = async () => {
-      const herr = async (t) => { const s = `.herr-planta button:has(.tx:text-is("${t}"))`; if ((await pg.locator(s).getAttribute('aria-pressed')) !== 'true') await boton(tipo, s); await espera(300); };
-      const enCarta = async (t, raiz = '#lienzo') => boton(tipo, `${raiz} button:visible:text-is("${t}")`);
-      // metros de la planta a píxeles, con dos muros conocidos del ejemplo
-      const aPx = async (x, y) => pg.evaluate(async ([x, y]) => {
-        const { estado } = await import('/src/ui/estado.ts');
-        const cs = estado.proyecto.muros.filter(m => ['M1', 'M2'].includes(m.id)).map(m => { const r = document.querySelector(`[data-muro="${m.id}"] polygon, [data-muro="${m.id}"] rect`).getBoundingClientRect(); return { m, x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
-        const m2 = cs.find(c => c.m.id === 'M2'), r2 = document.querySelector('[data-muro="M2"] polygon, [data-muro="M2"] rect').getBoundingClientRect(), k = Math.max(r2.width, r2.height) / m2.m.largo;
-        return [m2.x + (x - m2.m.x) * k, m2.y - (y - m2.m.y) * k];
-      }, [x, y]);
-      const tocar = async (x, y) => { await espera(420); await toque(tipo, await aPx(x, y)); };   // (la espera: que no sea un doble toque)
       // estirar
       const m = await est(e => { const m = e.proyecto.muros.find(m => m.id === 'M1'); return { dir: m.dir, x: m.x, y: m.y, largo: m.largo }; });
       await tocar(m.x, m.y); await espera(700);
@@ -156,8 +158,6 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       await pg.screenshot({ path: D + tipo + '_tangentes.png' });
       // curva libre: sale de un círculo, llega al otro y no pierde la tangencia al correr una manija y una punta
       const falla = () => est(e => { const v = e.proyecto.caminos.at(-1)?.v; if (!v || !v[0].c1) return 9; const n = v.length - 1, f = (p, q, c, r) => Math.max(Math.abs(Math.hypot(p.x - c[0], p.y - c[1]) - r), Math.abs(((q.x - p.x) * (p.x - c[0]) + (q.y - p.y) * (p.y - c[1])) / (Math.hypot(q.x - p.x, q.y - p.y) * r))); return Math.max(f(v[0], v[0].c1, [-4, 5], 1.2), f(v[n], v[n - 1].c2, [3, 5], 1.8)); });
-      const arrastra = async (sel, k, dx, dy) => { const c = await pg.locator(sel).nth(k).boundingBox(), p = [c.x + c.width / 2, c.y + c.height / 2]; await gesto(tipo, [p, [p[0] + dx, p[1] + dy]]); };
-      const forma = () => pg.evaluate(() => [...document.querySelectorAll('.tg-sol.elegida')].map(e => e.getAttribute('d')).join(' '));
       await enCarta('Curva libre', '.tangentes-panel'); await tocar(-4, 6.2); await tocar(3, 3.2); await espera(300);
       const f0 = await forma();
       if (tipo === 'touch') {   // dos dedos en medio de un arrastre: la curva queda como estaba
@@ -206,7 +206,52 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
     };
     await nuevas().catch(e => anota(tipo, 'herramientas nuevas', false, String(e.message).split('\n')[0]));
     }
-    if (PARTE === 'nuevas') { await pg.screenshot({ path: D + tipo + '.png' }); continue; }
+    // 0b · la segunda mitad de la carta «Tangentes»
+    if (!PARTE || PARTE === 'contornos') {
+      await inicio();
+      const TG = '.tangentes-panel', leer = (f, ...a) => pg.evaluate(async ([src, a]) => { const [{ estado }, t, c, k, s, u] = await Promise.all([import('/src/ui/estado.ts'), import('/src/engine/tangencias.ts'), import('/src/engine/contornosTg.ts'), import('/src/engine/conicas.ts'), import('/src/engine/seguirTangencias.ts'), import('/src/engine/suavizar.ts')]); return new Function('m', 'a', 'return (' + src + ')(m, ...a)')({ p: estado.proyecto, ...t, ...c, ...k, ...s, ...u }, a); }, [f.toString(), a]);
+      const sanas = () => leer(m => m.tangenciasRotas(m.p).length === 0);
+      const seis = async () => {
+        await pg.evaluate(async () => { const { estado } = await import('/src/ui/estado.ts'); estado.cambiar(p => { p.guias = [{ id: 'L1', t: 'circulo', c: { x: -4, y: 5 }, r: 1.2 }, { id: 'L2', t: 'circulo', c: { x: 3, y: 5 }, r: 1.8 }]; p.caminos = []; }); });
+        await boton(tipo, '#lienzo button[title^="Ayudas para dibujar"]'); await boton(tipo, '#lienzo button:visible:text-is("Tangentes")'); await espera(300);
+        // misma curvatura en las dos puntas
+        await enCarta('Curva libre', TG); await tocar(-4, 6.2); await tocar(3, 3.2); await espera(300);
+        await boton(tipo, `${TG} button:text-is("misma curvatura")`); await boton(tipo, `${TG} button:text-is("misma curvatura") >> nth=1`); await espera(200); await pg.screenshot({ path: D + tipo + '_misma_curvatura.png' }); await enCarta('Guardar', TG); await espera(300);
+        const k = await leer(m => { const T = m.tramosDeContorno(m.p.caminos.at(-1).v, false); return [Math.abs(m.curvaturaTramo(T[0], 0)), Math.abs(m.curvaturaTramo(T.at(-1), 1)), m.p.tangencias.at(-1).cs.filter(c => c.g2).length]; });
+        anota(tipo, 'curva libre con la misma curvatura', Math.abs(k[0] - 1 / 1.2) < 0.01 && Math.abs(k[1] - 1 / 1.8) < 0.01 && k[2] === 2, `radios ${(1 / k[0]).toFixed(3)} y ${(1 / k[1]).toFixed(3)}`);
+        // correa de los dos círculos, con separación
+        await enCarta('Contorno', TG); await enCarta('Correa', TG); await tocar(-5.2, 5); await tocar(4.8, 5); await espera(300);
+        await pg.locator(`${TG} input[type=text]`).first().fill('0,3'); await pg.keyboard.press('Tab'); await espera(200); await pg.screenshot({ path: D + tipo + '_correa.png' }); await enCarta('Guardar', TG); await espera(300);
+        const co = () => leer(m => { const v = m.p.caminos.at(-1).v, g = m.p.guias; return [v.length, Math.max(...v.map(q => Math.min(...g.slice(0, 2).map(z => Math.abs(Math.hypot(q.x - z.c.x, q.y - z.c.y) - z.r - 0.3)))))]; }), c1 = await co();
+        anota(tipo, 'correa con separación', c1[0] >= 4 && c1[1] < 2e-3 && await sanas(), `${c1[0]} vértices, se aparta ${c1[1].toExponential(1)}`);
+        // se corre una de las formas: la correa y la curva la siguen
+        await enCarta('Contorno', TG); await espera(500); const bo = await aPx(4.8, 5); await gesto(tipo, [bo, [bo[0] + 40, bo[1] + 15]]); await espera(400);
+        const c2 = await co(), x2 = await leer(m => m.p.guias[1].c.x); anota(tipo, 'la correa sigue a la forma que se corrió', x2 > 3.2 && c2[1] < 2e-3 && await sanas(), `la guía fue a x ${x2}`); await pg.keyboard.press('Control+z'); await espera(300);
+        // circunscripto a los dos círculos e inscripto en la losa
+        const limpia = async () => { await pg.evaluate(async () => { const { estado } = await import('/src/ui/estado.ts'); estado.cambiar(p => { p.caminos = []; p.tangencias = []; p.guias = p.guias.slice(0, 2); }); }); await espera(300); };
+        await limpia(); await enCarta('Contorno', TG); await enCarta('Circunscripto', TG); await tocar(-4, 6.2); await tocar(3, 6.8); await enCarta('Guardar', TG); await espera(300);
+        const ci = await leer(m => m.p.guias.at(-1)); anota(tipo, 'círculo circunscripto', Math.abs(ci.r - 5) < 1e-3 && Math.abs(ci.c.y - 5) < 1e-3, `radio ${ci.r}`);
+        await enCarta('Inscripto', TG); await tocar(0.4, 4); await espera(200); await pg.screenshot({ path: D + tipo + '_inscripto.png' }); await enCarta('Guardar', TG); await espera(300);
+        const li = await leer(m => { const g = m.p.guias.at(-1), cu = m.curvasDePlanta(m.p, 0).filter(c => /^(losa|m:)/.test(c.id)); return [m.p.guias.length, g.r, Math.min(...cu.map(c => m.masCercano(c, g.c).d))]; });
+        anota(tipo, 'círculo inscripto sin pisar muros', li[0] === 4 && Math.abs(li[1] - li[2]) < 2e-3 && await sanas(), `radio ${li[1]}, distancia ${li[2].toFixed(4)}`);
+        // curva cerrada por tangentes: cuatro vértices, cerrar en el primero, correr uno
+        await enCarta('Por tangentes', TG); for (const [x, y] of [[-6, -2], [5, -3], [6, 3], [-5, 3], [-6, -2]]) await tocar(x, y); await espera(300);
+        const nV = await pg.locator('.tg-medio').count(), f0 = await forma(); await espera(420); await arrastra('.tg-medio', 1, 30, 25); await pg.screenshot({ path: D + tipo + '_por_tangentes.png' }); const f1 = await forma(); await enCarta('Camino', TG); await enCarta('Guardar', TG); await espera(300);
+        const pt = await leer(m => m.leerPorTangentes(m.p.caminos.at(-1).v)?.v.length ?? 0); anota(tipo, 'curva cerrada por tangentes, corrida', nV === 4 && pt === 4 && f0 !== f1, `${nV} vértices, se lee con ${pt}`);
+        await limpia();
+        // cónica tangente a los dos círculos, y catenaria a un punto suelto con la panza corrida
+        await enCarta('Cónica', TG); await tocar(-4, 6.2); await tocar(4.8, 5); await enCarta('Parábola', TG); await enCarta('Guardar', TG); await espera(300);
+        const pa = await leer(m => m.leerConica(m.p.caminos.at(-1).v)); await pg.screenshot({ path: D + tipo + '_parabola.png' }); anota(tipo, 'parábola tangente a dos círculos', pa?.rho === 0.5 && !pa.cat && await sanas(), pa ? `ρ ${pa.rho}` : 'no se lee'); await limpia();
+        await tocar(-5.2, 5); await tocar(-7, -4); await enCarta('Catenaria', TG); await espera(420); const g0 = await forma(); await arrastra('.tg-punto:not(.fijo)', 0, -25, 0); const g1 = await forma(); await pg.screenshot({ path: D + tipo + '_catenaria.png' }); await enCarta('Guardar', TG); await espera(300);
+        const ca = await leer(m => m.leerConica(m.p.caminos.at(-1).v)); anota(tipo, 'catenaria con la panza corrida', !!ca?.cat && g0 !== g1 && await sanas());
+        // suavizar un rectángulo redondeado
+        await pg.evaluate(async () => { const { estado } = await import('/src/ui/estado.ts'); const { rectangulo, empalme } = await import('/src/engine/contorno.ts'); let v = rectangulo(0, -3, 8, 5); for (const i of [3, 2, 1, 0]) v = empalme(v, i, 1.5); estado.cambiar(p => { p.tangencias = []; p.guias = []; p.caminos = [{ id: 'c1', nombre: 'Camino 1', cerrado: true, v }]; }); }); await espera(300);
+        const sa = () => leer(m => m.uniones(m.p.caminos[0].v, true).length), s0 = await sa(); await enCarta('Suavizar', TG); await tocar(0, -5.5); await espera(200); await pg.screenshot({ path: D + tipo + '_suavizar.png' }); await enCarta('Aplicar', TG); await espera(300);
+        const s1 = await sa(); anota(tipo, 'suavizar saca los saltos de curvatura', s0 === 8 && s1 === 0, `${s0} → ${s1}`);
+      };
+      await seis().catch(e => anota(tipo, 'contornos', false, String(e.message).split('\n')[0]));
+    }
+    if (PARTE === 'nuevas' || PARTE === 'contornos') { await pg.screenshot({ path: D + tipo + '.png' }); continue; }
     await inicio();
     // 1 · elegir un muro
     let c = await caja('[data-muro="M1"] polygon, [data-muro="M1"] rect');

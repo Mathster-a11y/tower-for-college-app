@@ -4,8 +4,10 @@
  *
  * Se juntan condiciones hasta que alcanzan: tocar una curva suma «tangente a…», tocar un lugar vacío suma «pasa por…», y
  * se puede escribir el radio o el ángulo. La carta cuenta cuántas faltan. Con la última salen todas las soluciones
- * numeradas: se toca una (o su número) y queda como guía, camino, muro o parte del borde. «Curva libre» está en
- * curvaLibre.ts; acá se le pasan los toques y se comparte la carta.
+ * numeradas: se toca una (o su número) y queda como guía, camino, muro o parte del borde.
+ *
+ * Las demás herramientas de la carta (curva libre, cónica, contorno, suavizar) son «modos» (modoTg.ts), cada una en su archivo: acá se les
+ * pasan los toques y se comparte la carta.
  */
 import { estado, fmt } from './estado';
 import type { Muro, Proyecto } from '../engine/modelo';
@@ -16,6 +18,10 @@ import { caminoDe, curvasDePlanta, faltan, masCercano, PIDE, porQueNo, puntoTram
 import type { ApiPlanta, Vista } from './colocar';
 import { opGuias } from './guias';
 import { montarLibre } from './curvaLibre';
+import { montarSuavizar } from './suavizar';
+import { montarConica } from './conica';
+import { montarContornos } from './contornosTg';
+import type { ModoTangentes } from './modoTg';
 import { opIman, ponerIman } from './imanTangente';
 import { atar, correr, elementoDe, mantenerTangencias, type CondTangencia, type PiezaTangente } from '../engine/seguirTangencias';
 import { casillaSeguir, enFoco, listaSeguidas, opSeguir, papel, ponerSeguir, sacarFoco } from './seguir';
@@ -30,6 +36,7 @@ export interface ApiTangentes extends ApiPlanta {
   ponerContorno: (que: 'losa' | 'carpinteria', v: Vertice[]) => void;
 }
 type Toca = 'auto' | 'punto' | 'contacto';
+type NombreModo = 'libre' | 'conica' | 'contorno' | 'suavizar';
 type Queda = 'guia' | 'entre' | 'entero' | 'muro' | 'borde';
 const num = (t: string) => { const v = parseFloat(t.replace(',', '.')); return isFinite(v) ? v : NaN; };
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -50,10 +57,12 @@ export function montarTangentes(api: ApiTangentes) {
   // ---------------------------------------------------------------- estado
   const falta = () => (fig ? faltan(fig, cs) : 0);
   const limpiar = () => { cs = []; sols = []; sobre = 0; otro = false; };
-  const poner = (f: Figura | 'libre' | null) => { sacarFoco(); fig = f === 'libre' ? null : f; libre.poner(f === 'libre'); limpiar(); cursor = null; api.activar(!!f); svg.classList.toggle('colocando', !!f); armar(); api.dibujar(); if (f) api.mensaje(instr()); };
-  const usando = () => !!fig || libre.activo();
-  const abrir = (f: Figura | 'libre' | null = null) => { abierto = true; panel.classList.remove('plegado'); document.dispatchEvent(new CustomEvent('torre:panel-planta', { detail: 'tangentes' })); poner(f); };
-  const cerrar = () => { if (!abierto && !usando()) return; abierto = false; fig = null; libre.poner(false); limpiar(); svg.classList.remove('colocando'); armar(); };
+  const esModo = (f: Figura | NombreModo | null): f is NombreModo => !!f && f in modos;
+  const poner = (f: Figura | NombreModo | null) => { sacarFoco(); fig = esModo(f) ? null : f; (Object.keys(modos) as NombreModo[]).forEach(k => { if (k === f || modos[k].activo()) modos[k].poner(k === f); }); limpiar(); cursor = null; api.activar(!!f); svg.classList.toggle('colocando', !!f); armar(); api.dibujar(); if (f) api.mensaje(instr()); };
+  const modo = (): ModoTangentes | null => Object.values(modos).find(m => m.activo()) ?? null;
+  const usando = () => !!fig || !!modo();
+  const abrir = (f: Figura | NombreModo | null = null) => { abierto = true; panel.classList.remove('plegado'); document.dispatchEvent(new CustomEvent('torre:panel-planta', { detail: 'tangentes' })); poner(f); };
+  const cerrar = () => { if (!abierto && !usando()) return; abierto = false; fig = null; modo()?.poner(false); limpiar(); svg.classList.remove('colocando'); armar(); };
   b.addEventListener('click', () => { if (abierto) { const usaba = usando(); cerrar(); if (usaba) api.activar(false); api.dibujar(); } else abrir(); });
   document.addEventListener('torre:panel-planta', ev => { if ((ev as CustomEvent).detail !== 'tangentes') cerrar(); });
 
@@ -65,7 +74,7 @@ export function montarTangentes(api: ApiTangentes) {
   let vieja = false, nivelDe = -1;
   const ponerAlDia = () => {
     const n = api.nivel(); if (!vieja && n === nivelDe) return;
-    vieja = false; nivelDe = n; if (libre.activo()) libre.ponerAlDia(curvas()); if (!cs.length) return;
+    vieja = false; nivelDe = n; modo()?.ponerAlDia(curvas()); if (!cs.length) return;
     const hay = new Map(curvas().map(c => [c.id, c])); let cambio = false;
     cs = cs.flatMap((c): Condicion[] => {
       const de = c.k === 'tangente' ? c.curva : c.k === 'contacto' ? c.c.curva : null; if (!de) return [c];
@@ -98,8 +107,8 @@ export function montarTangentes(api: ApiTangentes) {
   const texto = (c: Condicion): string => (c.k === 'tangente' ? `tangente ${a(c.curva.nombre)}` : c.k === 'punto' ? `pasa por (${fmt(c.p.x)}; ${fmt(c.p.y)})` : c.k === 'contacto' ? `toca ${a(c.c.curva.nombre)} justo en (${fmt(c.c.p.x)}; ${fmt(c.c.p.y)})` : c.k === 'radio' ? `radio ${fmt(c.r)} m` : c.nombre ? `paralela ${a(c.nombre)}` : `a ${fmt(c.ang, 1)}°`);
 
   const instr = (): string => {
-    if (libre.activo()) return libre.instr();
-    if (!fig) return 'Tangentes: elegí «Recta», «Círculo» o «Curva libre» en la carta y tocá la planta: una curva suma una tangencia; un lugar vacío, un punto por donde pasa.';
+    const m = modo(); if (m) return m.instr();
+    if (!fig) return 'Tangentes: elegí una herramienta de la carta y tocá la planta: con «Recta» o «Círculo», una curva suma una tangencia; un lugar vacío, un punto por donde pasa.';
     const n = falta();
     if (n === 0) return sols.length ? (sols.length === 1 ? 'Hay una sola: tocala para ponerla.' : `Hay ${sols.length} soluciones: tocá la que querés, o su número.`) : porQueNo(fig, cs);
     if (!cs.length) return fig === 'recta' ? 'Recta tangente: tocá una curva.' : 'Círculo tangente: tocá la primera curva.';
@@ -210,12 +219,12 @@ export function montarTangentes(api: ApiTangentes) {
   };
   // el toque vale al soltar y sin haberse movido: así se puede desplazar y pellizcar con el dedo sin sumar condiciones
   let ap: { id: number; x: number; y: number } | null = null; const dedos = new Set<number>();
-  window.addEventListener('pointerdown', ev => { dedos.add(ev.pointerId); if (dedos.size > 1) { ap = null; libre.soltarTodo(); } }, true);   // (el segundo dedo puede caer fuera del dibujo, o quedárselo el pellizco)
-  svg.addEventListener('pointerdown', ev => { if (libre.activo() && ev.button === 0 && dedos.size <= 1 && libre.abajo(ev)) { ap = null; return; } ap = usando() && ev.button === 0 && dedos.size === 1 ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY } : null; if (ap) ev.preventDefault(); });
-  const suelta = (ev: PointerEvent) => { dedos.delete(ev.pointerId); if (libre.arrastrando()) { libre.arriba(ev); return; } const a = ap; if (!a || a.id !== ev.pointerId) return; ap = null; if (ev.type === 'pointerup' && usando() && Math.hypot(ev.clientX - a.x, ev.clientY - a.y) < (ev.pointerType === 'mouse' ? 5 : 11)) (libre.activo() ? libre.tocar : tocar)(ev); };
+  window.addEventListener('pointerdown', ev => { dedos.add(ev.pointerId); if (dedos.size > 1) { ap = null; modo()?.soltarTodo(); } }, true);   // (el segundo dedo puede caer fuera del dibujo, o quedárselo el pellizco)
+  svg.addEventListener('pointerdown', ev => { if (ev.button === 0 && dedos.size <= 1 && modo()?.abajo(ev)) { ap = null; return; } ap = usando() && ev.button === 0 && dedos.size === 1 ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY } : null; if (ap) ev.preventDefault(); });
+  const suelta = (ev: PointerEvent) => { dedos.delete(ev.pointerId); const m = modo(); if (m?.arrastrando()) { m.arriba(ev); return; } const a = ap; if (!a || a.id !== ev.pointerId) return; ap = null; if (ev.type === 'pointerup' && usando() && Math.hypot(ev.clientX - a.x, ev.clientY - a.y) < (ev.pointerType === 'mouse' ? 5 : 11)) (m ? m.tocar : tocar)(ev); };
   window.addEventListener('pointerup', suelta); window.addEventListener('pointercancel', suelta);
   svg.addEventListener('pointermove', ev => {
-    if (libre.activo()) { libre.mueve(ev); return; }
+    const m = modo(); if (m) { m.mueve(ev); return; }
     if (!fig || (ev.pointerType === 'touch')) return;
     const w = api.aMundo(ev); cursor = { w, p: api.pegar(ev).p };
     if (falta() === 0 && sols.length) { const i = solEn(w, 16); if (i >= 0 && i !== sobre) { sobre = i; armar(); } }
@@ -258,11 +267,11 @@ export function montarTangentes(api: ApiTangentes) {
   };
   window.addEventListener('pointerup', sueltaMov); window.addEventListener('pointercancel', sueltaMov);
   document.addEventListener('keydown', ev => { if (mov && ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); mov = null; api.dibujar(); } }, true);
-  svg.addEventListener('pointerleave', () => { if (libre.activo() && !libre.arrastrando()) { libre.fuera(); api.pedirDibujo(); } if (fig && cursor) { cursor = null; api.pedirDibujo(); } });
+  svg.addEventListener('pointerleave', () => { const m = modo(); if (m && !m.arrastrando()) { m.fuera(); api.pedirDibujo(); } if (fig && cursor) { cursor = null; api.pedirDibujo(); } });
   document.addEventListener('keydown', ev => {
     if (!usando() || (ev.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
     const come = () => { ev.preventDefault(); ev.stopImmediatePropagation(); };
-    if (libre.activo()) { if (libre.tecla(ev)) come(); else if (ev.key === 'Escape') { come(); poner(null); } return; }
+    const m = modo(); if (m) { if (m.tecla(ev)) come(); else if (ev.key === 'Escape') { come(); poner(null); } return; }
     if (ev.key === 'Escape' || ev.key === 'Backspace') { if (cs.length) { come(); cs = cs.slice(0, -1); alCambiar(); } else if (ev.key === 'Escape') { come(); poner(null); } return; }
     if (falta() || !sols.length) return;
     if (ev.key === 'Enter') { come(); colocar(sols[sobre]); }
@@ -274,7 +283,8 @@ export function montarTangentes(api: ApiTangentes) {
   const mk = <K extends keyof HTMLElementTagNameMap>(t: K, txt = '', cls = '') => { const e = document.createElement(t); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
   const boton = (t: string, titulo: string, f: () => void, activo?: boolean) => { const x = mk('button', t); x.type = 'button'; if (titulo) x.title = titulo; if (activo !== undefined) x.setAttribute('aria-pressed', String(activo)); x.addEventListener('click', f); return x; };
   const fila = (...h: (Node | string)[]) => { const d = mk('div', '', 'col-fila'); d.append(...h); return d; };
-  const libre = montarLibre(api, { armar: () => armar(), curvas: () => curvasMemo(), bajo, a, boton, fila });
+  const ayuda = { armar: () => armar(), curvas: () => curvasMemo(), bajo, a, boton, fila };
+  const modos: Record<NombreModo, ModoTangentes> = { libre: montarLibre(api, ayuda), conica: montarConica(api, ayuda), contorno: montarContornos(api, ayuda), suavizar: montarSuavizar(api, ayuda) };
   function armar() {
     b.setAttribute('aria-pressed', String(abierto));
     panel.hidden = !abierto;
@@ -285,9 +295,9 @@ export function montarTangentes(api: ApiTangentes) {
     panel.append(tit, x);
     const seg = mk('div', '', 'seg seg-chico tg-que'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Qué dibujar');
     ([['recta', 'Recta', 'Tangente a dos curvas, desde un punto o con una dirección'], ['circulo', 'Círculo', 'Tangente a dos curvas con un radio, a tres curvas, o que pase por un punto']] as const).forEach(([k, t, ti]) => seg.append(boton(t, ti, () => poner(fig === k ? null : k), fig === k)));
-    seg.append(boton('Curva libre', 'Una curva que se corrige a mano, siempre tangente a otras dos', () => poner(libre.activo() ? null : 'libre'), libre.activo()));
+    ([['libre', 'Curva libre', 'Una curva que se corrige a mano, siempre tangente a otras dos; también con la misma curvatura'], ['conica', 'Cónica', 'Arcos de elipse, parábola o hipérbola, y la catenaria'], ['contorno', 'Contorno', 'La correa que abraza varias formas, una curva cerrada por tangentes, y los círculos inscripto y circunscripto'], ['suavizar', 'Suavizar', 'Reparte los saltos de curvatura de una curva que ya está, sin correrla más de lo que digas']] as const).forEach(([k, t, ti]) => seg.append(boton(t, ti, () => poner(modos[k].activo() ? null : k), modos[k].activo())));
     panel.append(seg);
-    if (libre.activo()) { libre.llenar(panel); return; }
+    const m = modo(); if (m) { m.llenar(panel); return; }
     if (!fig) {
       const l = mk('label', '', 'col-campo'), i = mk('input'); i.type = 'checkbox'; i.checked = opIman.on; i.addEventListener('change', () => { ponerIman(i.checked); api.mensaje(i.checked ? 'Imán tangente y perpendicular prendido.' : 'Imán tangente y perpendicular apagado.'); }); l.append(i, 'imán tangente y perpendicular al dibujar');
       l.title = 'Al dibujar un muro en cualquier ángulo, la losa a mano, un camino, una guía por dos puntos o una medida, la punta se pega donde queda tangente o a 90° de otra curva';
@@ -374,7 +384,7 @@ export function montarTangentes(api: ApiTangentes) {
     const sol = (s: Solucion, cls: string) => { if (s.t === 'recta') linea(s.p, s.u, cls); else if (s.r * escala < 20000) g.append(el('circle', { cx: X(s.c.x), cy: Y(s.c.y), r: s.r * escala, class: cls })); };
     const punto = (p: Punto, cls = 'tg-punto') => g.append(el('circle', { cx: X(p.x), cy: Y(p.y), r: 4, class: cls }));
     if (foco) { const de = curvasDePlanta(estado.proyecto, api.nivel(), { muros: api.muros() }); de.forEach(c => { if (papel(foco, c) === 'apoyo') curva(c, 'tg-curva'); }); de.forEach(c => { if (papel(foco, c) === 'pieza') curva(c, 'tg-sol elegida'); }); svg.append(g); return; }
-    if (libre.activo()) { libre.capa(v, g, curva); svg.append(g); return; }
+    const md = modo(); if (md) { md.capa(v, g, curva); svg.append(g); return; }
     cs.forEach(c => { if (c.k === 'tangente') curva(c.curva, 'tg-curva'); else if (c.k === 'contacto') { curva(c.c.curva, 'tg-curva'); punto(c.c.p, 'tg-punto fijo'); } else if (c.k === 'punto') punto(c.p, 'tg-punto fijo'); });
     const n = falta(), F = fig!;
     if (n > 0 && cursor) {

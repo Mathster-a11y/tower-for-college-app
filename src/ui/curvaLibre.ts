@@ -1,7 +1,7 @@
 /**
  * «Curva libre» de la carta Tangentes (pedido del usuario, 25/12): se tocan dos curvas y sale una Bézier tangente a las
  * dos. Se corrige con el mouse, el lápiz o el dedo y no pierde la tangencia: las puntas corren sobre su curva y sus
- * manijas solo cambian cuánto se estira. Un toque en la línea agrega un punto libre. Queda como camino, muro o borde, y
+ * manijas solo cambian cuánto se estira. Con «misma curvatura», además no se nota dónde empieza. Un toque en la línea agrega un punto libre. Queda como camino, muro o borde, y
  * las que ya están guardadas se vuelven a abrir desde la carta.
  */
 import { estado, fmt } from './estado';
@@ -11,34 +11,26 @@ import { caminoSilueta } from '../engine/silueta';
 import { muroSobreCamino, perfilSobreCamino } from '../engine/colocar';
 import { muroDesdeReceta, recetaEnPlanta } from '../engine/muroCamino';
 import { motivoNoEditable } from '../engine/grupos';
-import { puntoTramo, unirPieza, type Contacto, type Curva } from '../engine/tangencias';
-import { cercaDe, curvaEntre, darVuelta, lados, medidas, mover, moverManija, nodos, partir, reapoyar, reconocer, sacar, verticesDe, type Cual, type CurvaLibre } from '../engine/curvaLibre';
+import { unirPieza, type Contacto, type Curva } from '../engine/tangencias';
+import { cercaDe, curvaEntre, darVuelta, emparejar, enLado, enTrios, lados, medidas, mover, moverManija, nodos, partir, reapoyar, reconocer, sacar, verticesDe, type Cual, type CurvaLibre } from '../engine/curvaLibre';
 import type { Vista } from './colocar';
 import { atar, soltar, tangenciaDe, type PiezaTangente } from '../engine/seguirTangencias';
 import { casillaSeguir, opSeguir, ponerSeguir } from './seguir';
 import type { ApiTangentes } from './tangentes';
+import { peine, tilde, type AyudaModo, type ModoTangentes } from './modoTg';
 
 type Queda = 'camino' | 'muro' | 'borde';
 type Agarre = { t: 'punto'; k: Cual } | { t: 'manija'; k: Cual; lado: 0 | 1 };
-export interface AyudaLibre {
-  armar: () => void;
-  curvas: () => Curva[];
-  /** la curva que está bajo el puntero */
-  bajo: (w: Punto) => (Contacto & { d: number }) | null;
-  a: (nombre: string) => string;
-  boton: (t: string, titulo: string, f: () => void, activo?: boolean) => HTMLButtonElement;
-  fila: (...h: (Node | string)[]) => HTMLDivElement;
-}
 const num = (t: string) => { const v = parseFloat(t.replace(',', '.')); return isFinite(v) ? v : NaN; };
 
-export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
+export function montarLibre(api: ApiTangentes, h: AyudaModo): ModoTangentes {
   const { svg, el } = api;
   let activo = false, primera: Contacto | null = null, c: CurvaLibre | null = null, sel: number | null = null, queda: Queda = 'camino', esp = 0.25;
-  let editando: { que: 'camino' | 'muro'; id: string } | null = null, sigue = opSeguir.on, atras: CurvaLibre[] = [], adelante: CurvaLibre[] = [], esc = 0;
+  let editando: { que: 'camino' | 'muro'; id: string } | null = null, sigue = opSeguir.on, atras: CurvaLibre[] = [], adelante: CurvaLibre[] = [], esc = 0, verPeine = false, igualada = false;
   let vista: Vista = { X: x => x, Y: y => y, escala: 1 }, cursor: Punto | null = null, sobre: Agarre | null = null;
   let arr: { g: Agarre; base: CurvaLibre; x: number; y: number; movio: boolean } | null = null, radio: HTMLElement | null = null;
 
-  const vaciar = () => { sigue = opSeguir.on; primera = null; c = null; sel = null; editando = null; atras = []; adelante = []; arr = null; sobre = null; };
+  const vaciar = () => { sigue = opSeguir.on; primera = null; c = null; sel = null; editando = null; igualada = false; atras = []; adelante = []; arr = null; sobre = null; };
   const cambio = (n: CurvaLibre) => { if (c) { atras.push(c); if (atras.length > 200) atras.shift(); } adelante = []; c = n; esc = 0; };
   const refrescar = () => { h.armar(); api.dibujar(); };
   const nombre = (k: Contacto) => h.a(k.curva.nombre);
@@ -67,7 +59,7 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
     const mal = problema(), v = verticesDe(c), ed = editando; if (mal) { api.mensaje(`${mal}.`); return; }
     if (queda === 'borde') { const de = bordeDe()!, r = conBorde() as Vertice[]; vaciar(); api.ponerContorno(de, r); api.mensaje(`La curva ya es parte del borde de ${de === 'losa' ? 'la losa' : 'la carpintería'}, sin quiebres.`); refrescar(); return; }
     let err = '', hecho = '', noSigue = '';
-    const cc = c, seguir = (p: Proyecto, z: PiezaTangente) => { if (!sigue) { soltar(p, z); return; } const e = atar(p, api.nivel(), z, 'libre', [cc.a, cc.b].map(q => ({ k: 'tangente', a: q.c.curva.id, en: q.c.p }))); if (e) noSigue = ` No va a seguir a sus curvas: ${e}.`; };
+    const cc = c, seguir = (p: Proyecto, z: PiezaTangente) => { if (!sigue) { soltar(p, z); return; } const e = atar(p, api.nivel(), z, 'libre', [cc.a, cc.b].map(q => ({ k: 'tangente', a: q.c.curva.id, en: q.c.p, ...(q.g2 ? { g2: true } : {}) }))); if (e) noSigue = ` No va a seguir a sus curvas: ${e}.`; };
     estado.cambiar(p => {
       if (queda === 'camino') {
         const k = ed?.que === 'camino' ? p.caminos?.find(z => z.id === ed.id) : undefined;
@@ -82,7 +74,13 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
     });
     if (err) { api.mensaje(err); return; }
     vaciar(); refrescar();
-    api.mensaje(`${hecho}: ${ed ? 'corregida' : 'lista'}, tangente en las dos puntas. Para corregirla otra vez, elegila en esta carta.${noSigue}`);
+    api.mensaje(`${hecho}: ${ed ? 'corregida' : 'lista'}, ${cc.a.g2 && cc.b.g2 ? 'con la misma curvatura' : 'tangente'} en las dos puntas. Para corregirla otra vez, elegila en esta carta.${noSigue}`);
+  };
+  /** «misma curvatura» en una punta, o solo tangente. Si todavía no se corrigió nada a mano, acomoda las manijas */
+  const igualar = (k: 'a' | 'b') => {
+    if (!c) return; const on = !c[k].g2, limpia = !atras.length && !c.m.length && !editando, n: CurvaLibre = { ...c, [k]: { ...c[k], g2: on } };
+    if (!on) delete n[k].g2; cambio(limpia || (igualada && !c.m.length) ? emparejar(n) : n); igualada = limpia || igualada; if (on) verPeine = true; refrescar();
+    api.mensaje(on ? `Ahora ${k === 'a' ? 'sale' : 'llega'} con la misma curvatura que ${c[k].c.curva.nombre}: el peine no tiene escalón en esa punta.${medidas(c).rMin < 0.5 * medidas(n).rMin || medidas(c).rMin < 1.5 ? ' Si dobla muy cerrada, probá darla vuelta (⇄) o correr la punta.' : ''}` : 'Otra vez solo tangente: la curvatura puede saltar en esa punta.');
   };
   const deshacer = (reh: boolean) => { const q = (reh ? adelante : atras).pop(); if (!q || !c) { api.mensaje(reh ? 'Nada para rehacer en la curva.' : 'Nada para deshacer en la curva.'); return; } (reh ? atras : adelante).push(c); c = q; if (sel !== null && sel >= c.m.length) sel = null; refrescar(); };
 
@@ -121,7 +119,7 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
     if (ev.type === 'pointercancel') { c = a.base; refrescar(); return; }
     // un toque sobre la línea, aunque caiga al lado de una manija, es para la línea
     if (!a.movio && a.g.t === 'manija' && c && cercaDe(c, api.aMundo(ev)).d * vista.escala < (ev.pointerType === 'touch' ? 14 : 6)) { tocar(ev); return; }
-    if (a.movio) { const n = c!; c = a.base; cambio(n); if (typeof a.g.k === 'number') sel = a.g.k; } else if (a.g.t === 'punto') sel = typeof a.g.k === 'number' && a.g.k !== sel ? a.g.k : null;
+    if (a.movio) { const n = c!; c = a.base; cambio(n); igualada = false; if (typeof a.g.k === 'number') sel = a.g.k; } else if (a.g.t === 'punto') sel = typeof a.g.k === 'number' && a.g.k !== sel ? a.g.k : null;
     refrescar();
   };
   /** un toque sin arrastrar */
@@ -131,7 +129,7 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
       const z = cercaDe(c, w);
       if (z.d * vista.escala > (ev.pointerType === 'touch' ? 20 : 10)) { if (sel !== null) { sel = null; refrescar(); } else api.mensaje(instr()); return; }
       if (c.m.length >= 10) { api.mensaje('Ya tiene diez puntos libres. Borrá alguno o arrastrá los que están.'); return; }
-      cambio(partir(c, z.i, z.t)); sel = z.i; refrescar(); api.mensaje('Punto agregado: la forma no cambió. Arrastralo, o girá su dirección con las manijas.'); return;
+      const casi = enTrios(c); cambio(partir(c, z.i, z.t)); sel = z.i; refrescar(); api.mensaje(`Punto agregado: la forma ${casi ? 'casi ' : ''}no cambió. Arrastralo, o girá su dirección con las manijas.`); return;
     }
     const t = h.bajo(w);
     if (!t) { api.mensaje(primera ? 'Tocá sobre la segunda curva.' : 'Tocá sobre una curva: losa, carpintería, muro, camino o guía.'); return; }
@@ -171,7 +169,9 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
       return;
     }
     panel.append(mk('p', instr(), 'col-instr'));
-    ([['a', 'Sale tangente'], ['b', 'Llega tangente']] as const).forEach(([k, t]) => panel.append(h.fila(mk('span', `${t} ${nombre(c![k].c)}`, 'tg-punta'), campo('manija', c![k].l, v => { cambio({ ...c!, [k]: { ...c![k], l: v } }); refrescar(); }, 'Cuánto sigue pegada a la tangente antes de doblar'), h.boton('⇄', 'Dar vuelta: sale para el otro lado, siempre tangente', () => { cambio(darVuelta(c!, k)); refrescar(); }))));
+    ([['a', 'Sale tangente'], ['b', 'Llega tangente']] as const).forEach(([k, t]) => panel.append(h.fila(mk('span', `${t} ${nombre(c![k].c)}`, 'tg-punta'), campo('manija', c![k].l, v => { cambio({ ...c!, [k]: { ...c![k], l: v } }); refrescar(); }, 'Cuánto sigue pegada a la tangente antes de doblar'), h.boton('⇄', 'Dar vuelta: sale para el otro lado, siempre tangente', () => { cambio(darVuelta(c!, k)); refrescar(); }),
+      h.boton('misma curvatura', 'Misma curvatura: además de tangente, ahí dobla igual que la curva de apoyo. No se nota la unión en un vidrio ni en una baranda', () => igualar(k), !!c![k].g2))));
+    panel.append(h.fila(h.boton('Emparejar', 'Busca las manijas con las que la curva dobla más pareja', () => { cambio(emparejar(c!)); refrescar(); }), tilde('ver curvatura', verPeine, on => { verPeine = on; refrescar(); }, 'Peine de curvatura: rayas más largas donde dobla más. Un escalón en la unión es un salto de curvatura')));
     if (sel !== null && c.m[sel]) panel.append(h.fila(mk('span', `Punto libre ${sel + 1}`), h.boton('Borrar punto', 'Supr', borrarPunto)));
     radio = mk('p', datos(), 'col-nota'); panel.append(radio);
     if (!editando) {
@@ -201,9 +201,11 @@ export function montarLibre(api: ApiTangentes, h: AyudaLibre) {
     curva(c.a.c.curva, 'tg-curva'); curva(c.b.c.curva, 'tg-curva');
     if (queda === 'muro') { const pf = perfilSobreCamino({ v: verticesDe(c), cerrado: false }, esp); if (!('error' in pf)) g.append(el('path', { d: caminoSilueta(pf.v as Vertice[], X, Y), class: 'curva-muro' })); }
     if (queda === 'borde' && !arr) { const r = conBorde(); if (typeof r !== 'string') g.append(el('path', { d: caminoSilueta(r, X, Y), class: 'tg-borde-nuevo' })); }
-    curva({ id: '', nombre: '', de: 'camino', tramos: lados(c).map((p, lado) => ({ lado, k: 'bez' as const, p })) }, 'tg-sol elegida');
+    const propios = lados(c).map((p, lado) => ({ lado, k: 'bez' as const, p }));
+    if (verPeine) { const r = medidas(c).L * 0.45; peine(g, el, v, [{ tramos: propios }, { tramos: c.a.c.curva.tramos, cerca: [{ p: c.a.c.p, r }] }, { tramos: c.b.c.curva.tramos, cerca: [{ p: c.b.c.p, r }] }]); }
+    curva({ id: '', nombre: '', de: 'camino', tramos: propios }, 'tg-sol elegida');
     // con el mouse sobre la línea: dónde caería el punto nuevo
-    if (cursor && !sobre && !arr) { const z = cercaDe(c, cursor); if (z.d * v.escala < 10) { const p = puntoTramo({ lado: 0, k: 'bez', p: lados(c)[z.i] }, z.t); g.append(el('circle', { cx: X(p.x), cy: Y(p.y), r: 4, class: 'cursor-colocar' })); } }
+    if (cursor && !sobre && !arr) { const z = cercaDe(c, cursor); if (z.d * v.escala < 10) { const { p } = enLado(c, z.i, z.t); g.append(el('circle', { cx: X(p.x), cy: Y(p.y), r: 4, class: 'cursor-colocar' })); } }
     const q = agarres(); q.filter(x => x.g.t === 'manija').forEach(x => g.append(el('line', { x1: X(x.de.x), y1: Y(x.de.y), x2: X(x.p.x), y2: Y(x.p.y), class: 'tg-manija-lin' })));
     q.forEach(x => { const s = JSON.stringify(sobre ?? arr?.g) === JSON.stringify(x.g) ? ' sobre' : ''; g.append(x.g.t === 'manija' ? el('rect', { x: X(x.p.x) - 5, y: Y(x.p.y) - 5, width: 10, height: 10, transform: `rotate(45 ${X(x.p.x)} ${Y(x.p.y)})`, class: 'tg-manija' + s }) : el('circle', { cx: X(x.p.x), cy: Y(x.p.y), r: typeof x.g.k === 'number' ? 5.5 : 7, class: (typeof x.g.k === 'number' ? 'tg-medio' + (x.g.k === sel ? ' sel' : '') : 'tg-punto fijo') + s })); });
   }
