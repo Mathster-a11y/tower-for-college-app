@@ -20,7 +20,7 @@ export function montarCartas(cont: HTMLElement, dock: HTMLElement): Cartas {
   let abajo = leerAbajo();
   const bandeja = document.createElement('div');
   bandeja.className = 'bandeja-cartas';
-  bandeja.setAttribute('aria-label', 'Cartas plegadas');
+  bandeja.setAttribute('role', 'group'); bandeja.setAttribute('aria-label', 'Cartas plegadas');
   cont.append(bandeja);
   /** el lugar de las cartas debajo del 3D (arriba del avance de la planilla) */
   const lugarAbajo = (): HTMLElement | null => {

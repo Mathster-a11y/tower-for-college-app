@@ -35,9 +35,10 @@
     <span class="marca">TORRE</span>
     <span class="proyecto" id="nombre-proyecto"></span>
     <span class="chip-estado" id="estado-calculo">Calculado</span>
-    <span class="sep"></span>
+    <span class="salto" aria-hidden="true"></span>
+    <span class="sep primera"></span>
     <div class="grupo">
-      <button type="button" id="b-torre-nueva" title="Proyecto nuevo, en blanco: pedís la cantidad de pisos y su altura; la losa y los muros se dibujan desde cero">+ Torre nueva</button>
+      <button type="button" id="b-torre-nueva" title="Proyecto nuevo, en blanco: pedís la cantidad de pisos y su altura; la losa y los muros se dibujan desde cero">+&nbsp;<span class="largo">Torre&nbsp;</span>nueva</button>
       <div class="menu-cont">
         <button type="button" id="b-ejemplos" aria-haspopup="true" aria-expanded="false">Ejemplos</button>
         <div class="menu" id="m-ejemplos" role="menu">
@@ -62,7 +63,7 @@
         <button type="button" id="b-mis" aria-haspopup="true" aria-expanded="false" title="Versiones del proyecto guardadas en este navegador">Mis proyectos</button>
         <div class="menu menu-mis" id="m-mis" role="menu"></div>
       </div>
-      <label class="boton" for="b-abrir" title="Proyecto (.json), planilla del curso, tabla de niveles y muros o líneas de AutoCAD (.xlsx, .csv)">Abrir / importar…<input type="file" id="b-abrir" accept=".xlsx,.json,.csv,.tsv,.txt" hidden /></label>
+      <label class="boton" for="b-abrir" title="Proyecto (.json), planilla del curso, tabla de niveles y muros o líneas de AutoCAD (.xlsx, .csv)">Abrir<span class="largo">&nbsp;/ importar</span>…<input type="file" id="b-abrir" accept=".xlsx,.json,.csv,.tsv,.txt" hidden /></label>
     </div>
     <span class="sep"></span>
     <div class="grupo">
@@ -78,12 +79,6 @@
           <button type="button" data-tema="" role="menuitem">Aspecto del sistema<span class="pista">Claro u oscuro, según la computadora</span></button>
           <button type="button" data-tema="light" role="menuitem">Clásico (claro)</button>
           <button type="button" data-tema="dark" role="menuitem">Tablero de dibujo (oscuro)</button>
-          <div class="zoom-ui" role="group" aria-label="Tamaño de la interfaz">
-            <span class="zoom-tit">Tamaño de la interfaz<span class="pista">Agranda o achica letras, botones y paneles (Alt + «+», Alt + «−», Alt + 0)</span></span>
-            <button type="button" class="glifo" id="b-zoom-menos" title="Achicar la interfaz (Alt + −)" aria-label="Achicar la interfaz">A−</button>
-            <button type="button" class="glifo zoom-valor" id="b-zoom-valor" title="Volver al 100 % (Alt + 0)">100 %</button>
-            <button type="button" class="glifo" id="b-zoom-mas" title="Agrandar la interfaz (Alt + +)" aria-label="Agrandar la interfaz">A+</button>
-          </div>
           <hr />
           <button type="button" id="b-predecir" role="menuitem" aria-pressed="false">Predecí antes de ver<span class="pista">Práctica: en Fuerzas, Rigidez y Rototraslación, primero estimás (el momento, la flecha, qué pieza toma más) y después ves el resultado</span></button>
           <button type="button" id="b-presentar-menu" role="menuitem">Modo presentación<span class="pista">Pantalla completa con el dibujo de cada etapa; ← → o el control remoto pasan de etapa; Esc vuelve</span></button>
@@ -116,9 +111,13 @@
           <button type="button" id="b-sheets" role="menuitem">Sincronizar con Google Sheets…<span class="pista" id="b-sheets-pista">Editar el edificio desde la planilla o desde la app</span></button>
         </div>
       </div>
-      <button type="button" class="primario" id="b-exportar">Escribir planilla .xlsx</button>
+      <button type="button" class="primario" id="b-exportar">Escribir planilla<span class="largo">&nbsp;.xlsx</span></button>
     </div>
     <span class="espacio"></span>
+    <div class="menu-cont zoom-ui">
+      <button type="button" id="b-zoom" aria-haspopup="true" aria-expanded="false" title="Tamaño de toda la interfaz: letras, botones y paneles (Alt + «+», Alt + «−», Alt + 0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16 16 8M10.5 8H16v5.5"/></svg><span id="b-zoom-valor">100 %</span><span class="largo" id="b-zoom-auto" hidden>· auto</span></button>
+      <div class="menu" id="m-zoom" role="menu" aria-label="Tamaño de la interfaz"></div>
+    </div>
   </header>
   <main class="app">
     <nav class="riel" id="riel" aria-label="Etapas del cálculo"></nav>

@@ -1,13 +1,13 @@
 /* motor-esquemas: pieles «circuito» (R3) y «plano» (R2), en modo horizontal y vertical.
    Los colores son variables: quien usa el motor puede cambiarlas (--me-lienzo, --me-tinta, --me-p0…). */
 :root {
-  --me-lienzo: #ffffff; --me-tinta: #1f2328; --me-borde: #c3cad1; --me-hilo: #e1e5ea; --me-suave: #6b7781; --me-tenue: #8a949e;
+  --me-lienzo: #ffffff; --me-tinta: #1f2328; --me-borde: #c3cad1; --me-hilo: #e1e5ea; --me-suave: #6b7781; --me-tenue: #66727d;
   --me-num: #a55500; --me-ok: #1a7a3a; --me-okf: #eaf6ec; --me-mal: #b3261e; --me-malf: #fbeaea;
   --me-fondo-circuito: #eef1f4; --me-fondo-plano: #f7f4ec; --me-grilla: #e4e0d6; --me-sombra: rgb(0 0 0 / .08);
   /* variables: sin rojo ni azul (son tracción y compresión en las apps de estructuras) */
-  --me-p0: #1b8a5a; --me-p1: #b8650a; --me-p2: #7b4fc9; --me-p3: #0f7f86; --me-p4: #8a7400; --me-p5: #b23a8f; --me-p6: #7a5230; --me-p7: #4f7f1d;
+  --me-p0: #14734a; --me-p1: #9c5405; --me-p2: #6b40b8; --me-p3: #0f7f86; --me-p4: #8a7400; --me-p5: #b23a8f; --me-p6: #7a5230; --me-p7: #4f7f1d;
   --me-pg: #7d8790;
-  --me-g0: #1b8a5a; --me-g1: #b8650a; --me-g2: #7b4fc9; --me-g3: #0f7f86; --me-g4: #8a7400; --me-g5: #b23a8f;
+  --me-g0: #14734a; --me-g1: #9c5405; --me-g2: #6b40b8; --me-g3: #0f7f86; --me-g4: #8a7400; --me-g5: #b23a8f;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

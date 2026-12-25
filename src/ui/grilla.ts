@@ -73,7 +73,19 @@ export function resaltarFilas(id: string, claves: Set<string>) {
 }
 let enfocada: string | null = null;
 
-const num = (v: string) => { const t = v.trim().replace(/\s/g, ''); if (!t) return null; const x = Number(t.includes(',') && !t.includes('.') ? t.replace(',', '.') : t.replace(/,(?=\d{3}\b)/g, '')); return isFinite(x) ? x : NaN; };
+/**
+ * Un número escrito a mano: coma o punto decimal, miles con el otro signo («1.234,5» o «1,234.5») y el menos
+ * tipográfico. '' = vacío (null); lo que no se entiende, NaN.
+ */
+const num = (v: string) => {
+  let t = v.trim().replace(/[\s\u00a0]/g, '').replace(/[−–]/g, '-');
+  if (!t) return null;
+  const c = t.lastIndexOf(','), p = t.lastIndexOf('.');
+  if (c >= 0 && p >= 0) t = c > p ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '');
+  else if (c >= 0) t = t.replace(',', '.');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t)) return NaN;
+  const x = Number(t); return isFinite(x) ? x : NaN;
+};
 export const aNumero = num;
 
 function ordenar(s: Sel) { return { ra: Math.min(s.r0, s.r1), rb: Math.max(s.r0, s.r1), ca: Math.min(s.c0, s.c1), cb: Math.max(s.c0, s.c1) }; }

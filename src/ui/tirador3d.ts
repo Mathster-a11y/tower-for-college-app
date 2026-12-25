@@ -17,13 +17,15 @@ export function montarTirador3D() {
   t.title = 'Arrastrá para agrandar o achicar el 3D (flechas ↑ ↓ con el teclado; doble clic: el alto de siempre)';
   v.after(t);
   const guardar = (px: number | null) => { try { if (px === null) localStorage.removeItem(CLAVE); else localStorage.setItem(CLAVE, String(Math.round(px))); } catch { /* sin almacenamiento */ } };
+  const decir = () => t.setAttribute('aria-valuenow', String(Math.round(v.getBoundingClientRect().height)));
   const poner = (px: number | null) => {
     if (px === null) { v.style.height = ''; return null; }
     const alto = Math.round(Math.max(200, Math.min(window.innerHeight - 110, px)));
-    v.style.height = `${alto}px`;
+    v.style.height = `${alto}px`; decir();
     return alto;
   };
   try { const g = Number(localStorage.getItem(CLAVE)); if (g > 0) poner(g); } catch { /* sin almacenamiento */ }
+  t.setAttribute('aria-valuemin', '200'); decir(); t.addEventListener('focus', decir);
   t.addEventListener('pointerdown', ev => {
     ev.preventDefault();
     t.setPointerCapture(ev.pointerId);

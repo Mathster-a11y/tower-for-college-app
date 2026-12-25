@@ -5,6 +5,7 @@
  */
 import { centroAgrandado } from './divisores';
 import { etapaDeGrupo, irAEtapa } from './hilo';
+import { faltanMuros } from './sinMuros';
 import { centroTunel, panelTunel } from './tunel2d';
 
 import { describirConfig } from '../engine/metodos/tipos';
@@ -498,7 +499,7 @@ const rigidezE: Etapa = {
     { const fa = graficoAlaEfectiva(d.p, d.asig, d.dir, { ancho: Math.min(tam.ancho ?? 680, 760) }); if (fa) c.append(fa); }
   },
   nombreCentro: () => `Rigidez · viento ${estado.dir}`,
-  estado: () => peor(grupoControles(['Rigidez'])),
+  estado: () => (faltanMuros() ? 'pendiente' : peor(grupoControles(['Rigidez']))),
 };
 
 // ------------------------------------------------------------------ 06 Rototraslación
@@ -1036,7 +1037,7 @@ const resumen: Etapa = {
     }
   },
   nombreCentro: () => (estado.config.metodo === 'combinado' && (estado.sub.resumen ?? 'Comparación') === 'Comparación' ? 'Comparación de los cuatro métodos' : 'Resumen de controles'),
-  estado: () => peor((estado.calculo.controles ?? []).filter(c => c.estado !== 'informativo')),
+  estado: () => faltanMuros() ? 'pendiente' : peor((estado.calculo.controles ?? []).filter(c => c.estado !== 'informativo')),
 };
 const ayuda: Etapa = {
   id: 'ayuda', nro: '?', nombre: 'Ayuda', rol: '--r-ayuda',

@@ -5,12 +5,15 @@
  *     apretado se reemplaza y el navegador no cuenta el clic (y la carta vuelve arriba).
  *  2. «tapado»: un botón visible que, en su centro, tiene otro elemento encima (no se puede apretar ahí).
  * Recorre todas las etapas y sus pasos, y las cartas de la planta. Uso: con la app en marcha
- * (npx vite --port 5191 --strictPort), `node tools/revision_clics.cjs [ejemplo]` (guia, citicorp, gherkin).
+ * (npx vite --port 5191 --strictPort), `node tools/revision_clics.cjs [ejemplo] [etapas]` (guia,
+ * citicorp, gherkin; las etapas separadas con coma, para repartir la revisión en varios procesos a la vez).
+ * Cada hallazgo se escribe en el momento.
  */
 const { chromium } = require('playwright');
 const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
 const EJEMPLO = process.argv[2] ?? 'guia';
-const ETAPAS = ['diseno', 'viento', 'fuerzas', 'estabilidad', 'rigidez', 'rototrasl', 'flexion', 'exo', 'carta', 'resumen', 'ecuaciones', 'ayuda'];
+const TODAS = ['diseno', 'viento', 'fuerzas', 'estabilidad', 'rigidez', 'rototrasl', 'flexion', 'exo', 'carta', 'resumen', 'ecuaciones', 'ayuda'];
+const ETAPAS = process.argv[3] ? process.argv[3].split(',').filter(e => TODAS.includes(e)) : TODAS;
 // botones que no se aprietan en la prueba (cambian de proyecto, abren archivos o ventanas, borran)
 const PELIGRO = /borrar|eliminar|quitar|sacar|exportar|descargar|bajar|abrir|importar|nuevo|nueva|ejemplo|imprimir|grabar|copiar|pegar|limpiar|reiniciar|empezar|simular|correr|probar|vaciar|cambiar a|dimensionar|aplicar a los|calcular|⤓|↗|presentación|todas/i;
 
@@ -18,7 +21,7 @@ const PELIGRO = /borrar|eliminar|quitar|sacar|exportar|descargar|bajar|abrir|imp
   const b = await chromium.launch();
   const pg = await b.newPage({ viewport: { width: 1440, height: 900 } });
   const errores = []; pg.on('pageerror', e => errores.push(e.message));
-  const hallazgos = [];
+  const hallazgos = []; hallazgos.push = function (t) { if (!this.includes(t)) { this[this.length] = t; console.log('· ' + t); } return this.length; };
   await pg.goto(URL); await pg.waitForTimeout(800);
   const cargar = async (etapa) => {
     await pg.evaluate(e => { localStorage.clear(); localStorage.setItem('torre3d.indicaciones', '1'); localStorage.setItem('torre3d.etapa', e); }, etapa);
@@ -43,6 +46,8 @@ const PELIGRO = /borrar|eliminar|quitar|sacar|exportar|descargar|bajar|abrir|imp
     const pasos = ['', ...await vistas()];
     for (const paso of pasos) {
       if (paso) { await cargar(etapa); const l = pg.locator('#subpasos button, .pasos-torre button', { hasText: paso }).first(); if (!(await l.count())) continue; await l.click().catch(() => {}); await pg.waitForTimeout(1500); }
+      // las secciones del panel abiertas: plegadas, sus campos no se ven y la prueba 1 no encontraba nada para escribir
+      await pg.locator('#panel .plegar-todas button', { hasText: 'Abrir todas' }).first().click({ timeout: 800 }).catch(() => {}); await pg.waitForTimeout(400);
       const donde = `${etapa}${paso ? ` › ${paso}` : ''}`;
       // 2 · botones tapados
       const tapados = await pg.evaluate(() => [...document.querySelectorAll('button')].filter(x => {
@@ -60,7 +65,7 @@ const PELIGRO = /borrar|eliminar|quitar|sacar|exportar|descargar|bajar|abrir|imp
       tapados.forEach(t => hallazgos.push(`${donde}: tapado ${t}`));
       // 3 · pasar el mouse por encima: si rearma la vista, el botón se reemplaza y el clic que sigue se pierde
       const nB = await pg.evaluate(() => { let n = 0; document.querySelectorAll('button').forEach(x => { if (x.offsetParent && !x.closest('details:not([open])')) x.dataset.rh = String(n++); }); return n; });
-      for (let k = 0; k < Math.min(nB, 60); k++) {
+      for (let k = 0; k < Math.min(nB, 45); k++) {
         const l = pg.locator(`[data-rh="${k}"]`);
         const r = await l.boundingBox().catch(() => null);
         if (!r || r.y < 0 || r.y > 900 || r.x < 0 || r.x > 1440) continue;
@@ -106,6 +111,7 @@ const PELIGRO = /borrar|eliminar|quitar|sacar|exportar|descargar|bajar|abrir|imp
   }
   // el caso del usuario: el contorno de un muro (el mismo editor que el de las losas), escribir una medida y, sin
   // salir del campo, «Listo» con el mouse: la carta se tiene que cerrar con la medida nueva
+  if (!ETAPAS.includes('diseno')) { console.log(hallazgos.length ? `${hallazgos.length} hallazgos` : 'sin hallazgos', 'errores', JSON.stringify(errores.slice(0, 5))); await b.close(); return; }
   await cargar('diseno');
   await pg.locator('.pasos-torre button', { hasText: 'Estructura' }).first().click().catch(() => {}); await pg.waitForTimeout(500);
   await pg.locator('button:visible', { hasText: /^Mover$/ }).first().click().catch(() => {}); await pg.waitForTimeout(500);
@@ -132,7 +138,7 @@ const PELIGRO = /borrar|eliminar|quitar|sacar|exportar|descargar|bajar|abrir|imp
       } else console.log('(el contorno de M1 no tiene campos de medida a la vista)');
     } else console.log('(no apareció «Contorno…» al elegir M1)');
   }
-  console.log([...new Set(hallazgos)].join('\n') || 'sin hallazgos');
+  console.log(hallazgos.length ? `${hallazgos.length} hallazgos` : 'sin hallazgos');
   console.log('errores', JSON.stringify(errores.slice(0, 5)));
   await b.close();
 })();

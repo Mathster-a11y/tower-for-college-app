@@ -57,7 +57,9 @@ export function dibujoGuia(f: Funicular, perfil: PerfilTorre[], tam: { ancho?: n
   const yb = Z(f.zBase);
   svg.appendChild(el('rect', { x: X(-f.b / 2), y: yb, width: f.b * esc, height: 8, class: 'f-fund' }));
   svg.appendChild(el('rect', { x: X(-f.tercio), y: yb, width: 2 * f.tercio * esc, height: 8, class: 'f-tercio' }));
-  svg.appendChild(el('text', { x: X(0), y: yb + 22, class: 'f-txt', 'text-anchor': 'middle' }, `tercio medio ±${fmt(f.tercio)} m · base ${fmt(f.b, 1)} m`));
+  const tBase = `tercio medio ±${fmt(f.tercio)} m · base ${fmt(f.b, 1)} m`;
+  // (centrado en la torre, sin salirse por la izquierda del dibujo cuando la torre es angosta)
+  svg.appendChild(el('text', { x: Math.max(X(0), tBase.length * 3.25 + 2), y: yb + 22, class: 'f-txt', 'text-anchor': 'middle' }, tBase));
   svg.appendChild(el('line', { x1: X(0), x2: X(0), y1: Z(f.zTop) - 10, y2: yb + 10, class: 'f-eje' }));
   if (!(f.W > 0 && f.G > 0 && isFinite(f.hw))) return svg;
   // W en hw, G en el eje: se cortan en O

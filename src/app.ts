@@ -3,6 +3,9 @@ import { listaAvisos } from './ui/avisosCalculo';
 import { informeLentitud } from './ui/medidor';
 import './compat';
 import { pedirTexto, confirmar, avisar } from './ui/tarjeta';
+import { nivelesNuevos, pedirTorreNueva } from './ui/torreNueva';
+import { faltanMuros, tarjetaSinMuros } from './ui/sinMuros';
+import { meterTextos } from './ui/meterTextos';
 import { agrandarCentro, centroAgrandado, montarDivisores } from './ui/divisores';
 import { instalarClics } from './ui/clic';
 import { SincroSheets, paquete, proyectoDesdeHoja, type Lectura } from './sync/sheets';
@@ -238,9 +241,12 @@ function dibujarCentro() {
     const t = tarjetaPredecir(e.id, () => dibujarCentro());
     if (t) { dib.append(t.el); if (t.pregunta) return; }
   }
+  // torre sin muros: qué falta y cómo seguir, en lugar de una página vacía
+  { const t = tarjetaSinMuros(e.id); if (t) { dib.append(t); if (e.id !== 'resumen') return; } }
   try { e.centro(dib, tam); } catch (err) { console.error(err); dib.append(h('p', { class: 'error' }, `No se pudo dibujar: ${String(err)}`)); }
   // las explicaciones largas del centro, detrás de un botón «?»
   plegarExplicaciones(dib);
+  dib.querySelectorAll<SVGSVGElement>('svg').forEach(meterTextos);
   // cada dibujo se puede guardar como SVG o PNG
   botonesExportar(dib, `torre3d_${e.id}_viento${estado.dir}${estado.sub[e.id] ? `_${estado.sub[e.id]}` : ''}`.replace(/[^\w-]+/g, '_'));
   lienzo.scrollTop = y;
@@ -321,6 +327,13 @@ function dibujarEstadoCalculo() {
     el.style.cursor = 'pointer'; el.onclick = () => abrirAvisos(el);
     return;
   }
+  if (faltanMuros() && !estado.calculo.error) {
+    const el = $('estado-calculo');
+    el.className = 'chip-estado pendiente'; el.textContent = 'Faltan los muros';
+    el.setAttribute('data-globo', 'Torre sin muros|El viento ya se calcula; la rigidez y las tensiones aparecen cuando dibujes los tabiques. Tocá para ir a la planta.');
+    el.style.cursor = 'pointer'; el.onclick = () => irA('diseno');
+    return;
+  }
   const cs = estado.calculo.controles ?? [];
   const malos = cs.filter(c => c.estado === 'no verifica').length, revisar = cs.filter(c => c.estado === 'atención').length;
   const info = cs.filter(c => c.estado === 'informativo').length, calculados = cs.length - info;
@@ -376,7 +389,7 @@ document.addEventListener('torre:capas', () => dibujarCapas());
 // ------------------------------------------------------------------ modo de cálculo: en vivo o con botón
 const zonaModo = h('span', { class: 'modo-calculo' });
 // al final de la cabecera, a la derecha (el aviso de los controles va junto al nombre del proyecto)
-document.querySelector('.barra')!.append(zonaModo);
+document.querySelector('.barra .zoom-ui')!.before(zonaModo);
 function dibujarModoCalculo() {
   const seg = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Modo de cálculo', 'data-globo': 'Modo de cálculo|«En vivo»: cada cambio recalcula todo y redibuja todas las vistas, como el Excel (ideal para presentar y para la sincronía con la planilla). «Con botón»: los cambios se guardan sin calcular; el cálculo, el 3D y los diagramas se actualizan con «Calcular» (o F9). Usa muchos menos recursos de la máquina.' });
   ([['vivo', 'En vivo'], ['boton', 'Con botón']] as const).forEach(([k, txt]) => {
@@ -703,13 +716,10 @@ $('b-ejemplo-asim').addEventListener('click', () => { plantillaAbierta = null; r
 $('b-torre-nueva').addEventListener('click', () => $('b-nuevo').click());
 $('b-nuevo').addEventListener('click', async () => {
   cerrarMenus();
-  // documento en blanco: pisos y altura; la losa sale rectangular de 20 × 16 y se cambia en Planta → Losa → «Losa desde cero»
-  const r = await pedirTexto('Proyecto nuevo, en blanco', 'Cuántos pisos sobre PB y qué altura tiene cada uno, como «10 × 3» (diez pisos de 3 m). Después: la forma de la losa (Planta → Losa → «Losa desde cero»), la carpintería (Losa → Carpintería) y los muros (Dibujar, Insertar o Colocar).', '10 × 3', 'Crear');
-  if (r === null) return;
-  const m = /^\s*(\d+)\s*[x×*]\s*([\d.,]+)\s*$/i.exec(r);
-  const n = m ? Math.max(1, Math.min(200, +m[1])) : 10, hp = m ? Math.max(2, Math.min(10, +m[2].replace(',', '.'))) : 3;
-  const base = proyectoVacio();
-  const niveles = Array.from({ length: n + 1 }, (_, k) => { const piso = n - k, cota = +(piso * hp).toFixed(2); return piso === n ? { nombre: 'Azotea', cota, B: 20, L: 16 } : piso === 0 ? { nombre: 'PB', cota: 0 } : { nombre: `${piso}º`, cota }; });
+  // documento en blanco: pisos, alturas y una losa rectangular, que se cambia en Planta → Losa → «Losa desde cero»
+  const t = await pedirTorreNueva();
+  if (!t) return;
+  const base = proyectoVacio(), niveles = nivelesNuevos(t);
   plantillaAbierta = null;
   reemplazarConCopia({ ...base, niveles, calculo: { metodo: 'planilla', version: 'actual', armado: 'catedra', formulas: VERSION_FORMULAS } });
   estado.etapa = 'diseno'; dibujarTodo();
@@ -927,7 +937,7 @@ function resultadosListos(que: string): boolean {
 }
 // menús desplegables (tarjetas)
 function cerrarMenus() { document.querySelectorAll('.menu.abierto').forEach(m => { m.classList.remove('abierto'); (m.previousElementSibling as HTMLElement | null)?.setAttribute('aria-expanded', 'false'); }); }
-([['b-ejemplos', 'm-ejemplos'], ['b-mis', 'm-mis'], ['b-mostrar', 'm-mostrar'], ['b-exportar-menu', 'm-exportar']] as const).forEach(([b, m]) => {
+([['b-ejemplos', 'm-ejemplos'], ['b-mis', 'm-mis'], ['b-mostrar', 'm-mostrar'], ['b-exportar-menu', 'm-exportar'], ['b-zoom', 'm-zoom']] as const).forEach(([b, m]) => {
   $(b).addEventListener('click', ev => { ev.stopPropagation(); if (m === 'm-mis') armarMis(); const abierto = $(m).classList.contains('abierto'); cerrarMenus(); if (!abierto) { $(m).classList.add('abierto'); $(b).setAttribute('aria-expanded', 'true'); } });
 });
 document.addEventListener('click', ev => { if (!(ev.target as Element).closest('.menu')) cerrarMenus(); });
@@ -941,8 +951,8 @@ function aplicarTema(t: string) {
 document.querySelectorAll<HTMLButtonElement>('#m-mostrar [data-tema]').forEach(b => b.addEventListener('click', () => { aplicarTema(b.dataset.tema ?? ''); cerrarMenus(); dibujarTodo(); }));
 try { aplicarTema(localStorage.getItem('torre3d.tema') ?? ''); estado.etapa = localStorage.getItem('torre3d.etapa') ?? 'diseno'; } catch { /* sin almacenamiento */ }
 if (!todas().some(e => e.id === estado.etapa)) estado.etapa = 'diseno';
-// el zoom propio de la app (zoomUI.ts): A− / 100 % / A+ en la barra y Alt + «+» / «−» / 0
-montarZoomUI(document.getElementById('b-zoom-menos') as HTMLButtonElement | null, document.getElementById('b-zoom-valor') as HTMLButtonElement | null, document.getElementById('b-zoom-mas') as HTMLButtonElement | null);
+// el zoom propio de la app (zoomUI.ts): la pastilla de la cabecera con su lista, y Alt + «+» / «−» / 0
+montarZoomUI($('b-zoom') as HTMLButtonElement, $('b-zoom-valor'), $('m-zoom'), () => cerrarMenus());
 // teclas Alt+1…9: etapas
 document.addEventListener('keydown', ev => {
   if (!ev.altKey || ev.ctrlKey || ev.metaKey) return;

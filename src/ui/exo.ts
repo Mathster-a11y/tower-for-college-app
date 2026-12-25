@@ -7,6 +7,7 @@ import { estado, fmt, registrarControles } from './estado';
 import type { Control } from '../engine/verificaciones';
 import { h, seccion, kpi, chip, colorEstado, type H, type EstadoChip } from './comp';
 import { campo } from './paneles';
+import { aNumero } from './grilla';
 import { tablaValores, type Tam } from './diagramas';
 import { compuesta301, separacionEje, FY_F24, MPA_T, type Cirsoc301Barra, type Seccion } from '../engine/exo';
 import { anguloDiagonal, barridoModulo, torsionConExo, type FilaModulo, vientoDeCuarto, CATALOGO_TUBOS, propsBarra, dimensionarExo, esfuerzosEn, cerosDeM, UNIONES_POR_DEFECTO, EXO_POR_DEFECTO, pesoExo, TIPOS_EXO, propsSeccion, idBarra, nivelesOutrigger, columnasEfectivas, LOSA_QD, LOSA_QL, losaPorPiso, type EntradaExo, type EsfuerzoBarra, type ExoDef, type TipoExo } from '../engine/exo';
@@ -405,9 +406,10 @@ export function panelExo(c: H) {
   }
   const fo = h('div', { class: 'formulario' });
   campo(fo, 'Ficha', 'exo-tipo', def.tipo, v => set(x => { x.tipo = v as TipoExo; delete x.barras; delete x.nuevas; delete x.zonas; if (x.tipo === 'M') x.malla ??= { ...MALLA_POR_DEFECTO }; }), { lista: Object.keys(TIPOS_EXO), ayuda: `${TIPOS_EXO[def.tipo].nombre}: ${TIPOS_EXO[def.tipo].texto}` });
-  const nu = (f: (x: ExoDef, v: number) => void) => (v: string) => { const x = parseFloat(v.replace(',', '.')); if (isFinite(x) && x > 0) set(e => f(e, x)); };
-  campo(fo, 'Separación', 'exo-sep', def.separacion, nu((x, v) => (x.separacion = v)), { tipo: 'number', unidad: 'm', ayuda: (def.tipo === 'M' || (def.tipo === 'A' && def.circular)) ? 'distancia de más desde el contorno que sigue el exo (negativa: hacia adentro); se suma a «por fuera / en el eje / por dentro»' : 'distancia de la fachada al eje de las columnas del exo' });
-  if (def.tipo !== 'F') campo(fo, 'Módulo', 'exo-mod', def.modulo, nu((x, v) => { x.modulo = Math.round(v); delete x.barras; delete x.nuevas; }), { tipo: 'number', unidad: 'pisos', ayuda: 'alto de cada cruz, marco o diamante' });
+  // (qué números valen lo dice cada campo: ver OpcionesCampo)
+  const nu = (f: (x: ExoDef, v: number) => void) => (v: string) => { const x = aNumero(v); if (x !== null && !Number.isNaN(x)) set(e => f(e, x)); };
+  campo(fo, 'Separación', 'exo-sep', def.separacion, nu((x, v) => (x.separacion = v)), { tipo: 'number', min: -20, max: 50, unidad: 'm', ayuda: (def.tipo === 'M' || (def.tipo === 'A' && def.circular)) ? 'distancia de más desde el contorno que sigue el exo (negativa: hacia adentro); se suma a «por fuera / en el eje / por dentro»' : 'distancia de la fachada al eje de las columnas del exo' });
+  if (def.tipo !== 'F') campo(fo, 'Módulo', 'exo-mod', def.modulo, nu((x, v) => { x.modulo = Math.round(v); delete x.barras; delete x.nuevas; }), { tipo: 'number', min: 1, max: 60, unidad: 'pisos', ayuda: 'alto de cada cruz, marco o diamante' });
   // qué contorno sigue el exo (la malla y el diagrid circular): los dos botones juntos, en este cuadro, junto a la ficha y la separación
   if (def.tipo === 'M' || (def.tipo === 'A' && def.circular)) {
     const ahora: 'carpinteria' | 'losas' = def.sigue ?? (def.tipo === 'M' ? def.malla?.sigue ?? 'carpinteria' : 'losas');
@@ -440,19 +442,19 @@ export function panelExo(c: H) {
     fo.append(lc);
     if (def.circular) {
       const c0 = def.circular, n = Math.max(3, Math.round(c0.nudos));
-      campo(fo, 'Nudos por anillo', 'exo-circ-n', n, nu((x, v) => { if (x.circular) x.circular.nudos = Math.max(3, Math.round(v)); }), { tipo: 'number', ayuda: 'cuántos nudos tiene cada anillo en la vuelta (el Gherkin real tiene 18)' });
+      campo(fo, 'Nudos por anillo', 'exo-circ-n', n, nu((x, v) => { if (x.circular) x.circular.nudos = Math.max(3, Math.round(v)); }), { tipo: 'number', min: 3, max: 200, ayuda: 'cuántos nudos tiene cada anillo en la vuelta (el Gherkin real tiene 18)' });
       campo(fo, 'Diagrid hasta la cota', 'exo-circ-hasta', c0.hasta ?? '', v => {
         const y = parseFloat(v.replace(',', '.'));
         set(x => { if (x.circular) { if (isFinite(y) && y > 0) x.circular.hasta = y; else delete x.circular.hasta; } });
-      }, { tipo: 'number', unidad: 'm', ayuda: 'arriba de esta cota queda solo la carpintería (una cúpula de vidrio); vacío: hasta la azotea' });
+      }, { tipo: 'number', vacio: true, positivo: true, unidad: 'm', ayuda: 'arriba de esta cota queda solo la carpintería (una cúpula de vidrio); vacío: hasta la azotea' });
       fo.append(h('p', { class: 'nota chica nota-ancha' }, `Anillos alternados: cada anillo gira ${fmt(180 / n, 1)}° (media separación entre nudos, 360° / ${n} / 2) respecto del anillo de abajo, así las diagonales de un módulo arrancan donde terminan las del anterior. Hay un anillo en cada borde y otro a mitad de cada módulo de ${def.modulo} pisos.`));
     }
   }
-  campo(fo, 'Flecha objetivo: h /', 'exo-lim', def.limiteH ?? 500, nu((x, v) => (x.limiteH = Math.max(100, Math.round(v)))), { tipo: 'number', ayuda: 'el curso pide h/500; con un número más grande (h/1000, h/1500) el dimensionado busca un exo que deje la torre más rígida' });
+  campo(fo, 'Flecha objetivo: h /', 'exo-lim', def.limiteH ?? 500, nu((x, v) => (x.limiteH = Math.max(100, Math.round(v)))), { tipo: 'number', min: 100, max: 5000, ayuda: 'el curso pide h/500; con un número más grande (h/1000, h/1500) el dimensionado busca un exo que deje la torre más rígida' });
   const sec = (nombre: string, k: 'columna' | 'diagonal' | 'viga') => {
     const s = def[k], pr = propsSeccion(s);
-    campo(fo, `${nombre}: lado`, `exo-${k}-b`, s.b * 1000, nu((x, v) => (x[k].b = v / 1000)), { tipo: 'number', unidad: 'mm', ayuda: `tubo cuadrado · A = ${fmt(pr.A * 1e4, 0)} cm² · i = ${fmt(pr.i * 100, 1)} cm` });
-    campo(fo, `${nombre}: espesor`, `exo-${k}-e`, s.e * 1000, nu((x, v) => (x[k].e = v / 1000)), { tipo: 'number', unidad: 'mm' });
+    campo(fo, `${nombre}: lado`, `exo-${k}-b`, s.b * 1000, nu((x, v) => (x[k].b = v / 1000)), { tipo: 'number', positivo: true, max: 5000, unidad: 'mm', ayuda: `tubo cuadrado · A = ${fmt(pr.A * 1e4, 0)} cm² · i = ${fmt(pr.i * 100, 1)} cm` });
+    campo(fo, `${nombre}: espesor`, `exo-${k}-e`, s.e * 1000, nu((x, v) => (x[k].e = v / 1000)), { tipo: 'number', positivo: true, max: 1000, unidad: 'mm' });
     // columna compuesta: el tubo relleno de hormigón (CIRSOC 301 cap. I); no en la malla ni con barras de hormigón
     if (k === 'columna' && def.tipo !== 'M' && def.material !== 'hormigon') {
       const cp = compuesta301(s, def.E, FY_F24);
@@ -460,20 +462,20 @@ export function panelExo(c: H) {
         const y = parseFloat(v.replace(',', '.'));
         // también los tramos de columnas (la misma columna más arriba)
         set(x => { const r = isFinite(y) && y > 0 ? y : undefined; const pon = (q: Seccion) => { if (r) q.relleno = r; else delete q.relleno; }; pon(x.columna); (x.tramos ?? []).forEach(t => { if (t.clase === 'columna') pon(t.sec); }); });
-      }, { tipo: 'number', unidad: 'MPa', ayuda: `columna compuesta: el tubo relleno de hormigón (como las supercolumnas del Taipei 101). Vacío: tubo hueco. Con relleno, la rigidez es la de la sección transformada (n = Es/Ec), el peso suma el hormigón y el CIRSOC 301 la verifica con el capítulo I${cp ? ` · acero ${fmt(cp.cuantia * 100, 1)} % de la sección (mínimo 4 %) · Fmy = ${fmt(cp.Fmy / MPA_T, 0)} MPa · b/t ≤ ${fmt(cp.btMax, 0)}${cp.fcFuera ? ' · f\'c fuera de 21 a 55 MPa: el capítulo I no lo cubre' : ''}` : ''}` });
+      }, { tipo: 'number', vacio: true, positivo: true, max: 200, unidad: 'MPa', ayuda: `columna compuesta: el tubo relleno de hormigón (como las supercolumnas del Taipei 101). Vacío: tubo hueco. Con relleno, la rigidez es la de la sección transformada (n = Es/Ec), el peso suma el hormigón y el CIRSOC 301 la verifica con el capítulo I${cp ? ` · acero ${fmt(cp.cuantia * 100, 1)} % de la sección (mínimo 4 %) · Fmy = ${fmt(cp.Fmy / MPA_T, 0)} MPa · b/t ≤ ${fmt(cp.btMax, 0)}${cp.fcFuera ? ' · f\'c fuera de 21 a 55 MPa: el capítulo I no lo cubre' : ''}` : ''}` });
     }
   };
   if (def.tipo === 'T') {
     // tubo en tubo: el paso de las columnas del perímetro y cuánto trabajan las alas (shear lag)
-    campo(fo, 'Paso de las columnas del tubo', 'exo-paso', def.pasoCol ?? 3, nu((x, v) => (x.pasoCol = Math.max(0.5, v))), { tipo: 'number', unidad: 'm', ayuda: 'separación de las columnas en todo el perímetro (los tubos enmarcados las llevan cada 1 a 4,5 m: One Shell Plaza, 1,83 m; el World Trade Center, 1 m). Con las vigas de fachada de cada piso, cada cara es un pórtico de muchos vanos' });
-    campo(fo, 'Eficiencia de las alas (shear lag)', 'exo-ala', def.alaTubo ?? 0.6, nu((x, v) => (x.alaTubo = Math.min(1, Math.max(0, v)))), { tipo: 'number', ayuda: 'cuánto trabajan, en promedio, las columnas de las caras perpendiculares al viento (de 0 a 1). El shear lag hace que las del medio de la cara tomen menos que las de las esquinas; 0,6 es del orden de lo que dan Smith y Coull para tubos enmarcados (supuesto); 1, el tubo sin shear lag' });
+    campo(fo, 'Paso de las columnas del tubo', 'exo-paso', def.pasoCol ?? 3, nu((x, v) => (x.pasoCol = Math.max(0.5, v))), { tipo: 'number', min: 0.5, max: 50, unidad: 'm', ayuda: 'separación de las columnas en todo el perímetro (los tubos enmarcados las llevan cada 1 a 4,5 m: One Shell Plaza, 1,83 m; el World Trade Center, 1 m). Con las vigas de fachada de cada piso, cada cara es un pórtico de muchos vanos' });
+    campo(fo, 'Eficiencia de las alas (shear lag)', 'exo-ala', def.alaTubo ?? 0.6, nu((x, v) => (x.alaTubo = Math.min(1, Math.max(0, v)))), { tipo: 'number', min: 0, max: 1, ayuda: 'cuánto trabajan, en promedio, las columnas de las caras perpendiculares al viento (de 0 a 1). El shear lag hace que las del medio de la cara tomen menos que las de las esquinas; 0,6 es del orden de lo que dan Smith y Coull para tubos enmarcados (supuesto); 1, el tubo sin shear lag' });
     fo.append(h('p', { class: 'nota chica nota-ancha' }, 'Tubo en tubo: el tubo enmarcado de afuera y el núcleo de tabiques de adentro, atados por las losas, se reparten el viento según su rigidez. Cada cara del tubo se deforma por flexión (sus columnas como las fibras de una ménsula) y por el corte de los pisos (las columnas se doblan entre las vigas): por eso las columnas van cerca y las vigas de fachada son altas.'));
   }
   if (def.tipo === 'F') {
     // núcleo con outriggers: dónde van los brazos, el núcleo y el cinturón
     const zsF = datosExo()?.r.zs ?? [];
     const kOut = zsF.length ? nivelesOutrigger(def, zsF) : [];
-    campo(fo, 'Ancho del núcleo', 'exo-nucleo', def.nucleo ?? '', nu((x, v) => (x.nucleo = v)), { tipo: 'number', unidad: 'm', ayuda: 'en el sentido del viento; los brazos arrancan en sus caras. Vacío: un tercio de la planta' });
+    campo(fo, 'Ancho del núcleo', 'exo-nucleo', def.nucleo ?? '', v => { const y = aNumero(v); set(x => { if (y) x.nucleo = y; else delete x.nucleo; }); }, { tipo: 'number', vacio: true, positivo: true, unidad: 'm', ayuda: 'en el sentido del viento; los brazos arrancan en sus caras. Vacío: un tercio de la planta' });
     campo(fo, 'Cotas de los brazos', 'exo-outr', (def.outriggers ?? kOut.map(k => zsF[k])).map(z => fmt(z, 2)).join('; '), v => {
       const zz = v.split(';').map(t => parseFloat(t.trim().replace(',', '.'))).filter(z => isFinite(z) && z > 0);
       set(x => { x.outriggers = zz.length ? zz : undefined; delete x.barras; });
@@ -489,7 +491,7 @@ export function panelExo(c: H) {
     bp.append(cbp2, ' Brazos conectados al terminar la obra gruesa (el peso no pasa por ellos; la sobrecarga y el viento, sí)');
     fo.append(bp);
     if (def.cinturon !== false) {
-      campo(fo, 'Columnas en cada cara perpendicular', 'exo-colcara', def.columnasCara ?? 4, nu((x, v) => (x.columnasCara = Math.max(1, Math.round(v)))), { tipo: 'number', ayuda: 'columnas del perímetro en cada cara perpendicular al viento, repartidas a lo ancho; el cinturón las hace trabajar según su rigidez (shear lag)' });
+      campo(fo, 'Columnas en cada cara perpendicular', 'exo-colcara', def.columnasCara ?? 4, nu((x, v) => (x.columnasCara = Math.max(1, Math.round(v)))), { tipo: 'number', min: 1, max: 60, ayuda: 'columnas del perímetro en cada cara perpendicular al viento, repartidas a lo ancho; el cinturón las hace trabajar según su rigidez (shear lag)' });
       const dF = datosExo();
       if (dF && zsF.length) {
         const c0 = Math.max(0.5, (def.nucleo ?? dF.ancho / 3) / 2), ce = columnasEfectivas(def, dF.entrada.anchosPerp?.[0] ?? dF.ancho, c0, kOut, zsF);
@@ -500,10 +502,10 @@ export function panelExo(c: H) {
   }
   sec(def.tipo === 'F' ? 'Columna del perímetro' : 'Columna', 'columna'); sec(def.tipo === 'F' ? 'Diagonal del brazo' : 'Diagonal', 'diagonal'); sec(def.tipo === 'F' ? 'Cordón del brazo' : 'Viga / cinturón', 'viga');
   if (def.tipo === 'E') {
-    campo(fo, 'Chevrones desde el piso', 'exo-ini', def.pisoInicio ?? 0, nu((x, v) => { x.pisoInicio = Math.round(v); delete x.barras; }), { tipo: 'number', ayuda: 'número de piso sobre PB (0 = desde la base): abajo queda solo el mástil, como las supercolumnas del Citicorp' });
+    campo(fo, 'Chevrones desde el piso', 'exo-ini', def.pisoInicio ?? 0, nu((x, v) => { x.pisoInicio = Math.round(v); delete x.barras; }), { tipo: 'number', min: 0, max: 200, ayuda: 'número de piso sobre PB (0 = desde la base): abajo queda solo el mástil, como las supercolumnas del Citicorp' });
     const m = def.mastil ?? def.columna, pm = propsSeccion(m);
-    campo(fo, 'Mástil: lado', 'exo-mast-b', m.b * 1000, nu((x, v) => { x.mastil = { ...(x.mastil ?? x.columna), b: v / 1000 }; }), { tipo: 'number', unidad: 'mm', ayuda: `columna central de cada cara · A = ${fmt(pm.A * 1e4, 0)} cm²` });
-    campo(fo, 'Mástil: espesor', 'exo-mast-e', m.e * 1000, nu((x, v) => { x.mastil = { ...(x.mastil ?? x.columna), e: v / 1000 }; }), { tipo: 'number', unidad: 'mm' });
+    campo(fo, 'Mástil: lado', 'exo-mast-b', m.b * 1000, nu((x, v) => { x.mastil = { ...(x.mastil ?? x.columna), b: v / 1000 }; }), { tipo: 'number', positivo: true, max: 5000, unidad: 'mm', ayuda: `columna central de cada cara · A = ${fmt(pm.A * 1e4, 0)} cm²` });
+    campo(fo, 'Mástil: espesor', 'exo-mast-e', m.e * 1000, nu((x, v) => { x.mastil = { ...(x.mastil ?? x.columna), e: v / 1000 }; }), { tipo: 'number', positivo: true, max: 1000, unidad: 'mm' });
   }
   c.append(seccion('Ficha y perfiles', fo).el);
   // uniones y cargas
@@ -527,9 +529,9 @@ export function panelExo(c: H) {
   fu.append(lo);
   if (def.losas) {
     const L0 = def.losas;
-    campo(fu, 'Franja de losa que toma el exo', 'exo-franja', L0.franja, nu((x, v) => { if (x.losas) x.losas.franja = v; }), { tipo: 'number', unidad: 'm', ayuda: 'desde la fachada hacia adentro; lo usual es la mitad de la luz entre la fachada y el núcleo (la otra mitad apoya en el núcleo). Arranca en un octavo del lado menor de la planta' });
-    campo(fu, 'Peso de la losa (D)', 'exo-qd', L0.qD ?? LOSA_QD, nu((x, v) => { if (x.losas) x.losas.qD = v; }), { tipo: 'number', unidad: 't/m²', ayuda: 'el de la planilla: 0,7 t/m² (descargado)' });
-    campo(fu, 'Sobrecarga (L)', 'exo-ql', L0.qL ?? LOSA_QL, v => { const y = parseFloat(v.replace(',', '.')); if (isFinite(y) && y >= 0) set(x => { if (x.losas) x.losas.qL = y; }); }, { tipo: 'number', unidad: 't/m²', ayuda: 'la planilla usa 0,9 t/m² cargado: 0,2 t/m² más que el peso' });
+    campo(fu, 'Franja de losa que toma el exo', 'exo-franja', L0.franja, nu((x, v) => { if (x.losas) x.losas.franja = v; }), { tipo: 'number', positivo: true, max: 50, unidad: 'm', ayuda: 'desde la fachada hacia adentro; lo usual es la mitad de la luz entre la fachada y el núcleo (la otra mitad apoya en el núcleo). Arranca en un octavo del lado menor de la planta' });
+    campo(fu, 'Peso de la losa (D)', 'exo-qd', L0.qD ?? LOSA_QD, nu((x, v) => { if (x.losas) x.losas.qD = v; }), { tipo: 'number', positivo: true, max: 10, unidad: 't/m²', ayuda: 'el de la planilla: 0,7 t/m² (descargado)' });
+    campo(fu, 'Sobrecarga (L)', 'exo-ql', L0.qL ?? LOSA_QL, v => { const y = parseFloat(v.replace(',', '.')); if (isFinite(y) && y >= 0) set(x => { if (x.losas) x.losas.qL = y; }); }, { tipo: 'number', min: 0, max: 10, unidad: 't/m²', ayuda: 'la planilla usa 0,9 t/m² cargado: 0,2 t/m² más que el peso' });
     const B = pl.L + 2 * separacionEje(def), Lp = pl.B + 2 * separacionEje(def), q = (L0.qD ?? LOSA_QD) + (L0.qL ?? LOSA_QL);
     const porPiso = losaPorPiso(q, L0.franja, B, Lp), planta = pl.B * pl.L * q;
     fu.append(h('p', { class: 'nota chica' }, `Cada piso le baja al exo hasta ${fmt(porPiso, 0)} t (${fmt(planta > 0 ? (porPiso / planta) * 100 : 0, 0)} % de la planta, con ${fmt(q, 1)} t/m²). Las columnas lo llevan a la base: con 1,2 D + 1,6 L y con el viento (1,2 D + 0,5 L + W) en el CIRSOC 301; el peso, además, le resta tracción a las columnas de barlovento. La planilla de la cátedra sigue cargando toda la losa en los tabiques: para su compresión queda del lado seguro, para su tracción no. En Diseño › Áreas se ve, piso por piso, qué parte de la losa baja por el exo y cuál por los muros.`));

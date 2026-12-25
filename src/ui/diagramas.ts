@@ -106,12 +106,21 @@ export function graficoAltura(g: GraficoAltura, tam: Tam = {}): HTMLElement {
   const valoresPuestos: { x0: number; x1: number; y: number }[] = [];
   // las notas de altura (W a hw…) se escriben arriba de su línea, sobre la derecha: los valores no se les encima
   (conBarras ? [] : g.alturas ?? []).forEach(a => { const xe = ancho - md - 2; valoresPuestos.push({ x0: xe - a.texto.length * 6.6, x1: xe, y: Z(a.z) - 5 }); });
+  // (y los de las líneas de referencia, h/500 y parecidas)
+  (g.referencias ?? []).forEach(r => { const xr = X(r.x), izq = xr > ancho - 90, w = r.texto.length * 6.6; valoresPuestos.push({ x0: izq ? xr - 4 - w : xr + 4, x1: izq ? xr - 4 : xr + 4 + w, y: ms + 10 }); });
   // grilla y ejes (recesivos)
+  let marcaPrevia: { t: Element; x1: number } | null = null;
   tx.forEach(v => {
     svg.append(el('line', { x1: X(v), x2: X(v), y1: ms, y2: alto - mb, class: v === 0 ? 'd-cero' : 'd-grilla' }));
     // la última marca se apoya hacia adentro para que su número no se salga del dibujo
     const ancla = X(v) > ancho - md - 24 ? 'end' : 'middle';
-    svg.append(el('text', { x: ancla === 'end' ? Math.min(X(v) + 4, ancho - 2) : X(v), y: alto - mb + 15, class: 'd-eje', 'text-anchor': ancla }, fmt(v, decimales(tx))));
+    const marca = el('text', { x: ancla === 'end' ? Math.min(X(v) + 4, ancho - 2) : X(v), y: alto - mb + 15, class: 'd-eje', 'text-anchor': ancla }, fmt(v, decimales(tx)));
+    svg.append(marca);
+    { // con números largos (100.000, 150.000) dos marcas se tocan: queda la de más afuera
+      const w = fmt(v, decimales(tx)).length * 6.6, xi = ancla === 'end' ? Math.min(X(v) + 4, ancho - 2) - w : X(v) - w / 2;
+      if (marcaPrevia && xi < marcaPrevia.x1 + 4) marcaPrevia.t.remove();
+      marcaPrevia = { t: marca, x1: xi + w };
+    }
     { const t = fmt(v, decimales(tx)), w = t.length * 6.6, xe = ancla === 'end' ? Math.min(X(v) + 4, ancho - 2) : X(v); valoresPuestos.push({ x0: ancla === 'end' ? xe - w : xe - w / 2, x1: ancla === 'end' ? xe : xe + w / 2, y: alto - mb + 15 }); }
   });
   svg.append(el('text', { x: (mi + ancho - md) / 2, y: alto - 6, class: 'd-eje', 'text-anchor': 'middle' }, `${g.eje} (${g.unidad})`));
@@ -178,10 +187,13 @@ export function graficoAltura(g: GraficoAltura, tam: Tam = {}): HTMLElement {
       const cand: [number, number, 'start' | 'end'][] = [[X0 + 8, yv, 'start'], [X0 + 8, Y0 - 8, 'start'], [X0 + 8, Y0 + 16, 'start'], [X0 - 8, Y0 - 8, 'end'], [X0 - 8, Y0 + 16, 'end'], [X0 - 4, Y0 - 22, 'end'], [X0 - 4, Y0 - 34, 'end'], [X0 + 4, Y0 - 22, 'start']];
       // (en una barra, a la izquierda de la punta quedaría encima de la propia barra: va siempre afuera)
       if (aIzq && s.tipo !== 'barras') cand.unshift([X0 - 8, yv, 'end']);
+      for (const dy of [30, 44, 58, 72, -48, -62]) cand.push([X0 - 8, Y0 + dy, 'end']);
       // tampoco encima del valor de otra serie (dos curvas con el extremo en el mismo piso)
       const pisa = (x0: number, y: number) => valoresPuestos.some(b => x0 < b.x1 + 4 && x0 + anchoT > b.x0 - 4 && y > b.y - 13 && y - 11 < b.y + 2);
+      // (si toda posición cruza una curva, una que al menos entre en el dibujo: el valor tiene fondo y se lee igual)
+      const entra = ([x, y, a]: [number, number, 'start' | 'end']) => { const x0 = a === 'start' ? x : x - anchoT; return x0 > 2 && x0 + anchoT < ancho - 2 && y < alto - mb && y - 11 > 0; };
       const ok = ([x, y, a]: [number, number, 'start' | 'end']) => { const x0 = a === 'start' ? x : x - anchoT; return x0 > mi && x0 + anchoT < ancho - 2 && y < alto - mb && y - 11 > 0 && !cruza(x0, y - 11, x0 + anchoT, y + 2) && !pisa(x0, y); };
-      const [xv, yv2, ancla] = cand.find(ok) ?? cand.find(([x, y, a]) => !pisa(a === 'start' ? x : x - anchoT, y)) ?? cand[0];   // sin bajar a la fila de las marcas del eje
+      const [xv, yv2, ancla] = cand.find(ok) ?? cand.find(c => entra(c) && !pisa(c[2] === 'start' ? c[0] : c[0] - anchoT, c[1])) ?? cand.find(entra) ?? cand[0];   // sin bajar a la fila de las marcas del eje
       const xi = ancla === 'start' ? xv : xv - anchoT;
       valoresPuestos.push({ x0: xi, x1: xi + anchoT, y: yv2 });
       svg.append(el('text', { x: xv, y: yv2, class: 'd-valor', 'text-anchor': ancla }, texto));

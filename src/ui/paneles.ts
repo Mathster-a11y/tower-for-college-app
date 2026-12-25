@@ -21,23 +21,76 @@ import { cajaMuro } from '../engine/modelo';
 import { ESPESOR_POR_DEFECTO, NERVURADA_POR_DEFECTO, NOMBRE_RELLENO, VIGUETAS_POR_DEFECTO, cargaPermanenteMedia, dAdicional, pesoPropioLosa, tramosLosa, type Nervurada, type RellenoNervurada, type TramoLosa } from '../engine/losasTipo';
 import { datos101De } from '../engine/cargas/cirsoc101';
 
-const num = (v: string) => { const x = parseFloat(v.replace(',', '.')); return isFinite(x) ? x : null; };
+const num = (v: string) => { const x = aNumero(v); return x === null || Number.isNaN(x) ? null : x; };
 
-/** Fila de formulario: rótulo · campo · unidad, y la ayuda debajo (sistema de ventanas). */
-export function campo(cont: H, etq: string, id: string, valor: string | number, onChange: (v: string) => void, opts: { tipo?: string; ayuda?: string; lista?: string[]; unidad?: string; globo?: string } = {}) {
+export interface OpcionesCampo {
+  tipo?: string; ayuda?: string; lista?: string[]; unidad?: string; globo?: string;
+  /** números: el menor y el mayor que valen (se incluyen); afuera, el campo no cambia el dato y dice por qué */
+  min?: number; max?: number;
+  /** números: tiene que ser mayor que 0 */
+  positivo?: boolean;
+  /** números: se puede dejar vacío (toma el valor por defecto) */
+  vacio?: boolean;
+  /** números: lo habitual; afuera se acepta, con un aviso debajo del campo para revisar la unidad o la coma */
+  habitual?: [number, number];
+}
+const nro = (x: number) => String(x).replace('.', ',').replace('-', '−');
+/** separa la unidad que se haya escrito detrás del número («48 m/s») */
+const sinUnidad = (texto: string): [string, string] => { const m = texto.trim().match(/^([-+−–]?[\d.,\s]*\d)\s*([^\d\s.,eE+−–-].*)$/); return m ? [m[1], m[2].trim()] : [texto, '']; };
+/** por qué no vale lo escrito en un campo de número (null si vale) */
+export function motivoNumero(texto: string, o: OpcionesCampo): string | null {
+  // la unidad del campo se puede escribir; otra (cm en un campo en m) no se convierte sola: se avisa
+  const [n, un] = sinUnidad(texto), llana = (t: string) => t.toLowerCase().replace(/[²]/g, '2').replace(/[³]/g, '3').replace(/\s/g, '');
+  if (un && o.unidad && llana(un) !== llana(o.unidad) && !Number.isNaN(aNumero(n))) return `va en ${o.unidad}, no en ${un.slice(0, 12)}`;
+  const x = aNumero(un && o.unidad ? n : texto), u = o.unidad ? ` ${o.unidad}` : '';
+  if (x === null) return o.vacio ? null : 'no puede quedar vacío';
+  if (Number.isNaN(x)) return `«${texto.trim().slice(0, 20)}» no es un número`;
+  if (o.positivo && x <= 0) return 'tiene que ser mayor que 0';
+  if (o.min !== undefined && o.max !== undefined && (x < o.min || x > o.max)) return `tiene que estar entre ${nro(o.min)} y ${nro(o.max)}${u}`;
+  if (o.min !== undefined && x < o.min) return `no puede ser menor que ${nro(o.min)}${u}`;
+  if (o.max !== undefined && x > o.max) return `no puede ser mayor que ${nro(o.max)}${u}`;
+  return null;
+}
+
+/**
+ * Fila de formulario: rótulo · campo · unidad, y la ayuda debajo (sistema de ventanas). Un número que no vale no toca el
+ * dato: el campo vuelve al valor de antes y debajo dice por qué. Uno raro (fuera de lo habitual) entra, con un aviso.
+ */
+export function campo(cont: H, etq: string, id: string, valor: string | number, onChange: (v: string) => void, opts: OpcionesCampo = {}) {
   const lab = h('label', { for: id }, etq);
   if (opts.globo) lab.setAttribute('data-globo', opts.globo);
   let inp: HTMLInputElement | HTMLSelectElement;
+  const numero = opts.tipo === 'number' && !opts.lista;
+  const puesto = typeof valor === 'number' ? String(valor).replace('.', ',') : valor;
   if (opts.lista) {
     inp = h('select', { id });
     opts.lista.forEach(o => inp.append(h('option', { value: o }, o)));
     inp.value = String(valor);
   } else {
-    inp = h('input', { id, type: 'text', value: typeof valor === 'number' ? String(valor).replace('.', ',') : valor, inputmode: opts.tipo === 'number' ? 'decimal' : 'text' });
-    if (opts.tipo === 'number') inp.className = 'n';
+    inp = h('input', { id, type: 'text', value: puesto, inputmode: numero ? 'decimal' : 'text' });
+    if (numero) inp.className = 'n';
   }
-  inp.addEventListener('change', () => onChange(inp.value));
+  const nota = h('span', { class: 'campo-nota', role: 'status', id: `${id}-nota` });
+  const avisar = (texto: string, mal: boolean) => {
+    nota.textContent = texto; nota.classList.toggle('mal', mal && !!texto); nota.hidden = !texto;
+    if (mal && texto) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
+    if (texto) inp.setAttribute('aria-describedby', nota.id); else inp.removeAttribute('aria-describedby');
+  };
+  inp.addEventListener('change', () => {
+    if (!numero) { onChange(inp.value); return; }
+    const o = { ...opts, vacio: opts.vacio || valor === '' }, mal = motivoNumero(inp.value, o);
+    if (mal) { inp.value = puesto; avisar(`${etq}: ${mal}. ${puesto ? `Quedó en ${puesto}.` : 'Quedó vacío.'}`, true); return; }
+    avisar('', false);
+    const x = aNumero(opts.unidad ? sinUnidad(inp.value)[0] : inp.value);
+    onChange(x === null ? '' : String(x));
+  });
   cont.append(lab, inp, h('span', { class: 'unidad' }, opts.unidad ?? ''));
+  if (numero) {
+    const x = typeof valor === 'number' ? valor : aNumero(valor);
+    const raro = opts.habitual && x !== null && !Number.isNaN(x) && (x < opts.habitual[0] || x > opts.habitual[1]);
+    avisar(raro ? `Fuera de lo habitual (${nro(opts.habitual![0])} a ${nro(opts.habitual![1])}${opts.unidad ? ` ${opts.unidad}` : ''}): revisá el dato.` : '', false);
+    cont.append(nota);
+  }
   if (opts.ayuda) cont.append(h('span', { class: 'ayuda' }, opts.ayuda));
 }
 
@@ -58,18 +111,18 @@ export function seccionViento(): H {
   const expo = Object.entries(EXPO).find(([, v]) => v[0] === s.zg && v[1] === s.alfa)?.[0] ?? '';
   const fo = h('div', { class: 'formulario' });
   const nu = (k: Exclude<keyof typeof s, 'parapeto'>) => (v: string) => set(() => { s[k] = num(v) ?? s[k]; });
-  campo(fo, 'V', 's-V', s.V, nu('V'), { tipo: 'number', unidad: 'm/s', ayuda: 'velocidad básica · CIRSOC 102, Fig. 1A o 1B · viento!C4', globo: 'Velocidad básica|Ráfaga de 3 s a 10 m de altura en terreno abierto, con 50 años de recurrencia. Sale del mapa de la Fig. 1 del CIRSOC 102.' });
-  campo(fo, 'Kd', 's-Kd', s.Kd, nu('Kd'), { tipo: 'number', ayuda: 'factor de direccionalidad · Tabla 6 · viento!D4' });
-  campo(fo, 'I', 's-I', s.I, nu('I'), { tipo: 'number', ayuda: 'factor de importancia · Tabla 1 · viento!E4' });
+  campo(fo, 'V', 's-V', s.V, nu('V'), { tipo: 'number', min: 1, max: 150, habitual: [30, 80], unidad: 'm/s', ayuda: 'velocidad básica · CIRSOC 102, Fig. 1A o 1B · viento!C4', globo: 'Velocidad básica|Ráfaga de 3 s a 10 m de altura en terreno abierto, con 50 años de recurrencia. Sale del mapa de la Fig. 1 del CIRSOC 102.' });
+  campo(fo, 'Kd', 's-Kd', s.Kd, nu('Kd'), { tipo: 'number', positivo: true, max: 1, habitual: [0.8, 1], ayuda: 'factor de direccionalidad · Tabla 6 · viento!D4' });
+  campo(fo, 'I', 's-I', s.I, nu('I'), { tipo: 'number', positivo: true, max: 2, habitual: [0.7, 1.4], ayuda: 'factor de importancia · Tabla 1 · viento!E4' });
   campo(fo, 'Exposición', 's-expo', expo, v => set(() => { if (EXPO[v]) [s.zg, s.alfa] = EXPO[v]; }), { lista: ['', 'A', 'B', 'C', 'D'], ayuda: 'art. 5.6: completa zg y α (Tabla 4)' });
-  campo(fo, 'zg', 's-zg', s.zg, nu('zg'), { tipo: 'number', unidad: 'm', ayuda: 'viento!F4' });
-  campo(fo, 'α', 's-alfa', s.alfa, nu('alfa'), { tipo: 'number', ayuda: 'viento!G4' });
-  campo(fo, 'Kzt', 's-Kzt', s.Kzt, nu('Kzt'), { tipo: 'number', ayuda: 'factor topográfico · Fig. 2; 1 en llano · viento!I4' });
-  campo(fo, 'G', 's-G', s.G, nu('G'), { tipo: 'number', ayuda: 'factor de ráfaga · 0,85 si F ≥ 1 Hz · viento!J4' });
-  campo(fo, 'Cp barlovento', 's-Cpb', s.Cpb, nu('Cpb'), { tipo: 'number', ayuda: 'Fig. 3 · viento!K4' });
-  campo(fo, 'Cp sotavento', 's-Cps', s.Cps, nu('Cps'), { tipo: 'number', ayuda: 'Fig. 3, según L/B · viento!L4' });
-  campo(fo, 'GCpi', 's-GCpi', s.GCpi, nu('GCpi'), { tipo: 'number', ayuda: 'Tabla 7 · viento!O4 · no entra en el cálculo (se anula en el edificio)' });
-  campo(fo, 'Parapeto', 's-parapeto', s.parapeto ?? '', v => set(() => { const x = num(v); if (x && x > 0) s.parapeto = x; else delete s.parapeto; }), { tipo: 'number', unidad: 'm', ayuda: 'sobre la última losa · se suma al medio entrepiso de la azotea (M,NyQ, columna D)', globo: 'Parapeto|Altura del parapeto o la baranda por encima de la última losa. El viento de la azotea se toma sobre medio entrepiso más el parapeto: es la corrección que pide la planilla en la primera fila («corregir primer valor según corresponda»). Vacío = sin parapeto.' });
+  campo(fo, 'zg', 's-zg', s.zg, nu('zg'), { tipo: 'number', positivo: true, max: 2000, habitual: [150, 1000], unidad: 'm', ayuda: 'viento!F4' });
+  campo(fo, 'α', 's-alfa', s.alfa, nu('alfa'), { tipo: 'number', positivo: true, max: 30, habitual: [4, 14], ayuda: 'viento!G4' });
+  campo(fo, 'Kzt', 's-Kzt', s.Kzt, nu('Kzt'), { tipo: 'number', positivo: true, max: 5, habitual: [1, 3], ayuda: 'factor topográfico · Fig. 2; 1 en llano · viento!I4' });
+  campo(fo, 'G', 's-G', s.G, nu('G'), { tipo: 'number', positivo: true, max: 4, habitual: [0.8, 2], ayuda: 'factor de ráfaga · 0,85 si F ≥ 1 Hz · viento!J4' });
+  campo(fo, 'Cp barlovento', 's-Cpb', s.Cpb, nu('Cpb'), { tipo: 'number', min: 0, max: 2, habitual: [0.7, 1], ayuda: 'Fig. 3 · viento!K4' });
+  campo(fo, 'Cp sotavento', 's-Cps', s.Cps, nu('Cps'), { tipo: 'number', min: -2, max: 0, habitual: [-0.7, -0.2], ayuda: 'Fig. 3, según L/B · viento!L4' });
+  campo(fo, 'GCpi', 's-GCpi', s.GCpi, nu('GCpi'), { tipo: 'number', min: -1, max: 1, ayuda: 'Tabla 7 · viento!O4 · no entra en el cálculo (se anula en el edificio)' });
+  campo(fo, 'Parapeto', 's-parapeto', s.parapeto ?? '', v => set(() => { const x = num(v); if (x && x > 0) s.parapeto = x; else delete s.parapeto; }), { tipo: 'number', vacio: true, min: 0, max: 20, habitual: [0, 5], unidad: 'm', ayuda: 'sobre la última losa · se suma al medio entrepiso de la azotea (M,NyQ, columna D)', globo: 'Parapeto|Altura del parapeto o la baranda por encima de la última losa. El viento de la azotea se toma sobre medio entrepiso más el parapeto: es la corrección que pide la planilla en la primera fila («corregir primer valor según corresponda»). Vacío = sin parapeto.' });
   return seccion('Datos del viento · CIRSOC 102', fo).el;
 }
 
@@ -80,9 +133,9 @@ export function seccionMateriales(): H {
   const hormigones = ['H20', 'H25', 'H30', 'H35', 'H40', 'H45', 'H50', 'H60', 'H70', 'H80'];
   if (p.hormigon && !hormigones.includes(p.hormigon)) hormigones.push(p.hormigon);
   campo(fo, 'Hormigón', 's-horm', p.hormigon || 'H30', v => set(() => (p.hormigon = v)), { lista: hormigones, ayuda: `resistencia característica σbk = ${TENSION_ADM(p.hormigon || 'H30')} kg/cm² (${p.hormigon || 'H30'} → ${(p.hormigon || 'H30').replace(/\D/g, '')} MPa); es el límite de compresión que usa la guía` });
-  campo(fo, 'b1', 's-b1', p.fundacion.b1, v => set(() => (p.fundacion.b1 = num(v) ?? p.fundacion.b1)), { tipo: 'number', unidad: 'm', ayuda: 'lado de la fundación paralelo al viento A · M,NyQ!N80' });
-  campo(fo, 'a1', 's-a1', p.fundacion.a1, v => set(() => (p.fundacion.a1 = num(v) ?? p.fundacion.a1)), { tipo: 'number', unidad: 'm', ayuda: 'lado perpendicular al viento A · M,NyQ!N81' });
-  campo(fo, 'σt adm', 's-sadm', p.fundacion.sigmaAdm ?? '', v => set(() => { const x = num(v); p.fundacion.sigmaAdm = x && x > 0 ? x : null; }), { tipo: 'number', unidad: 'kg/cm²', ayuda: 'tensión admisible del suelo, del estudio geotécnico (CIRSOC 401); vacío = 2,5 como la guía' });
+  campo(fo, 'b1', 's-b1', p.fundacion.b1, v => set(() => (p.fundacion.b1 = num(v) ?? p.fundacion.b1)), { tipo: 'number', positivo: true, max: 500, unidad: 'm', ayuda: 'lado de la fundación paralelo al viento A · M,NyQ!N80' });
+  campo(fo, 'a1', 's-a1', p.fundacion.a1, v => set(() => (p.fundacion.a1 = num(v) ?? p.fundacion.a1)), { tipo: 'number', positivo: true, max: 500, unidad: 'm', ayuda: 'lado perpendicular al viento A · M,NyQ!N81' });
+  campo(fo, 'σt adm', 's-sadm', p.fundacion.sigmaAdm ?? '', v => set(() => { const x = num(v); p.fundacion.sigmaAdm = x && x > 0 ? x : null; }), { tipo: 'number', vacio: true, positivo: true, max: 1000, habitual: [0.3, 50], unidad: 'kg/cm²', ayuda: 'tensión admisible del suelo, del estudio geotécnico (CIRSOC 401); vacío = 2,5 como la guía' });
   {
     // platea por defecto: la planta del último subsuelo (sección D del plan)
     let B = 0, L = 0; p.niveles.forEach(n => { B = n.B ?? B; L = n.L ?? L; });

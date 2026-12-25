@@ -50,8 +50,9 @@ export function montarDivisores() {
     const div = document.createElement('div');
     div.className = `divisor divisor-${c.lado}`;
     div.setAttribute('role', 'separator'); div.setAttribute('aria-orientation', 'vertical'); div.tabIndex = 0;
-    const flecha = document.createElement('button');
-    flecha.type = 'button'; flecha.className = 'divisor-flecha';
+    const flecha = document.createElement('span');
+    // (con el teclado se pliega con Enter en el divisor: la flecha es para el mouse y el toque)
+    flecha.className = 'divisor-flecha'; flecha.setAttribute('aria-hidden', 'true');
     div.append(document.createElement('i'), flecha);
     // el divisor va entre el panel y el centro
     if (c.signo === 1) panel.after(div); else panel.before(div);
@@ -62,7 +63,8 @@ export function montarDivisores() {
       const abre = c.signo === 1 ? (st.plegado ? '›' : '‹') : (st.plegado ? '‹' : '›');
       flecha.textContent = abre;
       const t = st.plegado ? `Abrir ${c.nombre}` : `Plegar ${c.nombre}`;
-      flecha.title = t; flecha.setAttribute('aria-label', t);
+      flecha.title = t;
+      div.setAttribute('aria-label', `Ancho de ${c.nombre} (flechas; Enter: ${st.plegado ? 'abrir' : 'plegar'})`);
       div.title = `Arrastrar para cambiar el ancho de ${c.nombre} (doble toque: ${st.plegado ? 'abrir' : 'plegar'})`;
       div.setAttribute('aria-valuenow', String(st.plegado ? 0 : Math.round(st.w)));
     };

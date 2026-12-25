@@ -2663,7 +2663,7 @@ export function montarPlanta(cont: HTMLElement) {
     { id: 'pisos', nombre: 'Pisos', ayuda: 'Cuántos pisos tiene la torre y qué altura tiene cada uno (tabla de niveles, a la izquierda).',
       hecho: () => estado.proyecto.niveles.length >= 3, acciones: () => [['Abrir la tabla de niveles', 'La tabla de niveles: nombre, cota, B y L', () => clicEn('#subpasos button', 'Niveles')]] },
     { id: 'losa', nombre: 'Losa', ayuda: 'La forma de la planta: una forma de arranque (rectángulo, círculo, en L…) o dibujada a mano.',
-      hecho: () => estado.proyecto.niveles.some(n => n.silueta && n.silueta.length >= 3), acciones: () => [['Abrir Losa', 'La carta de la losa, con «Losa desde cero» arriba', () => { pestLosa = 'forma'; if (!(modo === 'silueta' && !editaCarp)) bSil.click(); else armarPanelSil(); }]] },
+      hecho: () => estado.proyecto.niveles.some(n => n.silueta && n.silueta.length >= 3) || vistos.has('losa'), acciones: () => [['Abrir Losa', 'La carta de la losa, con «Losa desde cero» arriba', () => { pestLosa = 'forma'; if (!(modo === 'silueta' && !editaCarp)) bSil.click(); else armarPanelSil(); }]] },
     { id: 'forma', nombre: 'Forma en altura', ayuda: '¿La torre cambia de forma al subir? Si es recta, seguí de largo.',
       hecho: () => { const p = estado.proyecto; return !!p.perfilTorre || !!p.lofts?.length || !!p.planosCorte?.length || !!p.envolvente || vistos.has('forma'); },
       acciones: () => [
@@ -2691,7 +2691,11 @@ export function montarPlanta(cont: HTMLElement) {
       acciones: () => [[avisos.length ? `Ver los ${avisos.length} avisos` : 'Sin avisos ✓', 'Lo que conviene revisar, con un botón para ir a cada uno', () => { if (!avAbierto) bAvisos.click(); }], ['Ir a Viento', 'La etapa 02: el viento sobre la torre', () => clicEn('.etapas button, nav button, .riel button', 'Viento')]] },
   ];
   const siguiente = (desde: IdPaso): IdPaso => { const k = PASOS.findIndex(x => x.id === desde); return (PASOS.slice(k + 1).find(x => !x.hecho()) ?? PASOS[Math.min(k + 1, PASOS.length - 1)]).id; };
-  function irA(id: IdPaso) { pasoAct = id; vistos.add(id); refrescarPasos(); const a = PASOS.find(x => x.id === id)!.acciones(); if (a.length === 1) a[0][2](); }
+  function irA(id: IdPaso) { pasoAct = id; vistos.add(id); refrescarPasos(); const a = PASOS.find(x => x.id === id)!.acciones(); if (a.length === 1) a[0][2]();
+    // la carta o la herramienta del paso anterior se cierra: no queda «Carpintería» abierta en el paso Estructura
+    else if (modo !== 'mover' && !(id === 'forma' && modo === 'silueta' && !editaCarp)) ponerModo('mover');
+    if (a.length > 1) indicar(PASOS.find(x => x.id === id)!.ayuda);
+  }
   function refrescarPasos() {
     const actual = pasoAct ?? (PASOS.find(x => !x.hecho()) ?? PASOS[PASOS.length - 1]).id;
     const nHechos = PASOS.filter(x => x.hecho()).length;

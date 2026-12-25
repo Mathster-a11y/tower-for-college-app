@@ -27,15 +27,15 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
   fo.append(h('div', { class: 'campo-linea malla-linea malla-patron' }, h('span', {}, 'Patrón'), seg), h('p', { class: 'nota chica nota-ancha' }, PATRONES_MALLA[m.patron].texto));
   const num = (v: string) => parseFloat(v.replace(',', '.'));
   campo(fo, 'Nudos por anillo', 'exo-malla-n', m.nudos, v => { const x = num(v); if (isFinite(x) && x >= 3) conMalla(y => { y.nudos = Math.min(NUDOS_MAX, Math.round(x)); }); },
-    { tipo: 'number', ayuda: `en toda la vuelta, de 3 a ${NUDOS_MAX} (Gherkin: 18)` });
+    { tipo: 'number', min: 3, max: NUDOS_MAX, ayuda: `en toda la vuelta, de 3 a ${NUDOS_MAX} (Gherkin: 18)` });
   campo(fo, 'Nudos por anillo arriba', 'exo-malla-narriba', m.nudosArriba ?? '', v => { const x = num(v); conMalla(y => { if (isFinite(x) && x >= 3) y.nudosArriba = Math.min(NUDOS_MAX, Math.round(x)); else delete y.nudosArriba; }); },
-    { tipo: 'number', ayuda: 'densidad variable: de los nudos de abajo a estos en el último anillo; vacío: los mismos en toda la altura' });
+    { tipo: 'number', vacio: true, min: 3, max: NUDOS_MAX, ayuda: 'densidad variable: de los nudos de abajo a estos en el último anillo; vacío: los mismos en toda la altura' });
   campo(fo, 'Giro por módulo', 'exo-malla-giro', m.giro ?? 0, v => { const x = num(v); if (isFinite(x)) conMalla(y => { y.giro = x || undefined; }); },
     { tipo: 'number', unidad: '°', ayuda: 'torres que se retuercen; 0: sin giro' });
   campo(fo, 'Arranque de los nudos', 'exo-malla-inicio', m.inicio ?? 0, v => { const x = num(v); if (isFinite(x)) conMalla(y => { y.inicio = ((x % 360) + 360) % 360 || undefined; }); },
     { tipo: 'number', unidad: '°', ayuda: 'corre toda la malla a lo largo de la fachada (desde el eje x, antihorario): para que un nudo caiga en el medio de una cara o en una entrada; con nudos en las esquinas, arranca en la esquina más cerca' });
   campo(fo, 'Malla hasta la cota', 'exo-malla-hasta', m.hasta ?? '', v => { const x = num(v); conMalla(y => { y.hasta = isFinite(x) && x > 0 ? x : undefined; }); },
-    { tipo: 'number', unidad: 'm', ayuda: 'vacío: hasta la azotea' });
+    { tipo: 'number', vacio: true, positivo: true, unidad: 'm', ayuda: 'vacío: hasta la azotea' });
   // secciones por altura: n tramos parejos, cortados en anillos (después «Dimensionar» ajusta cada uno)
   const nTramos = 1 + new Set((def.tramos ?? []).filter(t => t.clase !== 'mastil').map(t => t.desde)).size;
   campo(fo, 'Tramos de sección en altura', 'exo-malla-tramos', nTramos, v => {
@@ -47,7 +47,7 @@ export function camposMalla(fo: H, def: ExoDef, set: (f: (d: ExoDef) => void) =>
       d.tramos = [...(sinTramos.tramos ?? []), ...nuevos];
       if (!d.tramos.length) delete d.tramos;
     });
-  }, { tipo: 'number', ayuda: '1: la misma sección en toda la altura; más: cada tramo con la suya (cortados en anillos). Después, «Dimensionar» ajusta cada tramo' });
+  }, { tipo: 'number', min: 1, max: 8, ayuda: '1: la misma sección en toda la altura; más: cada tramo con la suya (cortados en anillos). Después, «Dimensionar» ajusta cada tramo' });
   const trs = (def.tramos ?? []).filter(t => t.clase !== 'mastil');
   if (trs.length) {
     const mm = (x: { b: number; e: number }) => `${fmt(x.b * 1000, 0)}×${fmt(x.e * 1000, 1)}`;

@@ -28,7 +28,7 @@ export function centroCorte(c: H, tam: Tam) {
   c.append(h('p', { class: 'nota' }, `Cada barra es un muro, de izquierda a derecha según su ${A ? 'x' : 'y'} en la planta (cambiá el viento arriba para ordenarlos por ${A ? 'y' : 'x'}). Arrastrá la punta de arriba o la de abajo hasta otro nivel; tocá una barra para elegir el muro en la planta. Punteado: no arranca en la fundación y no entra al cálculo de la planilla.`));
 
   // medidas del dibujo
-  const izq = 150, der = 16, arriba = 24, abajo = 56;
+  const izq = 150, der = 16, arriba = 24, abajo = Math.max(56, 22 + Math.max(0, ...muros.map(m => m.id.length)) * 6.6);
   const ancho = Math.max(tam.ancho ?? 640, izq + der + muros.length * 26);
   const alto = Math.max(380, Math.min(900, (tam.alto ?? 600) - 90));
   const col = (ancho - izq - der) / muros.length, wb = Math.max(8, Math.min(26, col * 0.62));
@@ -48,6 +48,8 @@ export function centroCorte(c: H, tam: Tam) {
   const yTexto = new Map<object, number>();
   let ultClave = -Infinity;
   niveles.filter(clave).sort((a, b) => b.cota - a.cota).forEach(n => { const yt = Math.max(Y(n.cota) + 4, ultClave + 13); yTexto.set(n, yt); ultClave = yt; });
+  // (sin la aclaración entre paréntesis: el nombre entero sale al pasar el mouse por el nivel)
+  const corto = (n0: string) => { const n = n0.replace(/\s*\(.*\)\s*$/, '').trim() || n0; return n.length > 12 ? `${n.slice(0, 11).trimEnd()}…` : n; };
   niveles.forEach(n => {
     const y = Y(n.cota), pb = Math.abs(n.cota - zPB) < 1e-6;
     const linea = el('line', { x1: izq - 8, x2: ancho - der, y1: y, y2: y, class: `corte-nivel${pb ? ' pb' : ''}${n.cota === zFund ? ' fund' : ''}` });
@@ -56,7 +58,7 @@ export function centroCorte(c: H, tam: Tam) {
     const escribir = clave(n) || lejos(y);
     if (!escribir) return;
     if (!clave(n)) escritos.push(y);
-    svg.append(el('text', { x: izq - 12, y: yTexto.get(n) ?? y + 4, class: 'd-eje', 'text-anchor': 'end' }, `${n.nombre} · ${fmt(n.cota, 2)} m`));
+    svg.append(el('text', { x: izq - 12, y: yTexto.get(n) ?? y + 4, class: 'd-eje', 'text-anchor': 'end' }, `${corto(n.nombre)} · ${fmt(n.cota, 2)} m`));
   });
   // cotas a las que se puede pegar una punta
   const cotas = niveles.map(n => n.cota);

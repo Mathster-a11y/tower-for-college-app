@@ -2,12 +2,14 @@
  * El zoom propio de la app: agranda o achica toda la interfaz (letras, botones, cartas, paneles) sin tocar el zoom del
  * navegador. Usa la propiedad «zoom» de CSS sobre la raíz (estándar en los navegadores actuales: las coordenadas del
  * mouse, el lápiz y el toque siguen coincidiendo con lo dibujado). Se guarda en el navegador.
- * Botones A− / 100 % / A+ en la barra y atajos Alt + «+», Alt + «−» y Alt + 0.
+ * Una pastilla con el porcentaje en la cabecera, siempre a la vista, abre la lista de tamaños (y «Automático», según la
+ * pantalla). Atajos: Alt + «+», Alt + «−» y Alt + 0.
  */
 export const NIVELES_ZOOM = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6];
 const CLAVE = 'torre3d.zoomUI';
 
 let actual = 1;
+let auto = false;
 const avisos: ((z: number) => void)[] = [];
 
 /**
@@ -97,14 +99,31 @@ function vigilarMedias() {
 }
 export function alCambiarZoom(f: (z: number) => void) { avisos.push(f); }
 
-export function ponerZoom(z: number) {
+/**
+ * «Automático»: el tamaño según la pantalla. Una notebook chica necesita la interfaz un punto más chica para que la
+ * cabecera y los paneles entren; un monitor muy grande, más grande para leerla de lejos. En una pantalla táctil nunca
+ * se achica (los botones tienen que alcanzar para el dedo).
+ */
+export function zoomAutomatico(ancho: number, tactil = false): number {
+  if (ancho >= 3200) return 1.4;
+  if (ancho >= 2400) return 1.25;
+  if (ancho >= 1100 && ancho < 1400 && !tactil) return 0.9;
+  return 1;
+}
+const anchoVentana = () => window.innerWidth * actual;
+const zoomDeAuto = () => zoomAutomatico(anchoVentana(), matchMedia('(pointer: coarse)').matches);
+export const zoomEsAuto = () => auto;
+export function ponerZoomAuto() { ponerZoom(zoomDeAuto(), true); }
+
+export function ponerZoom(z: number, esAuto = false) {
   instalarUnidades();
+  auto = esAuto;
   const n = NIVELES_ZOOM.reduce((m, x) => (Math.abs(x - z) < Math.abs(m - z) ? x : m), 1);
   actual = n;
   document.documentElement.style.setProperty('zoom', n === 1 ? '' : String(n));
   document.documentElement.style.setProperty('--zoom-ui', String(n));
   document.documentElement.dataset.zoom = String(Math.round(n * 100));
-  try { localStorage.setItem(CLAVE, String(n)); } catch { /* sin almacenamiento */ }
+  try { localStorage.setItem(CLAVE, auto ? 'auto' : String(n)); } catch { /* sin almacenamiento */ }
   ajustarMedias(); vigilarMedias();
   avisos.forEach(f => f(n));
   // los lienzos (planta, 3D, diagramas) se vuelven a medir
@@ -113,24 +132,42 @@ export function ponerZoom(z: number) {
 export const zoomMas = () => ponerZoom(NIVELES_ZOOM[Math.min(NIVELES_ZOOM.length - 1, NIVELES_ZOOM.indexOf(actual) + 1)]);
 export const zoomMenos = () => ponerZoom(NIVELES_ZOOM[Math.max(0, NIVELES_ZOOM.indexOf(actual) - 1)]);
 
-/** lee el zoom guardado, conecta los botones (si están) y los atajos */
-export function montarZoomUI(menos: HTMLButtonElement | null, valor: HTMLButtonElement | null, mas: HTMLButtonElement | null) {
+/** lee el zoom guardado, arma la lista de tamaños de la pastilla y conecta los atajos */
+export function montarZoomUI(boton: HTMLButtonElement, valor: HTMLElement, menu: HTMLElement, cerrar: () => void) {
+  const crear = (texto: string, rol: string, accion: () => void) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = texto; b.setAttribute('role', rol); b.addEventListener('click', accion);
+    return b;
+  };
+  const pasos = document.createElement('div'); pasos.className = 'zoom-pasos';
+  const menos = crear('A−', 'menuitem', zoomMenos), mas = crear('A+', 'menuitem', zoomMas);
+  menos.title = 'Achicar la interfaz (Alt + −)'; menos.setAttribute('aria-label', 'Achicar la interfaz');
+  mas.title = 'Agrandar la interfaz (Alt + +)'; mas.setAttribute('aria-label', 'Agrandar la interfaz');
+  pasos.append(menos, mas);
+  const lista = document.createElement('div'); lista.className = 'zoom-niveles';
+  const bAuto = crear('Automático (según la pantalla)', 'menuitemradio', () => { ponerZoomAuto(); cerrar(); });
+  const niveles = NIVELES_ZOOM.map(z => crear(`${Math.round(z * 100)} %`, 'menuitemradio', () => { ponerZoom(z); cerrar(); }));
+  lista.append(bAuto, ...niveles);
+  menu.replaceChildren(pasos, lista);
   const pintar = (z: number) => {
-    if (valor) { valor.textContent = `${Math.round(z * 100)} %`; valor.setAttribute('aria-label', `Tamaño de la interfaz: ${Math.round(z * 100)} %. Volver al 100 %`); }
-    if (menos) menos.disabled = z <= NIVELES_ZOOM[0];
-    if (mas) mas.disabled = z >= NIVELES_ZOOM[NIVELES_ZOOM.length - 1];
+    const pct = `${Math.round(z * 100)} %`;
+    valor.textContent = pct;
+    const marca = boton.querySelector<HTMLElement>('#b-zoom-auto'); if (marca) marca.hidden = !auto;
+    boton.setAttribute('aria-label', `Tamaño de la interfaz: ${pct}${auto ? ', automático' : ''}. Elegir otro`);
+    menos.disabled = z <= NIVELES_ZOOM[0]; mas.disabled = z >= NIVELES_ZOOM[NIVELES_ZOOM.length - 1];
+    bAuto.setAttribute('aria-checked', String(auto));
+    niveles.forEach((b, i) => b.setAttribute('aria-checked', String(!auto && NIVELES_ZOOM[i] === z)));
   };
   alCambiarZoom(pintar);
-  menos?.addEventListener('click', zoomMenos);
-  mas?.addEventListener('click', zoomMas);
-  valor?.addEventListener('click', () => ponerZoom(1));
   document.addEventListener('keydown', ev => {
     if (!ev.altKey || ev.ctrlKey || ev.metaKey) return;
     if (ev.key === '+' || ev.key === '=' || ev.code === 'NumpadAdd') { ev.preventDefault(); zoomMas(); }
     else if (ev.key === '-' || ev.code === 'NumpadSubtract') { ev.preventDefault(); zoomMenos(); }
     else if (ev.key === '0' || ev.code === 'Numpad0') { ev.preventDefault(); ponerZoom(1); }
   });
-  let z = 1;
-  try { z = Number(localStorage.getItem(CLAVE) ?? '1') || 1; } catch { /* sin almacenamiento */ }
-  ponerZoom(z);
+  // en automático, si la ventana cambia de tamaño (otra pantalla) el zoom se vuelve a elegir
+  window.addEventListener('resize', () => { if (auto && zoomDeAuto() !== actual) ponerZoomAuto(); });
+  let g: string | null = null;
+  try { g = localStorage.getItem(CLAVE); } catch { /* sin almacenamiento */ }
+  if (g === 'auto') ponerZoomAuto(); else ponerZoom(Number(g ?? '1') || 1);
 }

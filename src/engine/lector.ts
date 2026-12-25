@@ -72,10 +72,15 @@ export function leerProyecto(x: unknown): Lectura {
   else {
     const s = q.sitio;
     CAMPOS_SITIO.forEach(k => { if (!num(s[k])) error(`Viento: «${k}» tiene que ser un número.`); });
-    if (num(s.V) && s.V <= 0) error('Viento: la velocidad V tiene que ser mayor que 0.');
+    // (un dato imposible, por un error al escribir, no impide abrir el proyecto: se corrige con aviso)
+    if (num(s.V) && s.V <= 0) { avisos.push(`Viento: la velocidad V decía ${String(s.V).replace('.', ',')} m/s; se puso 48 m/s. Revisala en la etapa Viento.`); s.V = 48; }
     if (!nulo(s.parapeto) && !(num(s.parapeto) && s.parapeto >= 0)) error('Viento: el parapeto tiene que ser un número ≥ 0.');
   }
   // --- fundación
+  if (esObj(q.fundacion)) for (const k of ['b1', 'a1'] as const) {
+    const v = q.fundacion[k];
+    if (num(v) && v < 0) { q.fundacion[k] = -v; avisos.push(`La fundación decía ${k} = ${String(v).replace('.', ',')} m: se tomó sin el signo. Revisala en Diseño → Materiales y fundación.`); }
+  }
   if (!esObj(q.fundacion) || !num(q.fundacion.b1) || !num(q.fundacion.a1) || q.fundacion.b1 < 0 || q.fundacion.a1 < 0) {
     error('La fundación tiene que tener b1 y a1 (números ≥ 0).');
   } else if (!nulo((q.fundacion as Record<string, unknown>).sigmaAdm) && !(num((q.fundacion as Record<string, unknown>).sigmaAdm) && ((q.fundacion as Record<string, unknown>).sigmaAdm as number) > 0)) {

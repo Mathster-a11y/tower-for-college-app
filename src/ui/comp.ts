@@ -35,12 +35,23 @@ export function plegarSeccion(clave: string, plegar: boolean) {
 export function hacerPlegable(caja: HTMLElement, cab: HTMLElement, clave: string, porDefecto = true) {
   caja.classList.add('plegable');
   caja.dataset.clave = clave;
-  cab.setAttribute('role', 'button'); cab.tabIndex = 0;
-  const poner = (p: boolean) => { caja.classList.toggle('plegada', p); cab.setAttribute('aria-expanded', String(!p)); };
+  // si la cabecera tiene otros botones adentro, el que abre y cierra para el teclado y el lector de pantalla es el título
+  // (un botón no puede ir adentro de otro, y Enter en uno de ellos plegaba la sección en lugar de apretarlo)
+  let boton = cab;
+  if (cab.querySelector('button, a, input, select')) {
+    const nom = cab.querySelector<HTMLElement>('.nombre');
+    if (nom) boton = nom;
+    else {
+      const t = [...cab.childNodes].find(n => n.nodeType === 3 && n.textContent?.trim());
+      if (t) { boton = document.createElement('span'); t.replaceWith(boton); boton.append(t); }
+    }
+  }
+  boton.setAttribute('role', 'button'); boton.tabIndex = 0;
+  const poner = (p: boolean) => { caja.classList.toggle('plegada', p); boton.setAttribute('aria-expanded', String(!p)); };
   poner(estaPlegada(clave, porDefecto));
   const cambiar = () => { const p = !caja.classList.contains('plegada'); poner(p); plegarSeccion(clave, p); };
   cab.addEventListener('click', ev => { if ((ev.target as HTMLElement).closest('button, a, input, select') && ev.target !== cab) return; cambiar(); });
-  cab.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); cambiar(); } });
+  boton.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); cambiar(); } });
 }
 /** abre o pliega todas las secciones de un panel (y lo recuerda) */
 export function plegarTodas(raiz: HTMLElement, plegar: boolean) {
