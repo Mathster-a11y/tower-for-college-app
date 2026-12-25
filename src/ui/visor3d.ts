@@ -46,7 +46,8 @@ let api: Api | null = null;
 /** el nivel que se tocó en el 3D (para «Ver en la planta») */
 let nivelTocado: number | null = null;
 /** se aplica lo elegido: se rearma el 3D (y el panel, para que los botones digan lo que está puesto) */
-function cambio(rearmarPanel = true) { guardar(); api?.construir(); if (rearmarPanel) estado.avisarPanel(); }
+// (avisarPanel ya rearma el 3D: la vista está suscripta al estado; antes se rearmaba dos veces por cambio)
+function cambio(rearmarPanel = true) { guardar(); if (rearmarPanel) estado.avisarPanel(); else api?.construir(); }
 
 const ESTILOS: [Estilo3D, string, string][] = [
   ['sombreado', 'Sombreado', 'Caras opacas con luz y las aristas; el vidrio de la fachada, transparente'],

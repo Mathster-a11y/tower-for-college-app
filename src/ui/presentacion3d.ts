@@ -271,7 +271,7 @@ export function separarPisos(grupo: THREE.Group, cotasAsc: number[], sep: number
     const g0 = o.geometry;
     let g = g0.index ? g0.toNonIndexed() : g0.clone();
     if (!identidad(o)) { g.applyMatrix4(o.matrixWorld); o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); o.updateMatrix(); }
-    if ((usos.get(g0) ?? 0) <= 1) g0.dispose();
+    if ((usos.get(g0) ?? 0) <= 1 && !g0.userData.enCache) g0.dispose();
     o.geometry = g;
     return g;
   };
@@ -347,6 +347,17 @@ export interface ContextoPresentacion {
 }
 
 /** aplica la presentación al modelo recién armado; devuelve los planos de corte (para el relleno y la cámara) */
+/** las aristas de una geometría guardada (la fachada, vista3d.ts) se calculan una vez: EdgesGeometry era lo más lento
+ *  de pasar a transparente o alambre (unos 3 s con el Gherkin) */
+const ARISTAS = new WeakMap<THREE.BufferGeometry, THREE.EdgesGeometry>();
+function aristasDe(g: THREE.BufferGeometry): THREE.EdgesGeometry {
+  if (!g.userData.enCache) return new THREE.EdgesGeometry(g, 25);
+  let e = ARISTAS.get(g);
+  if (!e) { e = new THREE.EdgesGeometry(g, 25); e.userData.enCache = true; ARISTAS.set(g, e); }
+  return e;
+}
+/** al cambiar el proyecto, las aristas guardadas de una geometría que se descarta se liberan */
+export function soltarAristas(g: THREE.BufferGeometry) { ARISTAS.get(g)?.dispose(); ARISTAS.delete(g); }
 export function aplicarPresentacion(c: ContextoPresentacion, pr: Presentacion3D) {
   const { grupo, renderer, sol, medidas: md } = c;
   const p = estado.proyecto;
@@ -413,7 +424,7 @@ export function aplicarPresentacion(c: ContextoPresentacion, pr: Presentacion3D)
     if (pr.estilo === 'alambre') ms.visible = false;
     // aristas: en alambre y en transparente (en las otras ya están las líneas de cada prisma)
     if ((pr.estilo === 'alambre' || pr.estilo === 'transparente' || fantasma) && ms.geometry) {
-      const ln = new THREE.LineSegments(new THREE.EdgesGeometry(ms.geometry, 25), fantasma ? new THREE.LineBasicMaterial({ color: tinta.color, transparent: true, opacity: 0.18 }) : tinta);
+      const ln = new THREE.LineSegments(aristasDe(ms.geometry), fantasma ? new THREE.LineBasicMaterial({ color: tinta.color, transparent: true, opacity: 0.18 }) : tinta);
       ln.position.copy(ms.position); ln.quaternion.copy(ms.quaternion); ln.scale.copy(ms.scale);
       bordes.push(ln);
       ms.parent?.add(ln);

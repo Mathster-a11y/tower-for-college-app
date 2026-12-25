@@ -38,7 +38,7 @@ const css = (v: string, def: string) => getComputedStyle(document.documentElemen
 
 export { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './deformadaAuto';
 import { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './deformadaAuto';
-import { aplicarPresentacion, direccionVista, type Presentacion3D } from './presentacion3d';
+import { aplicarPresentacion, direccionVista, soltarAristas, type Presentacion3D } from './presentacion3d';
 import { Caminante } from './recorrido3d';
 import { espesorLosaEn } from '../engine/losasTipo';
 import { mallasEntrepiso } from './entrepiso3d';
@@ -283,7 +283,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     fondo();
     // (también los materiales y sus texturas: cada armado crea cientos y, sin liberarlos, la memoria de la placa crecía con cada cambio)
     const mats = new Set<THREE.Material>();
-    grupo.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); if (m.material) ([] as THREE.Material[]).concat(m.material).forEach(x => mats.add(x)); if (o instanceof CSS2DObject) o.element.remove(); });
+    grupo.traverse(o => { const m = o as THREE.Mesh; if (!m.geometry?.userData?.enCache) m.geometry?.dispose?.(); if (m.material) ([] as THREE.Material[]).concat(m.material).forEach(x => mats.add(x)); if (o instanceof CSS2DObject) o.element.remove(); });
     mats.forEach(x => { const t = (x as THREE.MeshStandardMaterial).map; if (t && !t.userData?.compartida) t.dispose(); x.dispose(); });
     grupo.clear();
     prismas = []; extras = [];
@@ -330,11 +330,11 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     if (estado.capas.losas && !roto) agregarBarandas();
     // fachada: una superficie que une la carpintería (o, si no hay, la losa) de cada nivel de PB a la azotea; muestra
     // el perfil, los lofts y las curvas como una piel continua (sin la deformada: ahí se mueven las losas)
-    if (estado.capas.fachada && !roto) { const n0 = grupo.children.length; agregarFachada(); grupo.children.slice(n0).forEach(o => capa(o, 'Fachada', 'Fachada')); }
+    if (estado.capas.fachada && !roto) { const n0 = grupo.children.length; fachadaGuardada(false); grupo.children.slice(n0).forEach(o => capa(o, 'Fachada', 'Fachada')); }
     // (con la capa «Fachada» apagada) la carpintería (el cerramiento que ve el viento), si el proyecto la tiene: la misma
     // piel que la fachada (tramo por tramo: sin vidrio donde no hay carpintería, como la plaza del Citicorp, y bien unida
     // aunque el contorno cambie de forma, como una corona recortada), en vidrio liviano y sin la panelería
-    else if (estado.capas.losas && !def && !roto && p.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3)) { const n0 = grupo.children.length; agregarFachada(true); grupo.children.slice(n0).forEach(o => capa(o, 'Fachada', 'Carpintería')); }
+    else if (estado.capas.losas && !def && !roto && p.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3)) { const n0 = grupo.children.length; fachadaGuardada(true); grupo.children.slice(n0).forEach(o => capa(o, 'Fachada', 'Carpintería')); }
     // techo de remate (techo.ts): la cubierta arriba de la azotea y sus cierres verticales; solo de diseño
     if (estado.capas.losas && !roto && p.techo && p.techo.tipo !== 'plano') agregarTecho();
     // muros
@@ -707,6 +707,28 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
   }
 
   /** la piel de la torre: con la panelería (capa «Fachada») o, liviano, un vidrio tenue sin paños ni grilla */
+  /**
+   * La fachada es lo más pesado del armado (corte de la piel en las losas, normales suaves, marcos): con el Gherkin,
+   * unos 5 s. No depende del estilo, del corte ni de la cámara: se arma una vez por proyecto y se vuelve a poner
+   * (las mismas geometrías, con materiales nuevos, porque la presentación los cambia). Cambiar de estilo ya no la rehace.
+   */
+  let cacheFachada: { clave: string; objs: THREE.Object3D[] } | null = null;
+  function fachadaGuardada(liviano: boolean) {
+    const clave = JSON.stringify([liviano, estado.capas.marcos, ['--ink', '--ink2', '--corte', '--dim', '--elegido', '--losa', '--marco', '--remate', '--techo'].map(v => css(v, ''))]) + JSON.stringify(estado.proyecto);
+    if (!cacheFachada || cacheFachada.clave !== clave) {
+      if (cacheFachada) cacheFachada.objs.forEach(o => o.traverse(x => { const m = x as THREE.Mesh; if (m.geometry) { soltarAristas(m.geometry); m.geometry.dispose(); } ([] as THREE.Material[]).concat(m.material ?? []).forEach(q => q.dispose()); }));
+      const n0 = grupo.children.length;
+      agregarFachada(liviano);
+      const objs = grupo.children.slice(n0);
+      objs.forEach(o => { grupo.remove(o); o.traverse(x => { const m = x as THREE.Mesh; if (m.geometry) m.geometry.userData.enCache = true; ([] as THREE.Material[]).concat(m.material ?? []).forEach(q => { const t = (q as THREE.MeshStandardMaterial).map; if (t) t.userData.compartida = true; }); }); });
+      cacheFachada = { clave, objs };
+    }
+    cacheFachada.objs.forEach(o => {
+      const c = o.clone(true);
+      c.traverse(x => { const m = x as THREE.Mesh; if (m.material) m.material = Array.isArray(m.material) ? m.material.map(q => q.clone()) : m.material.clone(); });
+      grupo.add(c);
+    });
+  }
   function agregarFachada(liviano = false) {
     const p = estado.proyecto;
     const bandas = bandasFachada(p, prepararSecciones);
