@@ -40,6 +40,8 @@ export interface CtxEntrepiso {
   zNivel: () => number;
   mensaje: (t: string) => void;
   redibujar: () => void;
+  /** la carta cambió de herramienta: la planta pone su indicación */
+  alArmar?: (que: Que) => void;
 }
 export type Que = 'losa' | 'viga' | 'abaco' | 'capitel';
 
@@ -109,7 +111,7 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   // ------------------------------------------------------------------ qué hay bajo el puntero
   const vigaBajo = (q: Punto) => vigasDe(estado.proyecto).filter(v => enCota(v, ctx.zNivel())).find(v => {
     // tocar el cuerpo de la viga (también con justificación a una cara) o cerca de su línea
-    return dentroPol(q, contornoViga(v)) || distanciaViga(q, v) <= v.ancho / 2 + 0.15;
+    return dentroPol(q, contornoViga(v)) || distanciaViga(q, v) <= v.ancho / 2 + Math.max(0.15, ini ? 0 : 6 / Math.abs(ctx.X(1) - ctx.X(0)));   // de lejos una viga son 3 px
   }) ?? null;
   const cols = () => new Map(estado.proyecto.muros.filter(esColumna).map(m => [m.id, m]));
   const abacoBajo = (q: Punto) => { const z = ctx.zNivel(), c = cols(); return abacosDe(estado.proyecto).find(ab => { const m = c.get(ab.columna); if (!m || !enCota(ab, z)) return false; const k = centroColumna(m); return dentroPol(q, contornoForma(formaAbaco(ab, formaColumna(m)), k.x, k.y)); }) ?? null; };
@@ -179,7 +181,7 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
 
   // ------------------------------------------------------------------ carta
   function armar() {
-    marcarBotones();
+    marcarBotones(); ctx.alArmar?.(que);
     panel.replaceChildren();
     const p = estado.proyecto, nom = nombresEntrepiso(p);
     panel.append(mk('b', 'Entrepiso'), segmentos<Que>('Qué se pone', [['losa', 'Tipo de losa'], ['viga', 'Viga'], ['abaco', 'Ábaco'], ['capitel', 'Capitel']], que, k => { que = k; ini = fin = null; sel = null; armar(); ctx.redibujar(); }));

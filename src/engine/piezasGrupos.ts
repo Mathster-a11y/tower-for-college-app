@@ -6,7 +6,7 @@
  */
 import type { Muro, Proyecto } from './modelo';
 import { desagruparNodo, envolverPiezas, grupoPorId, hijosGrupo, muroBloqueado, murosDirectos } from './grupos';
-import { agrupar } from './dibujo';
+import { agrupar, seTocan } from './dibujo';
 import { jEnDireccion, propiedadesSeccion } from './seccionPieza';
 
 /** J de un conjunto de muros (la sección con que entra al cálculo) en la dirección de un viento */
@@ -150,8 +150,12 @@ export function unirEnPieza(p: Proyecto, ids: string[]): { texto: string; nombre
   ms.forEach(m => { delete m.rolA; delete m.rolB; delete m.portico; });
   if (p.clasesPieza) nombres.forEach(n => { if (n !== nombre && !p.muros.some(m => m.piezaA === n && !set.has(m.id))) { delete p.clasesPieza![n]; delete p.clasesPieza![`${n}B`]; } });
   p.muros = agrupar(p.muros, ms.map(m => m.id), nombre).muros;
+  // muros separados en una pieza: el J junto vale solo si algo los une (dinteles, losa rígida); se avisa
+  const llegan = p.muros.filter(m => m.piezaA === nombre && m.llega), vistos = new Set(llegan.slice(0, 1).map(m => m.id));
+  for (let n = 0; n !== vistos.size;) { n = vistos.size; llegan.forEach(m => { if (!vistos.has(m.id) && llegan.some(o => vistos.has(o.id) && seTocan(o, m))) vistos.add(m.id); }); }
+  const sueltos = llegan.length > vistos.size;
   const despues = jMuros(p.muros.filter(m => m.piezaA === nombre), 'A');
-  return { nombre, texto: `${ms.map(m => m.id).join(', ')} forman la pieza ${nombre} (en el viento B, ${nombre}B). J viento A: ${f2(sumaAntes)} m⁴ por separado → ${f2(despues)} m⁴ juntos.${fuera.length ? ` ${fuera.map(m => m.id).join(', ')} no ${fuera.length === 1 ? 'llega' : 'llegan'} a la fundación: no entra${fuera.length === 1 ? '' : 'n'} al J de PB.` : ''} «Separar la pieza» lo deshace (o Ctrl+Z).` };
+  return { nombre, texto: `${ms.map(m => m.id).join(', ')} forman la pieza ${nombre} (en el viento B, ${nombre}B). J viento A: ${f2(sumaAntes)} m⁴ por separado → ${f2(despues)} m⁴ juntos.${fuera.length ? ` ${fuera.map(m => m.id).join(', ')} no ${fuera.length === 1 ? 'llega' : 'llegan'} a la fundación: no entra${fuera.length === 1 ? '' : 'n'} al J de PB.` : ''}${sueltos ? ' Ojo: no se tocan entre sí; ese J vale solo si los unen dinteles bien rígidos.' : ''} «Separar la pieza» lo deshace (o Ctrl+Z).` };
 }
 
 /** separa todas las piezas de los muros elegidos (cada muro, una pieza propia); devuelve el resumen */

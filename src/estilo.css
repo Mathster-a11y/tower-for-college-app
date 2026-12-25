@@ -195,7 +195,7 @@ input[type="number"], input.n { font-family: var(--mono); text-align: right; }
 
 .estado-linea { display: flex; gap: 12px; align-items: center; padding: 4px 12px; background: var(--toolbar); border-top: 1px solid var(--edge); color: var(--ink2); font-size: 12px; min-height: 26px; }
 .estado-linea .espacio { flex: 1; }
-.estado-linea .coords { font-family: var(--mono); }
+.estado-linea .coords { font-family: var(--mono); white-space: nowrap; }
 
 /* ------------------------------------------------------------------ secciones, notas, tablas */
 .seccion { background: var(--field); border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
@@ -1415,6 +1415,7 @@ button.peligro { color: var(--mal); }
 .barra-transformar button:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .barra-transformar button[aria-pressed="true"] { background: var(--accent); color: var(--sobre-acento); } .barra-transformar button[aria-pressed="true"] .tx { color: var(--sobre-acento); }
 .barra-transformar button[aria-disabled="true"] { opacity: .38; }
+.barra-transformar button.peligro, .barra-transformar button.peligro .tx { color: var(--mal, #b3261e); }
 @media (pointer: coarse) { .barra-transformar button { min-width: 48px; height: 46px; } .barra-transformar button .ic { font-size: 19px; } }
 .colocar-panel.compacto { position: absolute; left: 10px; bottom: 96px; top: auto; width: auto; max-width: min(520px, calc(100% - 20px)); max-height: none; z-index: 4; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 10px; box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
 .colocar-panel.compacto > b { display: none; }
@@ -2787,3 +2788,13 @@ dialog.tarjeta.planos-dialogo.planos-editor, dialog.tarjeta.planos-dialogo.plano
 }
 .zoom-ui [hidden] { display: none; }
 body.presentando .zoom-ui { display: none; }
+/* uso con el mouse: tiradores del hueco de losa, nombres de las piezas en dos líneas, volver del corte y aviso nuevo */
+.tirador-hueco { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; cursor: nwse-resize; }
+.piezas-panel .formas button span { max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+.corte-barra .corte-volver { margin-left: auto; background: var(--accent); color: var(--sobre-acento); border-color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  #mensaje.nuevo { animation: mensaje-nuevo 1.6s ease-out; }
+  @keyframes mensaje-nuevo { 0%, 35% { background: var(--tint); box-shadow: 0 0 0 4px var(--tint); } 100% { background: transparent; box-shadow: none; } }
+}
+.prec-panel.plegado:not(.movido) { top: 46px; right: 132px; padding: 5px 8px; max-width: 250px; }
+.barra-sel { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 20px); }

@@ -104,7 +104,7 @@ export function montarCorte(cont: HTMLElement, mensaje: (t: string) => void) {
     // con envolvente, los planos recortan las losas o la envolvente (se elige)
     const obj = document.createElement('div'); obj.className = 'seg chico'; obj.setAttribute('role', 'group'); obj.setAttribute('aria-label', 'Qué recortan los planos');
     if (estado.proyecto.envolvente) ([['losas', 'Planos: losas'], ['envolvente', 'Planos: envolvente']] as const).forEach(([v, t]) => { const x = boton(t, v === 'losas' ? 'Los planos de corte recortan las losas' : 'Los planos de corte recortan la envolvente (las losas no se tocan)', () => { objetivo = v; modo = 'editar'; plano = []; armar(); }); x.setAttribute('aria-pressed', String(objetivo === v)); obj.append(x); });
-    barra.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Corte de la torre' }), seg, ...(estado.proyecto.envolvente ? [obj] : []), lpos, lr, bp, ...listaP, ...ext, boton('Cerrar', 'Volver a la planta (Esc)', cerrar));
+    barra.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Corte de la torre' }), seg, ...(estado.proyecto.envolvente ? [obj] : []), lpos, lr, bp, ...listaP, ...ext, Object.assign(boton('✕ Volver a la planta', 'Cerrar el corte (Esc)', cerrar), { className: 'corte-volver' }));
   }
   function armarPie() {
     pie.textContent = modo === 'plano' ? (plano.length ? 'Tocá el segundo punto del plano (por ejemplo, el otro extremo del techo inclinado del plano calcado).' : 'Plano de corte: tocá el primer punto de la recta (en el alzado calcado, una punta del techo inclinado). Se saca lo de arriba; después se puede cambiar.')

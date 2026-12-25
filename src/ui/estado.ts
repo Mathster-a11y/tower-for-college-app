@@ -103,6 +103,8 @@ class Estado {
   get guardadoFallo() { return this.guardado.fallo; }
   private readonly guardado = new Guardado(CLAVE);
   private readonly historial = new Historial();
+  /** cuántos proyectos se abrieron en esta sesión: la planta se vuelve a encuadrar con cada uno */
+  aperturas = 0;
   /** se está abriendo otro proyecto (reemplazar) */
   private abriendo = false;
   /** al arrancar: el proyecto guardado en el navegador estaba dañado (se abrió el ejemplo; el texto quedó aparte) */
@@ -318,7 +320,7 @@ class Estado {
     gruposPorPieza(nuevo, undefined, false);
     this.proyecto = nuevo;
     this.seleccion = null; this.contexto = null; this.grupoSel = null; this.multi = { m: [], g: [] };
-    this.revision++;
+    this.revision++; this.aperturas++;
     this.abriendo = true;
     try { this.cambiar(); } finally { this.abriendo = false; }
     if (this.pendiente) this.calcularAhora();

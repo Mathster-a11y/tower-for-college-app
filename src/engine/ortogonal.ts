@@ -13,14 +13,17 @@ const casi = (dx: number, dy: number, tol: number) => {
   return a <= tol ? 'h' : a >= 90 - tol ? 'v' : null;
 };
 
-/** el punto q con los lados hacia sus vecinos a y c a 90° (si están cerca); dice qué se alineó */
-export function alinear90(q: P, a: P | null, c: P | null, tol = 8): { p: P; h: boolean; v: boolean } {
+/**
+ * el punto q con los lados hacia sus vecinos a y c a 90° (si están cerca); dice qué se alineó. dMax: lo más que se corre
+ * el punto para alinearlo (solo con el ángulo, en un lado de 20 m el vértice quedaba clavado casi 3 m)
+ */
+export function alinear90(q: P, a: P | null, c: P | null, tol = 8, dMax = Infinity): { p: P; h: boolean; v: boolean } {
   let x = q.x, y = q.y, h = false, v = false;
   for (const o of [a, c]) {
     if (!o) continue;
     const t = casi(q.x - o.x, q.y - o.y, tol);
-    if (t === 'h' && !h) { y = o.y; h = true; }
-    if (t === 'v' && !v) { x = o.x; v = true; }
+    if (t === 'h' && !h && Math.abs(q.y - o.y) <= dMax) { y = o.y; h = true; }
+    if (t === 'v' && !v && Math.abs(q.x - o.x) <= dMax) { x = o.x; v = true; }
   }
   return { p: { x, y }, h, v };
 }

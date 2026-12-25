@@ -55,7 +55,8 @@ export function montarCartas(cont: HTMLElement, dock: HTMLElement): Cartas {
     const de = origen.get(e) ?? (e.parentElement === dock ? dock : cont);
     const l = abajo ? lugarAbajo() : null;
     if (l) { sacarEstilo(e); mover(e, l); return; }
-    if (e.classList.contains('plegado') && de === cont) { sacarEstilo(e); mover(e, bandeja); return; }
+    // (la de precisión, plegada, es una tira junto al selector de planta: con cada muro que se elige caía sobre la leyenda)
+    if (e.classList.contains('plegado') && de === cont && !e.matches('.prec-panel')) { sacarEstilo(e); mover(e, bandeja); return; }
     if (e.parentElement !== de) { mover(e, de); devolverEstilo(e); }
   };
   const avisar = () => cont.dispatchEvent(new Event('carta-cambiada'));

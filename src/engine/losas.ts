@@ -15,7 +15,7 @@ export interface MedidasLosa { B: number; L: number; a?: number; r?: number; n?:
 
 export const FORMAS_LOSA: Record<FormaLosa, { nombre: string; texto: string; medidas: (keyof MedidasLosa)[]; def: MedidasLosa }> = {
   rect: { nombre: 'Rectángulo', texto: 'B de ancho (x) por L de largo (y).', medidas: ['B', 'L'], def: { B: 20, L: 16 } },
-  redondeado: { nombre: 'Esquinas redondeadas', texto: 'Rectángulo con las cuatro esquinas en arco de radio r.', medidas: ['B', 'L', 'r'], def: { B: 20, L: 16, r: 3 } },
+  redondeado: { nombre: 'Redondeada', texto: 'Rectángulo con las cuatro esquinas en arco de radio r.', medidas: ['B', 'L', 'r'], def: { B: 20, L: 16, r: 3 } },
   circulo: { nombre: 'Círculo', texto: 'Diámetro B.', medidas: ['B'], def: { B: 18, L: 18 } },
   elipse: { nombre: 'Elipse', texto: 'Ejes B (x) y L (y).', medidas: ['B', 'L'], def: { B: 24, L: 16 } },
   poligono: { nombre: 'Polígono regular', texto: 'n lados, inscripto en un círculo de diámetro B.', medidas: ['B', 'n'], def: { B: 20, L: 20, n: 6 } },
