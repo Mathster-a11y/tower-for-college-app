@@ -2836,3 +2836,8 @@ body.presentando .zoom-ui { display: none; }
 .fondo-panel .fila-foto button { flex: 1 1 auto; }
 .fondo-panel .fila-foto label { flex: 1 1 90px; }
 .fondo-panel .fila-foto input { width: 64px; }
+/* estirar un muro desde la punta */
+.planta .punta-muro rect { fill: var(--lienzo, #fff); stroke: var(--accent); stroke-width: 1.8; }
+.planta .punta-muro { cursor: ew-resize; } .planta .punta-muro.vert { cursor: ns-resize; }
+.planta .punta-muro:hover rect { fill: var(--accent); }
+.planta .largo-punta { font-weight: 600; pointer-events: none; }

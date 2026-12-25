@@ -47,6 +47,7 @@ import { aplicar as aplicarOp, cajaSel, copiarCon, resolver as resolverSel, vaci
 import { enPlanta, ponerPerfil, principales, propiedades as propsPerfil } from '../engine/perfil';
 import { datosArco, muroDesdeReceta, recetaArco, recetaEnPlanta, type DatosArco, type Receta } from '../engine/muroCamino';
 import { imanDeGuias, montarGuias, opGuias } from './guias';
+import { estirarPunta } from '../engine/editar';
 import { esquinasFoto, montarFondo, type FotoArchivo } from './fondo';
 import { montarCurva } from './curva';
 import { crucesSobre } from '../engine/guias';
@@ -2794,7 +2795,7 @@ export function montarPlanta(cont: HTMLElement) {
   /** al arrastrar: los muros que llegaban en L o en T a los que se mueven los siguen (seguirUniones.ts); con Alt, no */
   const seguirAlArrastrar = (foto: Muro[], movidos: Set<string>, soltar: boolean) => {
     const f = new Map(foto.map(w => [w.id, w]));
-    estado.proyecto.muros.forEach(w => { const f0 = f.get(w.id); if (f0 && !movidos.has(w.id)) { w.x = f0.x; w.y = f0.y; w.largo = f0.largo; } });
+    estado.proyecto.muros.forEach(w => { const f0 = f.get(w.id); if (f0 && !movidos.has(w.id)) { w.x = f0.x; w.y = f0.y; w.largo = f0.largo; if (f0.aberturas) w.aberturas = f0.aberturas.map(o => ({ ...o })); } });
     if (soltar) return;
     const n = seguirUniones(foto, estado.proyecto.muros, movidos);
     if (n.length) mensaje(`${n.join(', ')} ${n.length > 1 ? 'siguen' : 'sigue'} la unión (se ${n.length > 1 ? 'estiran o acortan' : 'estira o acorta'} sobre su eje). Con Alt se suelta${n.length > 1 ? 'n' : ''}.`);
@@ -2802,6 +2803,14 @@ export function montarPlanta(cont: HTMLElement) {
   let arrastre: { id: string; x0: number; y0: number; mx: number; my: number; otros: { id: string; x: number; y: number }[]; foto?: Muro[] } | null = null;
   // arrastre desde un nodo del elemento elegido: el nodo se pega a los nodos del CAD o de otros muros
   let arrastreNodo: { p: { x: number; y: number }; orig: { id: string; x: number; y: number }[]; foto?: Muro[] } | null = null;
+  /** estirar un muro desde una punta: cómo estaba al empezar y qué punta (0 = la de menor coordenada) */
+  let arrPunta: { id: string; k: 0 | 1; m0: Muro; q0: Punto; movio: boolean } | null = null;
+  const puntaDe = (m: Muro, k: 0 | 1): Punto => { const d = (k ? 1 : -1) * m.largo / 2; return m.dir === 'X' ? { x: m.x + d, y: m.y } : { x: m.x, y: m.y + d }; };
+  /** las puntas de las que se puede estirar: tabiques sueltos (o adentro de su grupo abierto), que no sean columnas ni terminen en un vano */
+  const puntasDe = (m: Muro): (0 | 1)[] => {
+    if (tipoDe(m) !== 'tabique' || m.largo < 2.5 * m.espesor || m.largo * escala < 44 || grupoCerrado(estado.proyecto, m, estado.contexto) || (enMultiM(m) && estado.multi.m.length + estado.multi.g.length > 1)) return [];
+    return ([0, 1] as const).filter(k => (k ? !m.vano : !estado.proyecto.muros.some(o => o.vano?.con === m.id)));
+  };
   /** nodos del elemento: esquinas, medios de los lados y centro (en las columnas circulares, centro y cuadrantes) */
   const nodosDe = (m: Muro) => nodosMuro(m);
   /** elemento con el mouse encima (modo mover): se ven sus nodos para agarrarlo desde una esquina sin elegirlo antes */
@@ -3691,7 +3700,7 @@ export function montarPlanta(cont: HTMLElement) {
     // nodos del elemento elegido (modo mover): se arrastran para ubicarlo con precisión
     // nodos del elegido y del que tiene el mouse encima: se arrastran desde ahí (esquinas, medios, centro)
     const elegidoSel = modo === 'mover' ? p.muros.find(m => m.id === estado.seleccion && !muroBloqueado(p, m) && !muroOculto(p, m) && dentroDe(p, m, estado.contexto)) : undefined;
-    const enHover = modo === 'mover' && !arrastre && !arrastreNodo && hoverId && hoverId !== estado.seleccion ? p.muros.find(m => m.id === hoverId && !muroBloqueado(p, m) && !muroOculto(p, m) && dentroDe(p, m, estado.contexto)) : undefined;
+    const enHover = modo === 'mover' && !arrastre && !arrastreNodo && !arrPunta && hoverId && hoverId !== estado.seleccion ? p.muros.find(m => m.id === hoverId && !muroBloqueado(p, m) && !muroOculto(p, m) && dentroDe(p, m, estado.contexto)) : undefined;
     [elegidoSel, enHover].forEach((elegido, k) => {
       if (!elegido || !presenteEn(elegido, zN, zFund, zTop)) return;
       const gg = el('g', { class: 'nodos' + (k ? ' nodos-hover' : '') });
@@ -3745,8 +3754,31 @@ export function montarPlanta(cont: HTMLElement) {
         if (esRef) forma.classList.add('ref');
         gg.appendChild(forma);
       });
+      // las puntas de un muro: se estira o se acorta desde ahí (el resto de los nodos lo mueven)
+      puntasDe(elegido).forEach(k2 => {
+        const q = puntaDe(elegido, k2), v = elegido.dir === 'Y', x = X(q.x), y = Y(q.y), g2 = el('g', { class: `nodo punta-muro${v ? ' vert' : ''}`, 'data-punta': k2 });
+        g2.appendChild(el('circle', { cx: x, cy: y, r: tolPx() + 1, class: 'hit' }));
+        g2.appendChild(el('rect', v ? { x: x - 6, y: y - 3, width: 12, height: 6, rx: 3 } : { x: x - 3, y: y - 6, width: 6, height: 12, rx: 3 }));
+        g2.appendChild(el('title', {}, 'Arrastrar: estira o acorta el muro desde esta punta (la otra queda en su lugar; con Mayúsculas, las dos por igual)'));
+        g2.addEventListener('pointerdown', e0 => {
+          const ev = e0 as PointerEvent; if (ev.button !== 0) return;
+          if (ev.shiftKey || ev.ctrlKey || ev.metaKey || estado.eligeVarios) return;
+          const ahora = performance.now();
+          if (ultimoToque && ultimoToque.id === elegido.id && ahora - ultimoToque.t < 450) return;   // el segundo toque de un doble clic: lo atiende el muro
+          ev.preventDefault(); ev.stopPropagation(); ultimoToque = { id: elegido.id, t: ahora };
+          if (k) { estado.seleccion = elegido.id; estado.grupoSel = null; hoverId = null; estado.avisarPanel(); }
+          umbral = { x: ev.clientX, y: ev.clientY };
+          arrPunta = { id: elegido.id, k: k2, m0: structuredClone(elegido), q0: q, movio: false };
+          try { svg.setPointerCapture(ev.pointerId); } catch { /* sintético */ }
+        });
+        gg.appendChild(g2);
+      });
       svg.appendChild(gg);
     });
+    if (arrPunta?.movio) {
+      const w = p.muros.find(x => x.id === arrPunta!.id);
+      if (w) { const q = puntaDe(w, arrPunta.k), v = w.dir === 'Y', d = w.largo - arrPunta.m0.largo; svg.appendChild(el('text', { x: X(q.x) + 14, y: Y(q.y) + (v ? (arrPunta.k ? -14 : 22) : -14), class: 'etiqueta largo-punta' }, `${fm(w.largo)} m (${d >= 0 ? '+' : '−'}${fm(Math.abs(d))})`)); }
+    }
     armarPanelPrec();
     if (medGrupo) { panelPrec.hidden = true; if (!panelMed.contains(document.activeElement)) armarPanelMed(); }
     // aberturas (puertas y ventanas) de los elementos enteros: el hueco marcado sobre el elemento, que se sigue viendo completo
@@ -3863,7 +3895,7 @@ export function montarPlanta(cont: HTMLElement) {
     dibujarDistancia(X, Y, iN);
     if (verAreas) acomodarAreas();
     manijasSil.forEach(m => svg.appendChild(m));
-    if (arrastreNodo && destinoIman && cursor) {
+    if ((arrastreNodo || arrPunta?.movio) && destinoIman && cursor) {
       svg.appendChild(el('circle', { cx: ox + destinoIman.x * escala, cy: oy - destinoIman.y * escala, r: 6, class: 'iman-destino' }));
       svg.appendChild(el('text', { x: ox + cursor.x * escala + 10, y: oy - cursor.y * escala - 10, class: 'etiqueta iman-txt' }, ultimoIman));
     }
@@ -4334,7 +4366,7 @@ export function montarPlanta(cont: HTMLElement) {
     if (punteros.size === 2) {
       // dos dedos: se suelta lo que se estaba arrastrando y se pellizca
       ev.stopImmediatePropagation(); ev.preventDefault();
-      arrastre = null; arrastreNodo = null; arrastreV = null; pan = null;
+      arrastre = null; arrastreNodo = null; arrPunta = null; arrastreV = null; pan = null;
       const [a, b] = [...punteros.values()];
       pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, c: { ...centroVista } };
       try { svg.setPointerCapture(ev.pointerId); } catch { /* sintético */ }
@@ -4863,7 +4895,7 @@ export function montarPlanta(cont: HTMLElement) {
     const co = document.getElementById('coords');
     if (co) { const q = aMundo(ev); co.textContent = `x ${q.x.toFixed(2).replace('.', ',').replace('-', '−')} · y ${q.y.toFixed(2).replace('.', ',').replace('-', '−')} m · ajuste ${pasoAj() === 0.05 ? '5' : '1'} cm`; }
     if (modo === 'dibujar') { cursor = pegar(ev); pedirDibujo(); return; }
-    if (modo === 'mover' && !arrastre && !arrastreNodo && !pan) {
+    if (modo === 'mover' && !arrastre && !arrastreNodo && !arrPunta && !pan) {
       const t = ev.target as Element;
       const enNodo = t.closest?.('.nodos-hover');
       const id = enNodo ? hoverId : ((t.closest?.('g.muro') as SVGGElement | null)?.dataset.id ?? null);
@@ -4891,6 +4923,14 @@ export function montarPlanta(cont: HTMLElement) {
     if (modo === 'entrepiso' && entP?.pointermove(ev)) return;
     if (modo === 'calar') { const q = aMundo(ev), idM = ((ev.target as Element).closest?.('g.muro') as SVGGElement | null)?.dataset.id; const sobre = aberturaBajo(q, estado.proyecto.niveles[iNivel]?.cota ?? 0) || vanoBajo(q); svg.classList.toggle('sobre-calado', !!sobre); previaCalar = idM && !sobre ? { id: idM, q } : null; pedirDibujo(); return; }
     if (modo === 'calibrar') return;
+    if (arrPunta) {
+      if (!pasoUmbral(ev)) return;
+      const ar = arrPunta, q = pegarNodo(ev, new Set([ar.id])), i = estado.proyecto.muros.findIndex(x => x.id === ar.id);
+      if (i < 0) return;
+      // el imán vale si el punto está cerca del cursor a lo largo del muro; de costado, el muro no se corre
+      estado.proyecto.muros[i] = estirarPunta(ar.m0, ar.k, ar.m0.dir === 'X' ? q.x : q.y, ev.shiftKey);
+      ar.movio = true; cursor = q; pedirDibujo(); return;
+    }
     if (arrastreNodo) {
       if (!pasoUmbral(ev)) return;
       const excl = new Set(arrastreNodo.orig.map(o => o.id));
@@ -4937,7 +4977,7 @@ export function montarPlanta(cont: HTMLElement) {
     seguirAlArrastrar(arrastre.foto, new Set([arrastre.id, ...arrastre.otros.map(o => o.id)]), ev.altKey);
     pedirDibujo();
   });
-  const soltar = () => { umbral = null; if (arrHueco) { const mv = arrHueco.movio; arrHueco = null; destinoIman = null; if (mv) estado.cambiar(); armarPanelCal(); return; } if (arrAb) { const mv = arrAb.movio; arrAb = null; if (mv) estado.cambiar(); armarPanelCal(); return; } if (arrastreNodo) { arrastreNodo = null; cursor = null; destinoIman = null; estado.cambiar(); return; } if (arrastre) { arrastre = null; estado.cambiar(); } if (arrastreV !== null) { arrastreV = null; estado.cambiar(); if (modo === 'silueta') armarPanelSil(); } };
+  const soltar = () => { umbral = null; if (arrHueco) { const mv = arrHueco.movio; arrHueco = null; destinoIman = null; if (mv) estado.cambiar(); armarPanelCal(); return; } if (arrAb) { const mv = arrAb.movio; arrAb = null; if (mv) estado.cambiar(); armarPanelCal(); return; } if (arrPunta) { const ar = arrPunta, w = estado.proyecto.muros.find(x => x.id === ar.id); arrPunta = null; cursor = null; destinoIman = null; if (ar.movio && w) { clavePrec = ''; estado.cambiar(); mensaje(`${ar.id}: ${fm(w.largo)} m de largo (antes ${fm(ar.m0.largo)}). Ctrl+Z deshace.`); } return; } if (arrastreNodo) { arrastreNodo = null; cursor = null; destinoIman = null; estado.cambiar(); return; } if (arrastre) { arrastre = null; estado.cambiar(); } if (arrastreV !== null) { arrastreV = null; estado.cambiar(); if (modo === 'silueta') armarPanelSil(); } };
   svg.addEventListener('pointerup', soltar);
   svg.addEventListener('pointercancel', soltar);
   svg.addEventListener('keydown', ev => {

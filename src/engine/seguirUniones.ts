@@ -50,6 +50,8 @@ export function seguirUniones(antes: Muro[], muros: Muro[], movidos: Set<string>
     }
     if (!cambio || fin - ini < 0.1) continue;
     const L = +(fin - ini).toFixed(4), c = +((ini + fin) / 2).toFixed(4);
+    // (sus puertas y ventanas quedan donde estaban: se miden desde el centro del muro)
+    if (W0.aberturas?.length) W.aberturas = W0.aberturas.map(o => ({ ...o, s: +(o.s + lo(W0) - c).toFixed(4) }));
     W.largo = L;
     if (W.dir === 'X') W.x = c; else W.y = c;
     cambiados.push(W.id);

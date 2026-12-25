@@ -14,7 +14,25 @@ const idLibre = (p: Proyecto) => { for (let k = 1; ; k++) if (!p.muros.some(m =>
 /** coordenada a lo largo del muro (y para «Y», x para «X») y su eje transversal */
 const largoEje = (m: Muro) => (m.dir === 'Y' ? { s: m.y, t: m.x } : { s: m.x, t: m.y });
 const extremosS = (m: Muro) => { const { s } = largoEje(m); return [s - m.largo / 2, s + m.largo / 2] as const; };
-const conS = (m: Muro, s0: number, s1: number): Muro => { const a = Math.min(s0, s1), b = Math.max(s0, s1), c = r4((a + b) / 2), L = r4(b - a); return m.dir === 'Y' ? { ...m, y: c, largo: L } : { ...m, x: c, largo: L }; };
+/** el tabique entre s0 y s1 (a lo largo de su eje): sus puertas y ventanas quedan donde estaban; las que ya no entran, salen */
+const conS = (m: Muro, s0: number, s1: number): Muro => {
+  const a = Math.min(s0, s1), b = Math.max(s0, s1), c = r4((a + b) / 2), L = r4(b - a), dc = (m.dir === 'Y' ? m.y : m.x) - c;
+  const n: Muro = m.dir === 'Y' ? { ...m, y: c, largo: L } : { ...m, x: c, largo: L };
+  if (m.aberturas?.length) { n.aberturas = m.aberturas.map(o => ({ ...o, s: r4(o.s + dc) })).filter(o => Math.abs(o.s) + o.ancho / 2 <= L / 2 - 0.1 + 1e-6); if (!n.aberturas.length) delete n.aberturas; }
+  return n;
+};
+/**
+ * Estira o acorta el tabique llevando una punta (0 = la de menor coordenada) hasta s, sin mover la otra (o las dos por
+ * igual, con «simetrico»). No pasa por encima de sus puertas y ventanas ni queda de menos de 20 cm.
+ */
+export function estirarPunta(m: Muro, k: 0 | 1, s: number, simetrico = false): Muro {
+  const [a, b] = extremosS(m), c = (a + b) / 2, ab = m.aberturas ?? [], ext = 0.2 + (m.extIni ?? 0) + (m.extFin ?? 0);
+  const min = Math.min(...ab.map(o => c + o.s - o.ancho / 2 - 0.1)), max = Math.max(...ab.map(o => c + o.s + o.ancho / 2 + 0.1));
+  const fin = k ? Math.max(s, simetrico ? c + ext / 2 : a + ext, ab.length ? max : -Infinity) : Math.min(s, simetrico ? c - ext / 2 : b - ext, ab.length ? min : Infinity);
+  if (!simetrico) return k ? conS(m, a, fin) : conS(m, fin, b);
+  const h = Math.max(Math.abs(fin - c), ab.length ? Math.max(max - c, c - min) : 0);
+  return conS(m, c - h, c + h);
+}
 
 function tabique(p: Proyecto, id: string): Muro | string {
   const m = p.muros.find(x => x.id === id);
@@ -75,6 +93,8 @@ export function unir(p: Proyecto, idA: string, idB: string): string | null {
   if (Math.max(a0, b0) > Math.min(a1, b1) + 0.01) return `Están separados ${(Math.max(a0, b0) - Math.min(a1, b1)).toFixed(2).replace('.', ',')} m: alargá uno hasta el otro primero.`;
   const i = p.muros.indexOf(a);
   p.muros[i] = conS(a, Math.min(a0, b0), Math.max(a1, b1));
+  // las puertas y ventanas del que se absorbe pasan al que queda
+  if (b.aberturas?.length) { const d = (b.dir === 'Y' ? b.y : b.x) - (a.dir === 'Y' ? p.muros[i].y : p.muros[i].x); p.muros[i].aberturas = [...(p.muros[i].aberturas ?? []), ...b.aberturas.map(o => ({ ...o, s: r4(o.s + d) }))]; }
   if (p.muros[i].vano?.con === b.id) delete p.muros[i].vano;
   p.muros = p.muros.filter(m => m.id !== b.id).map(m => ({ ...m, pegadoA: m.pegadoA === b.id ? a.id : m.pegadoA, pegadoB: m.pegadoB === b.id ? a.id : m.pegadoB, ...(m.vano?.con === b.id ? { vano: { ...m.vano, con: a.id } } : {}) }));
   return null;
