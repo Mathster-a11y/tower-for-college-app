@@ -599,7 +599,8 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
    */
   function agregarBarandas() {
     const p = estado.proyecto;
-    const matV = new THREE.MeshStandardMaterial({ color: 0xbfe0e6, transparent: true, opacity: 0.16, roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+    // (el vidrio, apenas visible: con 0,16 y celeste claro se leía como una losa maciza que tapaba la de abajo)
+    const matV = new THREE.MeshStandardMaterial({ color: 0xc9d8de, transparent: true, opacity: 0.09, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false });
     // la chapa perforada: un paño metálico que deja ver a medias; el hormigón, gris claro mate
     const matP = new THREE.MeshStandardMaterial({ color: 0x6d747b, transparent: true, opacity: 0.55, roughness: 0.6, metalness: 0.5, side: THREE.DoubleSide, depthWrite: false });
     const matH = new THREE.MeshStandardMaterial({ color: 0xc9c6bf, roughness: 0.95, side: THREE.DoubleSide });
@@ -675,7 +676,10 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         else if (tipo === 'barrotes') parantes(0.12, 0.009, 0.08, H);
         else if (tipo === 'cables') parantes(1.2, 0.022);
         else if (tipo === 'perforada') parantes(1.5, 0.018);
-        else if (tipo === 'vidrio') parantes(1.5, 0.012, 0.03, 0.25);              // los soportes del vidrio, abajo
+        else if (tipo === 'vidrio') {
+          // el vidrio va tomado por un perfil de base continuo (antes, soportes sueltos de 25 cm cada 1,5 m: parecían palitos)
+          for (let j = 0; j + 1 < seq.length; j++) barra(pm, P(seq[j], 0.04), P(seq[j + 1], 0.04), 0.03);
+        }
         const nombre = `Baranda ${n.nombre}${k ? ` ${k + 1}` : ''}`, ruta = [`Nivel ${n.nombre}`];
         const matMet = new THREE.MeshStandardMaterial({ color: new THREE.Color(COLOR_ACABADO[n.barandas!.acabado ?? 'bronce']), roughness: 0.4, metalness: 0.55 });
         malla(pm, matMet, nombre + ' (metal)', ruta);
