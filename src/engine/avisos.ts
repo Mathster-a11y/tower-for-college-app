@@ -3,6 +3,7 @@
  * cálculo; aparecen en la planta (chip «Avisos») y se pueden tocar para ir al nivel y al elemento.
  *
  *  - un tabique que sale de la losa, o que cae en un hueco de la losa;
+ *  - un hueco, un ascensor o un pleno que sale de la losa;
  *  - la carpintería (la fachada) que sale de la losa;
  *  - la carpintería losa por losa editada a mano que pasa sobre un vacío (fuera de lo común a la losa de abajo y la de
  *    arriba), salvo que sea un voladizo a propósito;
@@ -18,7 +19,7 @@ import { comunLosas, tramoEn } from './carpinteria';
 import { contornoEnvolventeEnZ } from './envolvente';
 import { cajaSilueta, carpinteriaDeNivel, contornoAlViento, medidasAlViento, plantaDeNivel, puntosSilueta, type Punto } from './silueta';
 
-export type TipoAviso = 'fuera-losa' | 'sobre-hueco' | 'carpinteria-fuera' | 'losa-fuera-envolvente' | 'carpinteria-vacio' | 'carpinteria-partida' | 'bl-caja' | 'sin-pieza' | 'muros-superpuestos' | 'junta-abierta' | 'sin-pieza-un-viento' | 'se-tocan';
+export type TipoAviso = 'fuera-losa' | 'hueco-fuera' | 'sobre-hueco' | 'carpinteria-fuera' | 'losa-fuera-envolvente' | 'carpinteria-vacio' | 'carpinteria-partida' | 'bl-caja' | 'sin-pieza' | 'muros-superpuestos' | 'junta-abierta' | 'sin-pieza-un-viento' | 'se-tocan';
 export interface AvisoDiseno {
   tipo: TipoAviso;
   /** texto para el usuario */
@@ -82,8 +83,14 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
   const carp: { cotas: number[]; max: number } = { cotas: [], max: 0 };
   const fueraEnv: { cotas: number[]; max: number } = { cotas: [], max: 0 };
   const bl = new Map<string, number[]>();
+  const huecoFuera = new Map<string, { nombre: string; cotas: number[]; max: number }>();
   niveles.forEach(({ n, i }) => {
     const pl = plantaDeNivel(p, i), pol = puntosSilueta(pl.silueta, 8);
+    (p.huecosLosa ?? []).forEach(hh => {
+      if (hh.v.length < 3 || !huecoEn(hh, n.cota)) return;
+      const max = Math.max(...densos(hh.v).map(q => (adentro(q, pol) ? 0 : distanciaBorde(q, pol))));
+      if (max > TOL) { const f = huecoFuera.get(hh.id) ?? { nombre: hh.nombre || hh.id, cotas: [], max: 0 }; f.cotas.push(n.cota); f.max = Math.max(f.max, max); huecoFuera.set(hh.id, f); }
+    });
     p.muros.forEach(m => {
       if (!presenteEn(m, n.cota, zFund, zTop)) return;
       const sale = esquinas(m).map(q => (adentro(q, pol) ? 0 : distanciaBorde(q, pol)));
@@ -141,8 +148,9 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
   const lista = (ids: string[]) => (ids.length === 1 ? ids[0] : `${ids.slice(0, -1).join(', ')} y ${ids[ids.length - 1]}`);
   juntar(fuera, () => '').forEach(({ ids, f }) => {
     const max = Math.max(...ids.map(id => fuera.get(id)!.max));
-    out.push({ tipo: 'fuera-losa', muro: ids[0], muros: ids, cotas: f.cotas, texto: `${lista(ids)} ${ids.length > 1 ? 'salen' : 'sale'} de la losa ${rangoNiveles(p, f.cotas)} (hasta ${f2(max)} m).`, arreglo: `${ids.length > 1 ? 'Corrrelos' : 'Correlo'} hacia adentro o agrandá la losa de esos niveles (botón «Losa»). Un tabique tiene que apoyar en la losa en todos los pisos.`.replace('Corrrelos', 'Corrélos') });
+    out.push({ tipo: 'fuera-losa', muro: ids[0], muros: ids, cotas: f.cotas, texto: `${lista(ids)} ${ids.length > 1 ? 'salen' : 'sale'} de la losa ${rangoNiveles(p, f.cotas)} (hasta ${f2(max)} m).`, arreglo: `${ids.length > 1 ? 'Corrrelos' : 'Correlo'} hacia adentro o agrandá la losa de esos niveles (botón «Losa»). Un tabique tiene que apoyar en la losa en todos los pisos.`.replace('Corrrelos', 'Correlos') });
   });
+  huecoFuera.forEach(f => out.push({ tipo: 'hueco-fuera', cotas: f.cotas, texto: `«${f.nombre}» sale de la losa ${rangoNiveles(p, f.cotas)} (hasta ${f2(f.max)} m).`, arreglo: 'Correlo hacia adentro (se arrastra en la planta) o cambiá desde y hasta qué nivel va.' }));
   juntar(enHueco, f => f.hueco).forEach(({ ids, f }) => out.push({ tipo: 'sobre-hueco', muro: ids[0], muros: ids, cotas: f.cotas, texto: `${lista(ids)} ${ids.length > 1 ? 'caen' : 'cae'} en el hueco de losa «${f.hueco}» ${rangoNiveles(p, f.cotas)}.`, arreglo: 'Corré los muros o achicá el hueco (Calar → Losa): ahí no hay losa que los ate.' }));
   // carpintería por losa editada a mano: tiene que quedar en lo común a su losa y la de arriba (si no, pasa sobre un vacío)
   const vacio: number[] = []; let vacioMax = 0;

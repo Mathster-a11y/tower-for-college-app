@@ -40,6 +40,7 @@ export { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './de
 import { movMaximo, ultimaDeformada, exageracionAuto, giroExtraAuto } from './deformadaAuto';
 import { aplicarPresentacion, direccionVista, soltarAristas, type Presentacion3D } from './presentacion3d';
 import { Caminante } from './recorrido3d';
+import { losaConHuecos } from '../engine/losaHuecos';
 import { espesorLosaEn } from '../engine/losasTipo';
 import { mallasEntrepiso } from './entrepiso3d';
 
@@ -317,10 +318,13 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const hs = (p.huecosLosa ?? []).filter(hh => huecoEn(hh, n.cota) && hh.v.length >= 3).map(hh => hh.v.map(q => ({ x: q.x, y: q.y })));
       const dN = { x: n.dx ?? 0, y: n.dy ?? 0 };
       for (const { z, v } of [{ z: n.cota, v: pol }, ...juntas.filter(j => j.i === iN).map(j => ({ z: j.z, v: discretizarCurva(j.v) }))]) {
-        const losa = new Prisma(v, [z - espesorLosaEn(p, z), z], z < 0 ? matSub : matLosa, new THREE.LineBasicMaterial({ color: 0x7d8a94 }), z, hs, () => dN);
-        capa(losa.malla, 'Losas', `Losa ${n.nombre}${z === n.cota ? '' : ` (piso de ${f2z(z)} m)`}`);
-        losa.malla.userData.nivel = n.cota;
-        prismas.push(losa);
+        // (un hueco que cruza el borde se resta del contorno; puede dejar la losa en más de una pieza)
+        for (const pz of losaConHuecos(v, hs)) {
+          const losa = new Prisma(pz.v, [z - espesorLosaEn(p, z), z], z < 0 ? matSub : matLosa, new THREE.LineBasicMaterial({ color: 0x7d8a94 }), z, pz.huecos, () => dN);
+          capa(losa.malla, 'Losas', `Losa ${n.nombre}${z === n.cota ? '' : ` (piso de ${f2z(z)} m)`}`);
+          losa.malla.userData.nivel = n.cota;
+          prismas.push(losa);
+        }
       }
     });
     // ascensores y plenos (artefactos.ts): las aristas del pasadizo de punta a punta y, en el ascensor, la cabina abajo
@@ -345,8 +349,10 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     if (zNivel !== null && !def) {
       const n = p.niveles.find(x => Math.abs(x.cota - zNivel) < 1e-6);
       if (n) {
-        const resalte = new THREE.Mesh(new THREE.BoxGeometry(B + 0.6, 0.3, L + 0.6), new THREE.MeshStandardMaterial({ color: 0x1f6f8b, transparent: true, opacity: 0.35 }));
-        resalte.position.set(0, n.cota - 0.1, 0); grupo.add(resalte);
+        // con la forma de la losa del nivel (era un rectángulo B × L: en una planta curva o girada no coincidía)
+        const iS = p.niveles.indexOf(n), dS = { x: n.dx ?? 0, y: n.dy ?? 0 };
+        const resalte = new Prisma(discretizarCurva(plantaDeNivel(p, iS).silueta), [n.cota - 0.25, n.cota + 0.05], new THREE.MeshStandardMaterial({ color: 0x1f6f8b, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), new THREE.LineBasicMaterial({ color: 0x1f6f8b }), n.cota, [], () => dS);
+        prismas.push(resalte);
       }
     }
     // capa de tensiones: cada muro de las piezas del viento, piso por piso, con su peor fibra

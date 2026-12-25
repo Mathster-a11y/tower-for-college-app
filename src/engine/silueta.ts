@@ -7,6 +7,9 @@ import type { Nivel, Proyecto } from './modelo';
 export type Vertice = { x: number; y: number; b?: number; c1?: { x: number; y: number }; c2?: { x: number; y: number } };
 export type Punto = { x: number; y: number };
 
+/** copia limpia de un vértice con su lado: recto, arco (b) o Bézier (c1 y c2) */
+export const copiarVertice = (q: Vertice): Vertice => ({ x: q.x, y: q.y, ...(q.c1 && q.c2 ? { c1: { ...q.c1 }, c2: { ...q.c2 } } : q.b ? { b: q.b } : {}) });
+
 /** puntos del contorno, con cada arco partido en tramos de a lo sumo «grados» */
 export function puntosSilueta(v: Vertice[], grados = 10): Punto[] {
   const out: Punto[] = [];

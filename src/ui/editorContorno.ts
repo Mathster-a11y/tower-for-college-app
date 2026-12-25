@@ -15,7 +15,7 @@ import type { Muro } from '../engine/modelo';
 import { tipoDe } from '../engine/modelo';
 import { muroBloqueado } from '../engine/grupos';
 import { acople, esOrtogonal, esRectanguloOrtogonal, perfilDeMuro, polilinea, ponerPerfil, propiedades, type Perfil, type VerticePerfil } from '../engine/perfil';
-import { caminoSilueta, type Punto, type Vertice } from '../engine/silueta';
+import { caminoSilueta, copiarVertice, type Punto, type Vertice } from '../engine/silueta';
 import { balconEnLado, desfasarLado, patronPolar, arcoComplementario, arcoConCentro, arcoConRadioMismoLado, geometriaArco, invertirArco, arcoConRadio, chaflan, enderezarAnillo, suavizarAnillo, sustraerEsquina, tratarEsquinas, circulo, desfasarAnillo, dividirLado, elipse, empalme, escalarAnillo, espejarAnillo, girarAnillo, ladoCon, medidaLado, poligonoRegular, polar15, rectangulo } from '../engine/contorno';
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -99,8 +99,8 @@ export function montarEditorContorno(api: ApiPlanta) {
     if (o.v.length < 3) { api.mensaje('El contorno necesita al menos tres vértices.'); return false; }
     destino = { titulo: o.titulo, guardar: o.guardar };
     id = '·contorno'; original = null;
-    P = { v: o.v.map(q => ({ x: q.x, y: q.y, ...(q.b ? { b: q.b } : {}) })) };
-    ortogonal = esOrtogonal(P) && !P.v.some(q => q.b);
+    P = { v: o.v.map(copiarVertice) };
+    ortogonal = esOrtogonal(P) && !P.v.some(q => q.b || q.c1);
     sel = null; tramo = null; atras = []; adelante = [];
     api.activar(true); svg.classList.add('editando-contorno'); svg.parentElement?.classList.add('con-contorno');
     armar(); api.dibujar();
@@ -450,7 +450,9 @@ export function montarEditorContorno(api: ApiPlanta) {
       }, false, 'hueco')]))));
     det.append(mk('p', 'Shift al arrastrar un vértice: el lado va de a 15°. Ctrl+Z / Ctrl+Y deshacen y rehacen dentro del contorno.', 'col-nota'));
     panel.append(det);
-    panel.append(fila(
+    // siempre a la vista, al pie de la carta: con las herramientas de CAD abiertas «Listo» quedaba fuera de la pantalla
+    const pie = mk('div', '', 'contorno-pie');
+    pie.append(fila(
       boton('Deshacer', 'Ctrl+Z', () => deshacer(), false, 'deshacer'), boton('Rehacer', 'Ctrl+Y', () => deshacer(true), false, 'rehacer')));
     if (destino) panel.append(fila(...(sel && !ortogonal ? [boton('Borrar vértice', 'También: Supr', borrarVertice)] : [])));
     else panel.append(fila(
@@ -461,7 +463,8 @@ export function montarEditorContorno(api: ApiPlanta) {
       }),
       ...(sel && sel.anillo > 0 ? [boton('Borrar hueco', '', () => { if (!P || !sel) return; guardar(); P.huecos!.splice(sel.anillo - 1, 1); if (!P.huecos!.length) delete P.huecos; sel = null; armar(); api.dibujar(); })] : []),
       ...(sel && !ortogonal ? [boton('Borrar vértice', 'También: Supr', borrarVertice)] : [])));
-    panel.append(fila(boton('Listo', 'Enter', () => void listo(), true), boton('Cancelar', 'Esc', () => { cerrar(); api.mensaje('Edición del contorno cancelada.'); })));
+    pie.append(fila(boton('Listo', 'Enter', () => void listo(), true), boton('Cancelar', 'Esc', () => { cerrar(); api.mensaje('Edición del contorno cancelada.'); })));
+    panel.append(pie);
   }
 
   // ---------------------------------------------------------------- dibujo

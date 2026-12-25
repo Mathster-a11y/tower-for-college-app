@@ -7,7 +7,7 @@
  */
 import type { Proyecto } from './modelo';
 import { perfilDeMuro, polilinea, propiedades } from './perfil';
-import { plantaDeNivel } from './silueta';
+import { copiarVertice, plantaDeNivel } from './silueta';
 
 export interface Punto { x: number; y: number }
 export interface DistanciaCentro {
@@ -21,7 +21,7 @@ export interface DistanciaCentro {
 /** baricentro de la losa del nivel i (con sus arcos); si no tiene superficie, el origen */
 export function centroLosa(p: Proyecto, i: number): Punto {
   const sil = plantaDeNivel(p, i).silueta;
-  const pts = polilinea(sil.map(v => ({ x: v.x, y: v.y, ...(v.b ? { b: v.b } : {}) })), 2, 24);
+  const pts = polilinea(sil.map(copiarVertice), 2, 24);
   let A = 0, cx = 0, cy = 0;
   pts.forEach((a, k) => { const b = pts[(k + 1) % pts.length], c = a.x * b.y - b.x * a.y; A += c / 2; cx += ((a.x + b.x) * c) / 6; cy += ((a.y + b.y) * c) / 6; });
   return Math.abs(A) < 1e-9 ? { x: 0, y: 0 } : { x: cx / A, y: cy / A };

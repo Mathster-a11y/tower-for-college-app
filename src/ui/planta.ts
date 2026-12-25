@@ -56,7 +56,7 @@ import { borrarGrupo, copiarNodo, espejarNodo, girarNodo, hacerComponente, hacer
 import { abrirMenuContextual, type EntradaMenu } from './menuContextual';
 import { NOMBRE_CLASE, type ClasePieza } from '../engine/modelo';
 import { agruparNodos, ancestros, borrarMuros, grupoCerrado, motivoNoEditable, muroFijo, desagruparVarios, hijosGrupo, subgrupos, dentroDe, grupoPorId, muroBloqueado, muroOculto, murosDe, nodoAlTocar } from '../engine/grupos';
-import { ajustarContorno, areaSilueta, cajaSilueta, caminoSilueta, leerDXF, plantaDeNivel, puntosSilueta, type Vertice } from '../engine/silueta';
+import { ajustarContorno, areaSilueta, cajaSilueta, caminoSilueta, copiarVertice, leerDXF, plantaDeNivel, puntosSilueta, type Vertice } from '../engine/silueta';
 
 /** «rótulo <b>valor</b> unidad» con nodos de texto */
 function datoPieza(rotulo: string, valor: string, unidad: string): HTMLSpanElement {
@@ -489,6 +489,7 @@ export function montarPlanta(cont: HTMLElement) {
     escalar: 'Escalar: escribí el factor en la carta (2 = el doble) y tocá el punto que queda quieto.',
     cota: 'Cotas: tocá el primer punto, el segundo y dónde va la línea de cota (se pegan a esquinas, medios y centros de los muros). La cota sigue al muro si se mueve.',
     medir: 'Medir: tocá dos puntos y se ve la distancia. No queda nada dibujado.',
+    camino: 'Trazá tocando los puntos: tramos rectos; con «arco», un punto de paso y el final; con «Bézier», dos puntos de control y el final. «Terminar» (o Enter) lo deja hecho.',
   };
   const INDIC_ENT: Record<'losa' | 'viga' | 'abaco' | 'capitel', string> = {
     losa: 'Tipo de losa: elegí en la carta el tipo y el espesor por tramos de niveles, y las vigas de borde.',
@@ -543,6 +544,7 @@ export function montarPlanta(cont: HTMLElement) {
   function refrescarPasosSiHay() { try { refrescarPasos(); } catch { /* la tira todavía no está armada */ } }
   function armarAvisos() {
     panelAv.hidden = !avAbierto; bAvisos.setAttribute('aria-pressed', String(avAbierto));
+    pedirAcomodar();
     if (!avAbierto) return;
     panelAv.replaceChildren();
     const t = document.createElement('b'); t.textContent = avisos.length ? `Avisos de diseño (${avisos.length})` : 'Avisos de diseño'; panelAv.append(t);
@@ -969,7 +971,7 @@ export function montarPlanta(cont: HTMLElement) {
       const k = vSel, v0 = vs[k];
       const campo = (eje: 'x' | 'y') => {
         const inp = document.createElement('input'); inp.type = 'number'; inp.step = '0.05'; inp.value = String(v0[eje]); inp.className = 'campo-vertice'; inp.setAttribute('aria-label', `${eje} del vértice ${k + 1} (m)`);
-        inp.addEventListener('change', () => { const val = parseFloat(inp.value.replace(',', '.')); if (!isFinite(val)) return; estado.cambiar(() => { const s2 = siluetaPropia(); if (s2[k]) s2[k] = { ...s2[k], [eje]: +val.toFixed(2) }; }); });
+        inp.addEventListener('change', () => { const val = parseFloat(inp.value.replace(',', '.')); if (!isFinite(val)) return; estado.cambiar(() => { const s2 = siluetaPropia(); if (!s2[k]) return; const d = +val.toFixed(2) - s2[k][eje], ant = s2[(k + s2.length - 1) % s2.length]; s2[k] = { ...s2[k], [eje]: +val.toFixed(2) }; /* los puntos de control de la Bézier acompañan */ const c1 = s2[k].c1; if (c1) s2[k].c1 = { ...c1, [eje]: c1[eje] + d }; if (ant.c2) ant.c2 = { ...ant.c2, [eje]: ant.c2[eje] + d }; }); });
         const l = document.createElement('label'); l.append(`${eje} `, inp, ' m'); return l;
       };
       filaV.append(b(`vértice ${k + 1}:`), campo('x'), campo('y'));
@@ -1513,7 +1515,7 @@ export function montarPlanta(cont: HTMLElement) {
     det.append(nota(env ? 'La piel toma su planta base y la cambia con la altura, sin tocar las losas: más angosta o más ancha, girada o inclinada. Elegí un perfil y ajustalo arrastrando los puntos del alzado.' : 'El edificio entero toma la forma de la losa base y la cambia con la altura: más angosto o más ancho, girado o inclinado. Elegí un perfil y ajustalo arrastrando los puntos del alzado.'));
     // plantillas
     const pls = document.createElement('div'); pls.className = 'galeria-perfiles';
-    PERFILES.forEach(x => pls.append(boton(x.nombre, x.texto, () => { pfSel = ab.sel = null; poner(q => { q.puntos = structuredClone(x.p.puntos); q.suave = x.p.suave ?? false; q.giro = x.p.giro ?? 0; }); })));
+    PERFILES.forEach(x => pls.append(boton(x.nombre, x.texto, () => { pfSel = ab.sel = null; poner(q => { q.puntos = structuredClone(x.p.puntos); q.suave = x.p.suave ?? false; q.giro = x.p.giro ?? 0; }); mensaje(`Perfil «${x.nombre}»: ajustalo arrastrando los puntos del alzado.`); })));
     det.append(pls);
     // la forma desde una tabla de alturas (cota y ancho o diámetro), pegada de Excel o medida sobre un corte
     // la forma desde una tabla de alturas (cota y ancho o diámetro), pegada de Excel o medida sobre un corte; y al revés,
@@ -1873,8 +1875,8 @@ export function montarPlanta(cont: HTMLElement) {
           const genEnv = !!env && tramoEn(pp, nv.cota)?.modo === 'continua' && !nv.carpManual && !pp.carpinteriaFija;
           if (!genEnv) { soltarCarp(nv); nv.carpinteria = c.v; return; }
           const sec = seccionEnv(c.i);
-          if (sec) { const t = tratarEsquinas(sec.v, esq.tipo, esq.a, esq.b ?? esq.a); if (!('error' in t)) { sec.v = t.map(q => ({ x: q.x, y: q.y, ...(q.b ? { b: q.b } : {}) })); enPiel++; } return; }
-          if (!seccionesEnvolvente(env) && !base) { const t = tratarEsquinas(env!.planta, esq.tipo, esq.a, esq.b ?? esq.a); if (!('error' in t)) { env!.planta = t.map(q => ({ x: q.x, y: q.y, ...(q.b ? { b: q.b } : {}) })); base = true; enPiel++; } return; }
+          if (sec) { const t = tratarEsquinas(sec.v, esq.tipo, esq.a, esq.b ?? esq.a); if (!('error' in t)) { sec.v = t.map(copiarVertice); enPiel++; } return; }
+          if (!seccionesEnvolvente(env) && !base) { const t = tratarEsquinas(env!.planta, esq.tipo, esq.a, esq.b ?? esq.a); if (!('error' in t)) { env!.planta = t.map(copiarVertice); base = true; enPiel++; } return; }
           if (!seccionesEnvolvente(env)) return;
           saltados++;
         });
@@ -2252,7 +2254,9 @@ export function montarPlanta(cont: HTMLElement) {
     const ext = Math.max(0.5, ...rs.map(r => Math.max(Math.abs(r.x) + r.ax / 2, Math.abs(r.y) + r.ay / 2)), ...ms.filter(m => tipoDe(m) === 'tubo-circ' || tipoDe(m) === 'perfil').map(m => Math.max(m.largo, m.espesor) / 2));
     const k = (tam / 2 - 4) / ext;
     rs.forEach(r => { const q = document.createElementNS(NS2, 'rect'); q.setAttribute('x', String(tam / 2 + (r.x - r.ax / 2) * k)); q.setAttribute('y', String(tam / 2 - (r.y + r.ay / 2) * k)); q.setAttribute('width', String(Math.max(1.5, r.ax * k))); q.setAttribute('height', String(Math.max(1.5, r.ay * k))); s2.append(q); });
-    ms.filter(m => tipoDe(m) === 'tubo-circ').forEach(m => { const q = document.createElementNS(NS2, 'circle'); q.setAttribute('cx', String(tam / 2)); q.setAttribute('cy', String(tam / 2)); q.setAttribute('r', String((m.largo / 2) * k)); s2.append(q); });
+    ms.filter(m => tipoDe(m) === 'tubo-circ').forEach(m => { const q = document.createElementNS(NS2, 'circle'); q.setAttribute('cx', String(tam / 2)); q.setAttribute('cy', String(tam / 2)); q.setAttribute('r', String((m.largo / 2) * k)); s2.append(q);
+      // el tubo se ve hueco: igual a la columna circular no se distinguían
+      if (t === 'tubo circ.') { q.setAttribute('class', 'corona'); q.setAttribute('r', String((m.largo / 2) * k * 0.86)); q.setAttribute('stroke-width', String((m.largo / 2) * k * 0.28)); } });
     // columna poligonal (un perfil): su contorno
     ms.filter(m => tipoDe(m) === 'perfil' && m.perfil).forEach(m => { const q = document.createElementNS(NS2, 'polygon'); q.setAttribute('points', m.perfil!.v.map(v => `${tam / 2 + (m.x + v.x) * k},${tam / 2 - (m.y + v.y) * k}`).join(' ')); s2.append(q); });
     return s2;
@@ -2574,7 +2578,7 @@ export function montarPlanta(cont: HTMLElement) {
   function refrescarTr() {
     const hay = col.hayEleccion(), act = col.herramientaActiva();
     // solo con algo elegido (o una herramienta de transformar en curso): si no, tapaba la parte de abajo de la planta
-    barraTr.hidden = (modo !== 'mover' && modo !== 'lazo' && modo !== 'colocar') || (!hay && !act) || act === 'cota' || act === 'medir';
+    barraTr.hidden = (modo !== 'mover' && modo !== 'lazo' && modo !== 'colocar') || (!hay && !act) || act === 'cota' || act === 'medir' || edc.activo();   // (con el contorno abierto, «Borrar» habría borrado el muro elegido antes)
     bBorrarTr.disabled = !hay;
     botonesTr.forEach(b => { b.setAttribute('aria-disabled', String(!hay && !(b.dataset.h && b.dataset.h === act))); b.setAttribute('aria-pressed', String(!!b.dataset.h && b.dataset.h === act)); });
   }
@@ -3124,7 +3128,7 @@ export function montarPlanta(cont: HTMLElement) {
     const R = svg.getBoundingClientRect();
     if (!R.width) return { izq: 0, der: 0 };
     const cartas = [...cont.querySelectorAll<HTMLElement>(':scope > .calco-panel, :scope > .contorno-panel, :scope > .dock-planta')]
-      .filter(e => !e.hidden && !e.classList.contains('movido') && !e.classList.contains('med-panel') && !e.classList.contains('prec-panel') && !e.classList.contains('compacto') && getComputedStyle(e).position === 'absolute' && (!e.classList.contains('dock-planta') || !!e.querySelector(':scope > .calco-panel:not([hidden])')));
+      .filter(e => !e.hidden && !e.classList.contains('movido') && !e.classList.contains('med-panel') && !e.classList.contains('prec-panel') && !e.classList.contains('compacto') && !e.classList.contains('avisos-panel') && getComputedStyle(e).position === 'absolute' && (!e.classList.contains('dock-planta') || !!e.querySelector(':scope > .calco-panel:not([hidden])')));
     let izq = 0, der = 0;
     cartas.forEach(e => {
       const r = e.getBoundingClientRect();
@@ -3806,7 +3810,11 @@ export function montarPlanta(cont: HTMLElement) {
     if (modo === 'insertar' && cursor) {
       const pr = el('g', { class: 'previa' });
       piezaTipo(insTipo, insMed, cursor.x, cursor.y, new Set()).forEach(m => {
-        if (tipoDe(m) === 'tubo-circ') pr.appendChild(el('circle', { cx: X(m.x), cy: Y(m.y), r: (m.largo / 2) * escala }));
+        // (el tubo es una corona, no un disco; la columna poligonal, su contorno)
+        if (tipoDe(m) === 'tubo-circ') {
+          const cir = (d: number) => { const q = (d / 2) * escala; return q > 0 ? `M${X(m.x) - q},${Y(m.y)}a${q},${q} 0 1,0 ${2 * q},0a${q},${q} 0 1,0 ${-2 * q},0Z` : ''; };
+          pr.appendChild(el('path', { d: cir(m.largo) + cir(dInterior(m)), 'fill-rule': 'evenodd', class: 'cuerpo' }));
+        } else if (tipoDe(m) === 'perfil' && m.perfil) pr.appendChild(el('polygon', { points: m.perfil.v.map(v => `${X(m.x + v.x)},${Y(m.y + v.y)}`).join(' '), class: 'cuerpo' }));
         else rectangulos(m).forEach(r => pr.appendChild(el('rect', { x: X(r.x - r.ax / 2), y: Y(r.y + r.ay / 2), width: Math.max(2, r.ax * escala), height: Math.max(2, r.ay * escala) })));
       });
       svg.appendChild(pr);
@@ -4474,7 +4482,7 @@ export function montarPlanta(cont: HTMLElement) {
     }
     // cuadros altos de los costados (paneles apilados, insertar, calar, medidas, contorno): no bajan hasta las barras de
     // abajo; si no entran, se desplazan por dentro
-    [dock, panelIns, panelCal, panelMed, cont.querySelector<HTMLElement>(':scope > .contorno-panel')].forEach(e => {
+    [dock, panelIns, panelCal, panelMed, panelAv, cont.querySelector<HTMLElement>(':scope > .contorno-panel')].forEach(e => {
       if (!e) return;
       e.style.maxHeight = '';
       if (!visible(e)) return;
@@ -4515,8 +4523,10 @@ export function montarPlanta(cont: HTMLElement) {
   cont.addEventListener('carta-cambiada', () => { firmaReservas = ''; pedirAcomodar(); });
   ([[barraSel, 'barra-eleccion'], [barraGrupo, 'barra-grupo'], [barraLazo, 'barra-lazo'], [barraDib, 'barra-dibujo'], [barraTr, 'barra-transformar'], [barraCtx, 'barra-contexto']] as const).forEach(([e, k]) => hacerMovible(e, cont, k, { enLinea: true }));
   let cuadroAcomodar = 0;
-  const pedirAcomodar = () => { if (!cuadroAcomodar) cuadroAcomodar = requestAnimationFrame(() => { cuadroAcomodar = 0; acomodar(); }); };
+  function pedirAcomodar() { if (!cuadroAcomodar) cuadroAcomodar = requestAnimationFrame(() => { cuadroAcomodar = 0; acomodar(); }); }
   new ResizeObserver(pedirAcomodar).observe(cont);
+  // abrir un desplegable agranda su carta: se vuelve a medir (si no, se salía de la pantalla). «toggle» no sube: se captura
+  cont.addEventListener('toggle', pedirAcomodar, true);
   // (la barra de herramientas y la tira de pasos cambian de alto solas: dos renglones, la tira abierta o plegada)
   { const ro = new ResizeObserver(pedirAcomodar); ro.observe(barra); ro.observe(pasos); }
   // (sin contar la clase «compacta» de la barra: acomodar la saca y la pone para medir, y si contara se llamaría a sí

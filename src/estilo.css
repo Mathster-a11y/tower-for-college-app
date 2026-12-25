@@ -712,7 +712,7 @@ section.tarjeta h3 { margin: 0; font-size: 13.5px; }
 .herr-planta.envuelta { flex-wrap: wrap; }
 svg.planta.dibujando { cursor: crosshair; }
 svg.planta.dibujando .muro { cursor: crosshair; }
-.planta .previa rect { fill: color-mix(in srgb, var(--accent) 35%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 2; }
+.planta .previa rect, .planta .previa .cuerpo { fill: color-mix(in srgb, var(--accent) 35%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 2; }
 .planta .iman { fill: none; stroke: var(--elegido); stroke-width: 1.5; }
 .planta .iman.extremo { stroke-width: 2.2; fill: color-mix(in srgb, var(--elegido) 25%, transparent); }
 .planta .iman.eje { stroke-dasharray: 2 2; stroke-width: 2; }
@@ -2798,3 +2798,8 @@ body.presentando .zoom-ui { display: none; }
 }
 .prec-panel.plegado:not(.movido) { top: 46px; right: 132px; padding: 5px 8px; max-width: 250px; }
 .barra-sel { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 20px); }
+/* el pie de la carta del contorno (Deshacer, Listo, Cancelar) no se va con el desplazamiento */
+.contorno-panel .contorno-pie { position: sticky; bottom: -9px; margin: 6px -9px -9px; padding: 6px 9px 9px; background: var(--panel); border-top: 1px solid var(--hair); z-index: 1; }
+.calco-panel .galeria-formas button { padding: 4px 1px; font-size: 11px; }
+.piezas-panel .formas svg circle.corona, .piezas-panel .vista-pieza svg circle.corona, .piezas-panel .formas button[aria-pressed="true"] svg circle.corona { fill: none; stroke: var(--ink2); }
+.piezas-panel .formas button[aria-pressed="true"] svg circle.corona { stroke: var(--accent); }

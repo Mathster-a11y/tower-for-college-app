@@ -4,7 +4,7 @@
  * siguen con B, L y los Cp de la norma.
  */
 import type { Proyecto } from './modelo';
-import { carpinteriaDeNivel, plantaDeNivel, type Vertice } from './silueta';
+import { carpinteriaDeNivel, copiarVertice, plantaDeNivel, type Vertice } from './silueta';
 import { tratarEsquinas, type TipoEsquina } from './contorno';
 
 export interface OpcionesEsquinas {
@@ -39,7 +39,7 @@ export function esquinasEnNiveles(p: Proyecto, o: OpcionesEsquinas): { cambios: 
       if (!propio(i) && set.has(i - 1) && JSON.stringify(efectivo(i - 1)) === JSON.stringify(v)) continue;
       const r = tratarEsquinas(v, o.tipo, o.a, o.b ?? o.a);
       if ('error' in r) { avisos.push(`${que === 'losa' ? 'Losa' : 'Carpintería'} de ${p.niveles[i].nombre}: ${r.error}`); continue; }
-      cambios.push({ i, que, v: r.map(q => ({ x: q.x, y: q.y, ...(q.b ? { b: q.b } : {}) })) });
+      cambios.push({ i, que, v: r.map(copiarVertice) });
     }
     if (que === 'carpinteria' && sinCarp && !(o.que === 'ambas' && sinCarp === orden.length)) avisos.push(`${sinCarp === orden.length ? 'Ningún nivel elegido tiene' : `${sinCarp} de los niveles elegidos no tienen`} carpintería dibujada: ahí el viento usa la losa.`);
   }

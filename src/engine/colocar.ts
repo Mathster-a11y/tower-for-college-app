@@ -219,6 +219,8 @@ export function matrizPolar(p: Proyecto, sel: Seleccion, contexto: string | null
   const paso = Math.abs(Math.abs(total) - 360) < 1e-9 ? total / n : total / (n - 1);
   const q90 = (a: number) => Math.abs(a / 90 - Math.round(a / 90)) < 1e-9;
   const puedeGirar = girar && q90(paso);
+  // una columna redonda da igual girada o no: no hay nada que avisar
+  const redondo = murosDe(p, g.id).every(m => tipoDe(m) === 'tubo-circ');
   const k0 = caja(murosDe(p, g.id));
   const copias: string[] = [];
   for (let k = 1; k < n; k++) {
@@ -233,7 +235,7 @@ export function matrizPolar(p: Proyecto, sel: Seleccion, contexto: string | null
     }
     copias.push(cp.id);
   }
-  return { muros: fin(p, sel, g.id, copias, vinculada), copias: copias.length, aviso: girar && !puedeGirar ? 'Las copias no giran: con este ángulo quedarían en diagonal (los giros libres llegan con los elementos diagonales).' : undefined };
+  return { muros: fin(p, sel, g.id, copias, vinculada), copias: copias.length, aviso: girar && !puedeGirar && !redondo ? 'Las copias no giran: la matriz solo gira de a 90°. Para ponerlas en diagonal, elegí cada una y usá «Girar°».' : undefined };
 }
 
 // ------------------------------------------------------------------ caminos

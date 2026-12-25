@@ -126,6 +126,9 @@ export function montarColocar(api: ApiPlanta) {
     }
   };
 
+  /** el paso que sigue, en el pie y en la carta (antes la carta se quedaba en el primero) */
+  const decir = () => { const t = instruccion(); api.mensaje(t); const p = panel.querySelector('.col-instr'); if (p) p.textContent = t; };
+
   // ---------------------------------------------------------------- ejecutar
   const hacer = (f: () => string | null | void, ok: string) => {
     let err: string | null | void = null;
@@ -187,7 +190,7 @@ export function montarColocar(api: ApiPlanta) {
         // tocar una cota existente la elige
         const tg = (ev.target as Element).closest?.('[data-cota]');
         if (tg && !pts.length) { cotaSel = tg.getAttribute('data-cota'); api.mensaje(`Cota elegida: Supr la borra.`); api.dibujar(); return; }
-        if (pts.length < 2) { pts.push(t); api.mensaje(instruccion()); api.dibujar(); return; }
+        if (pts.length < 2) { pts.push(t); decir(); api.dibujar(); return; }
         const a = pts[0], b = pts[1], cc = cotaDesdeCursor(a.p, b.p, api.aMundo(ev), op.alineada);
         if (Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y) < 1e-4) { pts = []; api.mensaje('Los dos puntos son el mismo: empezá de nuevo.'); return; }
         const ct: Cota = { id: idCota(estado.proyecto), a: puntoCota(a.p, estado.proyecto.muros, a.id), b: puntoCota(b.p, estado.proyecto.muros, b.id), ...cc };
@@ -196,7 +199,7 @@ export function montarColocar(api: ApiPlanta) {
         api.dibujar(); return;
       }
       case 'mover': case 'copiar':
-        if (!pts.length) { pts.push(t); api.mensaje(instruccion()); return; }
+        if (!pts.length) { pts.push(t); decir(); return; }
         if (herr === 'copiar') {
           // copias seguidas: el punto base queda y cada toque pone otra copia; Esc termina
           const base = pts[0];
@@ -209,7 +212,7 @@ export function montarColocar(api: ApiPlanta) {
         poner(null); return;
       case 'girar': operar({ t: 'girar', c: q, q: op.giro }, false); poner(null); return;
       case 'espejar':
-        if (!pts.length) { pts.push(t); api.mensaje(instruccion()); return; }
+        if (!pts.length) { pts.push(t); decir(); return; }
         { const e = ejeDesdePuntos(pts[0].p, q); operar({ t: 'espejar', eje: e.eje, c: e.c }, op.conservar); }
         poner(null); return;
       case 'girar-libre': {
@@ -224,7 +227,7 @@ export function montarColocar(api: ApiPlanta) {
         return;
       }
       case 'medir': {
-        if (!pts.length) { pts.push(t); api.mensaje(instruccion()); api.dibujar(); return; }
+        if (!pts.length) { pts.push(t); decir(); api.dibujar(); return; }
         const a = pts[0].p, dx = q.x - a.x, dy = q.y - a.y;
         api.mensaje(`Distancia ${fmt(Math.hypot(dx, dy), 3)} m · Δx ${fmt(dx, 3)} · Δy ${fmt(dy, 3)} · ángulo ${fmt(((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, 1)}°`);
         pts = []; api.dibujar(); return;
@@ -232,7 +235,7 @@ export function montarColocar(api: ApiPlanta) {
       case 'escalar': operar({ t: 'escalar', c: q, f: op.factor, espesor: op.espesor }, false); poner(null); return;
       case 'centro-polar': op.cx = r3(q.x); op.cy = r3(q.y); poner(null); api.mensaje(`Centro de la matriz polar en (${fmt(op.cx)}; ${fmt(op.cy)}).`); return;
       case 'forma': {
-        if (!pts.length) { pts.push(t); api.mensaje(instruccion()); api.dibujar(); return; }
+        if (!pts.length) { pts.push(t); decir(); api.dibujar(); return; }
         const anillo = formaDe(pts[0].p, q);
         if (!anillo) { api.mensaje('La forma no tiene tamaño: tocá otro punto.'); return; }
         pts = [];
@@ -248,17 +251,17 @@ export function montarColocar(api: ApiPlanta) {
         if (op.curva && cn.v.length) {
           // Bézier: dos puntos de control y el final
           cn.ctrl = [...(cn.ctrl ?? []), q];
-          if (cn.ctrl.length < 3) { api.mensaje(instruccion()); api.dibujar(); return; }
+          if (cn.ctrl.length < 3) { decir(); api.dibujar(); return; }
           const u = cn.v[cn.v.length - 1], [c1, c2, fin] = cn.ctrl;
           u.c1 = { x: r3(c1.x), y: r3(c1.y) }; u.c2 = { x: r3(c2.x), y: r3(c2.y) }; delete u.b;
           cn.ctrl = undefined;
           cn.v.push({ x: r3(fin.x), y: r3(fin.y) });
-          api.mensaje(instruccion()); api.dibujar(); return;
+          decir(); api.dibujar(); return;
         }
         if (op.arco && cn.v.length) {
           const tg = op.arcoTg ? tangenteFinal(cn.v) : null;
           if (tg) { cn.v[cn.v.length - 1].b = bulgeTangente(tg, cn.v[cn.v.length - 1], { x: r3(q.x), y: r3(q.y) }); }
-          else if (!cn.paso) { cn.paso = q; api.mensaje(instruccion()); api.dibujar(); return; }
+          else if (!cn.paso) { cn.paso = q; decir(); api.dibujar(); return; }
           else {
             const u = cn.v[cn.v.length - 1];
             u.b = bulgeTresPuntos(u, cn.paso, q);
@@ -268,7 +271,7 @@ export function montarColocar(api: ApiPlanta) {
         const u = cn.v[cn.v.length - 1];
         if (u && Math.hypot(u.x - q.x, u.y - q.y) < 1e-4) { terminarCamino(); return; }   // doble toque en el mismo punto: termina
         cn.v.push({ x: r3(q.x), y: r3(q.y) });
-        api.mensaje(instruccion()); api.dibujar(); return;
+        decir(); api.dibujar(); return;
       }
       case 'desfase': case 'alargar': case 'unir': case 'esquina': case 'partir': {
         const id = muroBajo(ev);
@@ -286,7 +289,7 @@ export function montarColocar(api: ApiPlanta) {
             tocados.push({ id, q: w });
             if (herr === 'unir' && tocados.length === 2) { const [a, c] = tocados; tocados = []; hacer(() => unir(estado.proyecto, a.id, c.id), `${c.id} unido a ${a.id}.`); return; }
             if (herr === 'esquina' && tocados.length === 2) { const [a, c] = tocados; tocados = []; hacer(() => esquina(estado.proyecto, a.id, c.id), `Esquina entre ${a.id} y ${c.id}.`); return; }
-            api.mensaje(instruccion()); armar(); api.dibujar(); return;
+            decir(); armar(); api.dibujar(); return;
           }
         }
         const t0 = tocados[0];
@@ -326,7 +329,8 @@ export function montarColocar(api: ApiPlanta) {
     const v = cn.v.map((q, i) => (i === cn.v.length - 1 && !cerrar ? { x: q.x, y: q.y } : q));
     if (op.muroCurvo) {
       // muro curvo: el camino no se guarda, se hace el muro que lo sigue
-      hacer(() => { const r = muroSobreCamino(estado.proyecto, { id, nombre: '', v, cerrado: cerrar }, op.espCam, estado.contexto ?? undefined, op.justCam); return 'error' in r ? r.error : null; },
+      // (queda elegido el muro nuevo: si no, «Mover» o «Borrar» seguían sobre lo que estaba elegido antes)
+      hacer(() => { const r = muroSobreCamino(estado.proyecto, { id, nombre: '', v, cerrado: cerrar }, op.espCam, estado.contexto ?? undefined, op.justCam); if ('error' in r) return r.error; estado.multi = { m: [], g: [] }; estado.grupoSel = null; estado.seleccion = r.id; return null; },
         `Muro curvo de ${fmt(op.espCam)} m (${NOMBRE_JUST[op.justCam]}). Doble clic sobre él para editarlo como perfil.`);
       caminoNuevo = { v: [] };
       armar(); api.dibujar(); return;
@@ -370,13 +374,13 @@ export function montarColocar(api: ApiPlanta) {
     if (ev.key === 'Escape' && herr) {
       ev.stopImmediatePropagation();
       if (herr === 'camino' && caminoNuevo && caminoNuevo.v.length >= 2) { terminarCamino(); poner(null); return; }
-      if (pts.length) { pts = []; api.mensaje(instruccion()); api.dibujar(); return; }
+      if (pts.length) { pts = []; decir(); api.dibujar(); return; }
       if (herr === 'cota') { salir(); return; }
       poner(null); return;
     }
     if ((herr === 'mover' || herr === 'copiar') && pts.length === 1) {
-      if (/^[0-9.,]$/.test(ev.key)) { ev.preventDefault(); ev.stopImmediatePropagation(); tipeo += ev.key === '.' ? ',' : ev.key; api.mensaje(instruccion()); armar(); api.pedirDibujo(); return; }
-      if (ev.key === 'Backspace' && tipeo) { ev.preventDefault(); ev.stopImmediatePropagation(); tipeo = tipeo.slice(0, -1); api.mensaje(instruccion()); armar(); return; }
+      if (/^[0-9.,]$/.test(ev.key)) { ev.preventDefault(); ev.stopImmediatePropagation(); tipeo += ev.key === '.' ? ',' : ev.key; decir(); armar(); api.pedirDibujo(); return; }
+      if (ev.key === 'Backspace' && tipeo) { ev.preventDefault(); ev.stopImmediatePropagation(); tipeo = tipeo.slice(0, -1); decir(); armar(); return; }
       if (ev.key === 'Enter' && tipeo && cursor) {
         ev.preventDefault();
         const L = num(tipeo), d = dir45(pts[0].p, cursor);
