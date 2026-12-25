@@ -2393,7 +2393,7 @@ input.altura-vertical { writing-mode: vertical-lr; direction: rtl; width: 22px; 
 .herr-planta .herr-grupo-bot > button:not([aria-pressed="true"]):hover, .herr-planta .herr-grupo-bot > .menu-mas > button:not([aria-pressed="true"]):hover { background: var(--tint); border-color: var(--accent); }
 .herr-planta .herr-grupo-bot > button[aria-pressed="true"], .herr-planta .herr-grupo-bot > .menu-mas > button[aria-pressed="true"] { border-color: var(--accent); }
 .herr-planta .ic-herr { stroke-width: 1.6; }
-.herr-planta.compacta .herr-grupo-bot > button, .herr-planta.compacta .herr-grupo-bot > .menu-mas > button { min-width: 36px; }
+.herr-planta.compacta .herr-grupo-bot > button, .herr-planta.compacta .herr-grupo-bot > .menu-mas > button { min-width: 34px; }
 /* letras de las fórmulas en los botones (σ, ρ, φ…): IBM Plex Math, como en las ecuaciones */
 .letra-math { font-family: var(--math); font-style: italic; }
 
@@ -2805,3 +2805,21 @@ body.presentando .zoom-ui { display: none; }
 .calco-panel .galeria-formas button { padding: 4px 1px; font-size: 11px; }
 .piezas-panel .formas svg circle.corona, .piezas-panel .vista-pieza svg circle.corona, .piezas-panel .formas button[aria-pressed="true"] svg circle.corona { fill: none; stroke: var(--ink2); }
 .piezas-panel .formas button[aria-pressed="true"] svg circle.corona { stroke: var(--accent); }
+
+/* curva por puntos: línea en vivo, puntos de curva (○) y vértices (□) */
+.planta.trazando-curva { cursor: crosshair; }
+.planta.trazando-curva .muro { opacity: .45; pointer-events: none; }
+.planta .curva-halo { fill: none; stroke: var(--lienzo, #fff); stroke-width: 5; opacity: .75; pointer-events: none; }
+.planta .curva-linea { fill: none; stroke: var(--accent); stroke-width: 2.2; pointer-events: none; }
+.planta .curva-linea.llena { fill: color-mix(in srgb, var(--accent) 12%, transparent); }
+.planta .curva-previa { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 5 4; pointer-events: none; }
+.planta .curva-sobre { fill: none; stroke: var(--carga, #d85a30); stroke-width: 3; pointer-events: none; }
+.planta .curva-muro { fill: color-mix(in srgb, var(--accent) 24%, transparent); stroke: var(--accent); stroke-width: .8; pointer-events: none; }
+.planta .curva-punto { fill: var(--lienzo, #fff); stroke: var(--accent); stroke-width: 1.8; pointer-events: none; }
+.planta .curva-punto.sel { fill: var(--accent); }
+.planta .curva-punto.sobre { stroke: var(--carga, #d85a30); stroke-width: 2.4; }
+.planta .curva-cierre { fill: none; stroke: var(--accent); stroke-width: 1.2; stroke-dasharray: 3 2; pointer-events: none; }
+.planta .curva-cursor { fill: none; stroke: var(--accent); stroke-width: 1.2; opacity: .8; pointer-events: none; }
+.planta .capa-curva .h-ctrl, .planta .capa-curva .ctrl-lin { pointer-events: none; }
+.curva-panel .curva-que { flex-wrap: wrap; }
+.curva-panel .primario:disabled { opacity: .5; }
