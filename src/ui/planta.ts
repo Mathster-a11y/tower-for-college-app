@@ -1150,6 +1150,27 @@ export function montarPlanta(cont: HTMLElement) {
           w.append('muros a menos de ', i, ' m tapan la carpintería');
           segue.append(w);
         }
+        if (!(p.paneleria && p.paneleria.modulo > 0)) {
+          // sin panelería propia, el perfil de los marcos del dibujo (montantes y travesaños): 50 × 50 mm por defecto
+          const mv = { ...MARCO_POR_DEFECTO, ...(p.marcoVista ?? {}) };
+          const poner = (f: (m: { cara: number; prof: number; caraT?: number | null }) => void) => estado.cambiar(pp => {
+            const m = { ...MARCO_POR_DEFECTO, ...(pp.marcoVista ?? {}) }; f(m);
+            pp.marcoVista = Math.abs(m.cara - MARCO_POR_DEFECTO.cara) < 1e-9 && Math.abs(m.prof - MARCO_POR_DEFECTO.prof) < 1e-9 && m.caraT == null ? null : m;
+          });
+          const campo = (rot: string, val: number, f: (x: number) => void, ti: string) => {
+            const i = document.createElement('input'); i.type = 'text'; i.inputMode = 'decimal'; i.className = 'campo-vertice'; i.value = String(Math.round(val * 1000));
+            i.setAttribute('aria-label', `${rot} (mm)`);
+            i.addEventListener('change', () => { const x = parseFloat(i.value.replace(',', '.')); if (isFinite(x) && x >= 10 && x <= 600) f(x / 1000); else i.value = String(Math.round(val * 1000)); });
+            const l = document.createElement('label'); l.className = 'campo-esq'; l.title = ti; l.append(rot + ' ', i, ' mm'); return l;
+          };
+          const w = document.createElement('div'); w.className = 'campo-esq regla-grilla';
+          w.title = 'El perfil de aluminio de la carpintería en el 3D (sin panelería propia, con una modulación de vista de 1,5 m). Con panelería, se edita en la panelería';
+          w.append('marcos: ',
+            campo('montantes', mv.cara, x => poner(m => { m.cara = x; }), 'Ancho de los montantes (los perfiles verticales) visto desde afuera'),
+            campo('×', mv.prof, x => poner(m => { m.prof = x; }), 'Profundidad del perfil: la mitad va por fuera del vidrio y la mitad por dentro'),
+            campo('travesaños', mv.caraT ?? mv.cara, x => poner(m => { m.caraT = Math.abs(x - m.cara) < 1e-9 ? null : x; }), 'Alto de los travesaños (los perfiles horizontales), si es distinto del de los montantes'));
+          segue.append(w);
+        }
         const tn = tramoEn(p, n.cota);
         // este piso: lo calcula el tramo, o se soltó para editarlo a mano (con control de que no pase sobre un vacío)
         const piso: HTMLElement[] = [];

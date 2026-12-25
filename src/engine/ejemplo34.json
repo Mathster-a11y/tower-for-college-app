@@ -5780,8 +5780,8 @@
   "dintel": 0.5,
   "parteluces": 1,
   "marco": {
-   "cara": 0.06,
-   "prof": 0.15
+   "cara": 0.05,
+   "prof": 0.05
   }
  },
  "areasAuto": 57.6

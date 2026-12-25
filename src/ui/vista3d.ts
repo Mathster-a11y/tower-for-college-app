@@ -21,7 +21,7 @@ import { medir } from './medidor';
 import { ALTO_BARANDA, antepecho, COLOR_ACABADO, ESPESOR_ANTEPECHO, tramosBaranda } from '../engine/barandas';
 import { circuloFino, discretizarCurva } from '../engine/curvas';
 import { prepararSecciones } from '../engine/loft';
-import { bandasFachada, calcularPaneleria, COLOR_MARCO, COLOR_VIDRIO, type MarcoCarpinteria } from '../engine/carpinteria';
+import { bandasFachada, calcularPaneleria, COLOR_MARCO, COLOR_VIDRIO, MARCO_POR_DEFECTO, type MarcoCarpinteria } from '../engine/carpinteria';
 import { datosExo, momentoTabiques } from './exo';
 import { nivelesOutrigger } from '../engine/exo';
 import { diagridCircular, type DiagridCircular } from '../engine/diagridCircular';
@@ -842,7 +842,9 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
      */
     const marcos = (r: ReturnType<typeof calcularPaneleria>, mc: MarcoCarpinteria) => {
       const pm: number[] = [], partesM: Parte[] = [];
-      const perfil = (a: { x: number; y: number; z?: number }, b: { x: number; y: number; z?: number }, cara: number, sale = 0.01) => {
+      // el perfil va centrado en el vidrio (mitad afuera, mitad adentro): se lee como marco desde afuera; antes iba todo
+      // hacia adentro y se veía apagado a través del vidrio
+      const perfil = (a: { x: number; y: number; z?: number }, b: { x: number; y: number; z?: number }, cara: number, sale = mc.prof / 2) => {
         const A = new THREE.Vector3(...v3(a)), B = new THREE.Vector3(...v3(b)), d = B.clone().sub(A), L = d.length();
         if (L < 1e-4) return;
         d.divideScalar(L);
@@ -851,7 +853,7 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         // la normal (horizontal, hacia afuera) sin la parte a lo largo del perfil; el ancho, perpendicular a las dos
         const n = nh.normalize().addScaledVector(d, -nh.dot(d)); if (n.lengthSq() < 1e-9) return; n.normalize();
         const w = new THREE.Vector3().crossVectors(d, n).normalize().multiplyScalar(cara / 2);
-        const fuera = n.clone().multiplyScalar(sale), dentro = n.clone().multiplyScalar(-(mc.prof - 0.01));
+        const fuera = n.clone().multiplyScalar(sale), dentro = n.clone().multiplyScalar(-Math.max(0.005, mc.prof - sale));
         const esq = [w.clone().add(fuera), w.clone().negate().add(fuera), w.clone().negate().add(dentro), w.clone().add(dentro)];
         for (let k = 0; k < 4; k++) {
           const p0 = A.clone().add(esq[k]), p1 = A.clone().add(esq[(k + 1) % 4]), q0 = B.clone().add(esq[k]), q1 = B.clone().add(esq[(k + 1) % 4]);
@@ -875,8 +877,9 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
     };
     // sin panelería propia, los marcos se dibujan con una modulación de vista (paños de 1,5 m, perfil de 5 × 10 cm):
     // solo para ver la carpintería; no cambia el proyecto
-    const pnVista = p.paneleria && p.paneleria.modulo > 0 ? p.paneleria : { modulo: 1.5, marco: { cara: 0.05, prof: 0.1 } as MarcoCarpinteria };
-    const mcVista: MarcoCarpinteria = pnVista.marco && pnVista.marco.cara > 0 && pnVista.marco.prof > 0 ? pnVista.marco : { cara: 0.05, prof: 0.1 };
+    const mDef: MarcoCarpinteria = { ...MARCO_POR_DEFECTO, ...(p.marcoVista ?? {}) };
+    const pnVista = p.paneleria && p.paneleria.modulo > 0 ? p.paneleria : { modulo: 1.5, marco: mDef };
+    const mcVista: MarcoCarpinteria = pnVista.marco && pnVista.marco.cara > 0 && pnVista.marco.prof > 0 ? pnVista.marco : mDef;
     if (liviano) {
       const pos: number[] = [], partes: Parte[] = [];
       bandas.forEach(bd => parte(partes, pos, [`Carpintería ${piso(bd.z0)}`], () => { const m = bd.a.length; for (let j = 0; j < m; j++) { const a0 = bd.a[j], a1 = bd.a[(j + 1) % m], b0 = bd.b[j], b1 = bd.b[(j + 1) % m]; pos.push(...v3(a0, bd.z0), ...v3(a1, bd.z0), ...v3(b1, bd.z1), ...v3(a0, bd.z0), ...v3(b1, bd.z1), ...v3(b0, bd.z1)); } }));

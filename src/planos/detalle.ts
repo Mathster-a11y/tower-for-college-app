@@ -14,7 +14,7 @@
 import type { Proyecto } from '../engine/modelo';
 import { plantaDeNivel, puntosSilueta } from '../engine/silueta';
 import { tramoLosaEn, espesorLosaEn, NOMBRE_RELLENO } from '../engine/losasTipo';
-import { tramoEn, type MarcoCarpinteria } from '../engine/carpinteria';
+import { MARCO_POR_DEFECTO, tramoEn, type MarcoCarpinteria } from '../engine/carpinteria';
 import { ladoMasCercano, ladosValidos, ALTO_BARANDA, ESPESOR_ANTEPECHO, NOMBRE_BARANDA } from '../engine/barandas';
 import { vigasDe, enCota, ejeViga } from '../engine/entrepiso';
 import { gruposDePlantas } from './generar';
@@ -88,7 +88,7 @@ export function corteFachada(p: Proyecto, o: { escala?: number; ampliado?: Ampli
       return false;
     }) ?? null;
   };
-  const marco: MarcoCarpinteria = { cara: 0.06, prof: 0.15, ...(p.paneleria?.marco ?? {}) };
+  const marco: MarcoCarpinteria = { ...MARCO_POR_DEFECTO, ...(p.marcoVista ?? {}), ...(p.paneleria?.marco ?? {}) };
   const caraT = marco.caraT ?? marco.cara, prof = Math.max(0.05, marco.prof);
 
   // ---- un tramo: las cotas reales z se llevan al dibujo con Y(z) = y0 + z − z0, y lo de fuera del tramo se recorta

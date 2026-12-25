@@ -384,6 +384,8 @@ export interface Proyecto {
   envolvente?: import('./envolvente').Envolvente | null;
   /** hasta qué distancia de la carpintería un muro o una columna la tapa en el dibujo (m; vacío = 0,05, solo lo que la toca; 0 = nunca) */
   carpinteriaMuros?: number | null;
+  /** el perfil de los marcos cuando la carpintería no tiene panelería propia (m; vacío = 50 × 50 mm): solo el dibujo */
+  marcoVista?: { cara: number; prof: number; caraT?: number | null } | null;
   /** techo de remate arriba de la azotea (a dos aguas, invertido, cúpula…): solo de diseño, no entra en el cálculo (techo.ts) */
   techo?: import('./techo').Techo | null;
   /** panelería de la carpintería: montantes cada «modulo» m, antepecho opaco y travesaños intermedios (vacío = sin paneles) */

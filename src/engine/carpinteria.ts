@@ -454,7 +454,7 @@ export const COLOR_VIDRIO: Record<TonoVidrio, { color: string; opacidad: number;
 export interface MarcoCarpinteria {
   /** ancho del perfil visto desde afuera (m): montantes; los parteluces llevan el 60 % */
   cara: number;
-  /** profundidad hacia adentro desde el vidrio (m) */
+  /** profundidad del perfil (m): en el 3D, la mitad afuera del vidrio y la mitad adentro */
   prof: number;
   /** cara de los travesaños (m); vacío = la misma que los montantes */
   caraT?: number | null;
@@ -463,8 +463,8 @@ export interface MarcoCarpinteria {
   /** remates contra las losas (vacío = sí) */
   remate?: boolean | null;
 }
-/** el perfil de los marcos por defecto: 60 mm de cara y 150 mm de profundidad (una fachada de aluminio común) */
-export const MARCO_POR_DEFECTO = { cara: 0.06, prof: 0.15 };
+/** el perfil de los marcos por defecto: 50 × 50 mm (pedido del usuario; antes 60 × 150) */
+export const MARCO_POR_DEFECTO = { cara: 0.05, prof: 0.05 };
 /** una cara de la fachada con algo propio: vidrio, opaca (ciega) o abierta (sin cerramiento), y su módulo */
 export interface AjusteCara { id: string; tipo?: 'vidrio' | 'opaca' | 'abierta' | null; modulo?: number | null }
 /** una cara plana de la fachada: para el alzado desplegado y para elegirla y ajustarla */
