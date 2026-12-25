@@ -245,6 +245,27 @@ function firmaPlanta(p: Proyecto, i: number): string {
     (p.huecosLosa ?? []).filter(h => huecoEn(h, n.cota)).map(h => h.id), vigasDe(p).filter(v => enCota(v, n.cota)).map(v => v.id)]);
 }
 /** los niveles agrupados: consecutivos con la misma planta van juntos («planta tipo») */
+/**
+ * Las plantas que se dibujan cuando hay muchas distintas (una torre curva cambia de planta en cada piso, como el
+ * Gherkin): los subsuelos, la planta baja, la azotea y cinco pisos repartidos en altura. Con 10 o menos, todas.
+ */
+export function plantasRepresentativas(p: Proyecto, max = 10, intermedias = 5): ReturnType<typeof gruposDePlantas> {
+  const gs = gruposDePlantas(p);
+  if (gs.length <= max) return gs;
+  const cota = (g: typeof gs[number]) => p.niveles[g.i]?.cota ?? 0;
+  const bajo = gs.filter(g => cota(g) <= 1e-6), arriba = gs.filter(g => cota(g) > 1e-6).sort((a, b) => cota(a) - cota(b));
+  const ult = arriba[arriba.length - 1], medio = arriba.slice(0, -1);
+  const elegidas = new Set<number>();
+  for (let k = 1; k <= intermedias; k++) { const j = Math.round((k * (medio.length - 1)) / (intermedias + 1)); if (medio[j]) elegidas.add(j); }
+  return [...bajo, ...medio.filter((_, j) => elegidas.has(j)), ...(ult ? [ult] : [])];
+}
+/** el piso de referencia de una torre: el del medio de la planta tipo o, si no hay una que se repita, uno a media altura */
+export function pisoDeReferencia(p: Proyecto): number {
+  const gs = gruposDePlantas(p), gT = gs.find(g => /tipo/i.test(g.nombre) && !/cajón|transici/i.test(g.nombre) && g.niveles.length > 1) ?? [...gs].filter(g => g.niveles.length > 1).sort((a, b) => b.niveles.length - a.niveles.length)[0];
+  if (gT) return gT.niveles[Math.floor(gT.niveles.length / 2)] ?? gT.i;
+  const sobre = p.niveles.map((n, i) => ({ n, i })).filter(x => x.n.cota > 0 && !x.n.sinLosa).sort((a, b) => a.n.cota - b.n.cota);
+  return sobre[Math.floor(sobre.length * 0.4)]?.i ?? 0;
+}
 export function gruposDePlantas(p: Proyecto): { i: number; niveles: number[]; nombre: string }[] {
   const ord = nivelesOrden(p);
   const out: { i: number; niveles: number[]; nombre: string; firma: string }[] = [];
@@ -692,7 +713,7 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
   type Caja = { x0: number; y0: number; x1: number; y1: number };
   const ocupado: Caja[] = [], cajaDe = (pts: P[]): Caja => ({ x0: Math.min(...pts.map(q => q.x)), y0: Math.min(...pts.map(q => q.y)), x1: Math.max(...pts.map(q => q.x)), y1: Math.max(...pts.map(q => q.y)) });
   const pisa = (a2: Caja, b2: Caja) => Math.max(0, Math.min(a2.x1, b2.x1) - Math.max(a2.x0, b2.x0)) * Math.max(0, Math.min(a2.y1, b2.y1) - Math.max(a2.y0, b2.y0));
-  const rotulos: { txt: string; cands: P[] }[] = [];
+  const rotulos: { txt: string; sec: string; cands: P[] }[] = [];
   p.muros.filter(m => presente(m, zc, p)).forEach(m => {
     const me = muroEn(m, zc), tp = tipoEstructural(me), partes = plantaMuro(me, 1.2);
     partes.forEach(s2 => { E.push({ t: 'area', pts: s2.pts, ...(s2.huecos ? { huecos: s2.huecos } : {}), relleno: 'macizo', capa: 'corte', color: R }); if (!s2.huecos) ocupado.push(cajaDe(s2.pts)); else { const c2 = cajaDe(s2.pts), e2 = me.espesor; ocupado.push({ ...c2, y1: c2.y0 + e2 }, { ...c2, y0: c2.y1 - e2 }, { ...c2, x1: c2.x0 + e2 }, { ...c2, x0: c2.x1 - e2 }); } });
@@ -702,10 +723,13 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
     const cj = cajaDe(partes.flatMap(s2 => s2.pts)), cx = (cj.x0 + cj.x1) / 2, cy = (cj.y0 + cj.y1) / 2, g = 2.8 * mm;
     // dónde puede ir el nombre: adentro del núcleo, o a los costados y en las puntas del elemento
     const cands: P[] = tp.pref === 'N' ? [{ x: cx, y: cy }] : [{ x: cx, y: cj.y1 + g }, { x: cx, y: cj.y0 - g - 2.2 * mm }, { x: cj.x1 + g, y: cy - 1.1 * mm }, { x: cj.x0 - g, y: cy - 1.1 * mm }, { x: cj.x1 + g, y: cj.y1 + g }, { x: cj.x0 - g, y: cj.y0 - g - 2.2 * mm }];
-    rotulos.push({ txt: `${nom} · ${tp.seccion}`, cands });
+    rotulos.push({ txt: nom, sec: tp.seccion, cands });
   });
   // los nombres, cada uno donde no pisa estructura ni otro nombre (y del lado de afuera si se puede)
-  rotulos.forEach(({ txt, cands }) => {
+  // con muchos elementos, solo el nombre (las secciones están en la leyenda): si no, los rótulos se pisan
+  const conSeccion = rotulos.length <= 24;
+  rotulos.forEach(({ txt: nom0, sec, cands }) => {
+    const txt = conSeccion ? `${nom0} · ${sec}` : nom0;
     const w = anchoTextoMm(txt, 2.2, true) * mm + 1.2 * mm, h = 2.9 * mm;
     let mejor = cands[0], costo = Infinity;
     cands.forEach((q, k) => {
@@ -944,6 +968,8 @@ export interface PedidoPlanos {
   interrumpir?: boolean;
   /** qué vistas (vacío: las cuatro) */
   lados?: Lado[] | null;
+  /** todas las plantas distintas (si no: con muchas, las representativas; ver plantasRepresentativas) */
+  todasLasPlantas?: boolean;
   /** las plantas de estructura (estructura principal en rojo, vigas en trazos, tipos y secciones) */
   estructura?: boolean;
   /** la implantación (la torre en su contexto) */
@@ -957,8 +983,9 @@ export interface PedidoPlanos {
 export function dibujosPedidos(p: Proyecto, q: PedidoPlanos, exo?: BarraExo[] | null): { clase: string; hacer: (esc: number) => Dibujo }[] {
   const cs = cortesConLetra(p, q.cortesDef?.length ? q.cortesDef : CORTES_POR_DEFECTO);
   const out: { clase: string; hacer: (esc: number) => Dibujo }[] = [], o = (esc: number): OpcionesPlano => ({ escala: esc, relleno: q.relleno, exo, cortes: cs });
-  if (q.plantas) gruposDePlantas(p).forEach(g => out.push({ clase: 'planta', hacer: esc => plantaArq(p, g.i, g.nombre, o(esc)) }));
-  if (q.estructura) gruposDePlantas(p).forEach(g => out.push({ clase: 'planta', hacer: esc => plantaEstructura(p, g.i, g.nombre, o(esc)) }));
+  const gps = q.todasLasPlantas ? gruposDePlantas(p) : plantasRepresentativas(p);
+  if (q.plantas) gps.forEach(g => out.push({ clase: 'planta', hacer: esc => plantaArq(p, g.i, g.nombre, o(esc)) }));
+  if (q.estructura) gps.forEach(g => out.push({ clase: 'planta', hacer: esc => plantaEstructura(p, g.i, g.nombre, o(esc)) }));
   if (q.cimientos) out.push({ clase: 'planta', hacer: esc => plantaCimientos(p, o(esc)) });
   if (q.quinta) out.push({ clase: 'planta', hacer: esc => quintaFachada(p, o(esc)) });
   const tr = q.interrumpir ? tramoInterrumpido(p) : null, corta = (d: Dibujo) => (tr ? interrumpir(d, tr.zA, tr.zB) : d);

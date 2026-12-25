@@ -66,3 +66,14 @@ describe('lámina de presentación', () => {
     expect(fuera.map(x => JSON.stringify((x as { pts: unknown[] }).pts).slice(0, 160))).toEqual([]);
   });
 });
+
+import { plantasRepresentativas, pisoDeReferencia } from './generar';
+import { ejemploGherkin } from '../engine/ejemplosExo';
+describe('torres con muchas plantas distintas', () => {
+  it('el Gherkin: plantas representativas (no una por piso) y un piso de referencia a media altura, no el subsuelo', () => {
+    const p = ejemploGherkin(), todas = gruposDePlantas(p), rep = plantasRepresentativas(p);
+    expect(todas.length).toBeGreaterThan(10);
+    expect(rep.length).toBeLessThanOrEqual(10);
+    expect(p.niveles[pisoDeReferencia(p)].cota).toBeGreaterThan(0);
+  });
+});

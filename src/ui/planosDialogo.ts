@@ -9,7 +9,7 @@
  * A la derecha, la vista previa de las láminas (lo mismo que sale en el PDF). Abajo, bajar el PDF o el DXF.
  */
 import { estado } from './estado';
-import { juegoAEscala, gruposDePlantas, murosCortados, corteArq, plantaArq, tipoEstructural, cortesConLetra, datosObra, ejesDe, type PedidoPlanos, type Lado, type AjusteDibujo } from '../planos/generar';
+import { juegoAEscala, gruposDePlantas, pisoDeReferencia, murosCortados, corteArq, plantaArq, plantaEstructura, tipoEstructural, cortesConLetra, datosObra, ejesDe, type PedidoPlanos, type Lado, type AjusteDibujo } from '../planos/generar';
 import type { Dibujo } from '../planos/dibujo';
 import { NOMBRE_SISTEMA3D, COLOR_SISTEMA, type Cuadrante, type ModoRelleno3D } from '../planos/lineas3d';
 import { escalaEnHoja, escalaEnHojaAuto, girada, armarLaminas, laminaPresentacion, type PedidoPresentacion, type Formato, type Pieza, type ModoRotulo, type Hoja, type Orientacion } from '../planos/lamina';
@@ -110,6 +110,7 @@ export function abrirPlanos() {
     ladosBox.append(el('label', { className: 'campo-esq' }, i, ` ${l}`));
   });
   const s1 = seccion('1 · Dibujos', true,
+    tilde('todasLasPlantas', 'Todas las plantas distintas', 'si la torre cambia de planta en cada piso (una torre curva), por defecto van las representativas: subsuelos, PB, azotea y cinco pisos repartidos en altura'),
     tilde('implantacion', 'Implantación', 'la torre en su contexto (1:500): linderos con su altura, vereda, línea municipal y la sombra de invierno'),
     tilde('plantas', 'Plantas por nivel', `${nPl} (los niveles iguales van juntos como planta tipo), cortadas a 1,20 m, con superficie`),
     tilde('estructura', 'Plantas de estructura', 'la estructura principal en rojo (columnas, tabiques, núcleos y el exo), vigas y ábacos en trazos, cada elemento con su tipo y sección'),
@@ -129,9 +130,9 @@ export function abrirPlanos() {
   const iPB = Math.max(0, p.niveles.findIndex(x => Math.abs(x.cota) < 1e-6));
   if (!pref.cortesPersp?.length) {
     // en la presentación: la axo cortada y el piso en corte del piso tipo (el grupo de plantas más repetido)
-    const gs0 = gruposDePlantas(p), gT = gs0.find(g => /tipo/i.test(g.nombre) && !/cajón|transici/i.test(g.nombre)) ?? [...gs0].sort((a, b) => b.niveles.length - a.niveles.length)[0];
-    const iM = gT ? gT.niveles[Math.floor(gT.niveles.length / 2)] ?? gT.i : iPB;   // (un piso del medio del grupo: el primero puede ser uno especial)
-    pref.cortesPersp = pref.tipoJuego === 'presentacion' && gT ? [{ nivel: iM, tipo: 'axo' }, { nivel: iM, tipo: 'piso' }] : [{ nivel: pref.nivelPersp ?? iPB, tipo: 'planta' }];
+    // (el piso del medio de la planta tipo o, si ninguna se repite, uno a media altura: nunca un subsuelo)
+    const iM = pisoDeReferencia(p);
+    pref.cortesPersp = pref.tipoJuego === 'presentacion' ? [{ nivel: iM, tipo: 'axo' }, { nivel: iM, tipo: 'piso' }] : [{ nivel: pref.nivelPersp ?? iPB, tipo: 'planta' }];
   }
   const nivelesSobre = [...p.niveles].map((n, i) => ({ n, i })).filter(x => x.n.cota >= -1e-6).sort((a, b) => a.n.cota - b.n.cota);
   const perspBox = el('div', { className: 'pe-cortes' });
@@ -290,6 +291,8 @@ export function abrirPlanos() {
           sumar({ dibujo: L.ponerNotas(ax, e), escala: e, rehacer: esc => L.ponerNotas(ax, esc) });
           const plE = (esc: number): Dibujo => ({ ...plantaArq(p, k.nivel, n.nombre, { escala: esc, relleno: pref.relleno, exo, cortes: cortesConLetra(p, pref.cortesDef ?? []) }), titulo: `Planta · ${n.nombre}`, clase: 'imagen' });
           sumar({ dibujo: plE(e), escala: e, rehacer: plE });
+          // y su planta de estructura (el mismo piso: la lámina del piso la usa)
+          if (pref.estructura) { const esE = (esc: number): Dibujo => ({ ...plantaEstructura(p, k.nivel, n.nombre, { escala: esc, exo }), clase: 'imagen' }); sumar({ dibujo: esE(e), escala: e, rehacer: esE }); }
         } else if (k.tipo === 'planta') {
           const zc = n.cota + 1.2;
           // lo de arriba del corte y lo de abajo de la losa de ese piso no se dibujan: queda la planta sola
@@ -420,10 +423,11 @@ function laminasDePresentacion(p: Proyecto, ps: Pieza[]): PedidoPresentacion[] {
   const axoC = t(/^Axonometría cortada/);
   // la planta de estructura del mismo piso que la axo cortada (o la del piso tipo)
   const nomPiso = axoC?.dibujo.titulo.replace(/^Axonometría cortada · /, '') ?? '';
-  const estDe = (nom: string) => ps.find(x => x.dibujo.clase === 'estructura' && x.dibujo.titulo.includes(nom)) ?? ps.find(x => x.dibujo.clase === 'estructura' && /tipo/i.test(x.dibujo.titulo)) ?? ps.find(x => x.dibujo.clase === 'estructura') ?? null;
+  const estsMedio = ps.filter(x => x.dibujo.clase === 'estructura' && !/subsuelo|planta baja|azotea/i.test(x.dibujo.titulo));
+  const estDe = (nom: string) => ps.find(x => x.dibujo.titulo === `Estructura · ${nom}`) ?? ps.find(x => x.dibujo.clase === 'estructura' && x.dibujo.titulo.includes(nom)) ?? ps.find(x => x.dibujo.clase === 'estructura' && /tipo/i.test(x.dibujo.titulo)) ?? estsMedio[Math.floor(estsMedio.length / 2)] ?? ps.find(x => x.dibujo.clase === 'estructura') ?? null;
   if (axoC) out.push({ titulo: `${p.nombre.split(' (')[0]} · el piso`, epigrafe: 'Un piso tipo: la torre cortada a 1,20 m en axonometría, su planta y su planta de estructura, y el piso en corte perspectivado con el horizonte a media altura.', dominante: axoC, apoyo: ya([t(/^Planta · /), estDe(nomPiso)]), abajo: t(/^Piso en corte/) });
   const corte = ps.find(x => x.dibujo.clase === 'corte' && /^Corte [A-Z]-[A-Z]$/.test(x.dibujo.titulo)) ?? null;
-  const est = [...ps.filter(x => x.dibujo.clase === 'estructura' && /tipo/i.test(x.dibujo.titulo)), ...ps.filter(x => x.dibujo.clase === 'estructura' && !/tipo|subsuelo/i.test(x.dibujo.titulo))];
+  const est = [...ps.filter(x => x.dibujo.clase === 'estructura' && /tipo/i.test(x.dibujo.titulo)), ...estsMedio.filter(x => !/tipo/i.test(x.dibujo.titulo))];
   if (corte && est.length) out.push({ titulo: `${p.nombre.split(' (')[0]} · la estructura`, epigrafe: 'La estructura principal: el corte general, las plantas de estructura con el tipo y la sección de cada elemento, y el despiece por sistemas.', dominante: corte, apoyo: [...est.slice(0, 2), ...todas(/^Sistema · /).slice(0, 1)] });
   const exoE = t(/^Esfuerzos del exo/i) ?? t(/^Alzado del exoesqueleto/i);
   if (exoE) out.push({ titulo: `${p.nombre.split(' (')[0]} · el exoesqueleto`, epigrafe: 'El exoesqueleto: los esfuerzos de cada barra con el viento de cálculo (rojo tracción, azul compresión), su planta y el nudo tipo con la tabla de barras.', dominante: exoE, apoyo: ya([t(/^Planta del exo/i), t(/^Nudo/i), t(/^Axonometría del exo/i)]).slice(0, 3) });
