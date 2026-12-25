@@ -967,6 +967,8 @@ text[data-par].ultimo { font-size: 15px; }
 .planta .anillo-union-nodo { fill: var(--ok); stroke: none; pointer-events: none; }
 @keyframes anillo-union { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .planta .anillo-union:not(.listo) { animation-timing-function: steps(4, end); } }
+.planta .marca-iman { pointer-events: none; } .planta .marca-iman path, .planta .marca-iman line:not(.guia-inferencia) { fill: none; stroke: var(--elegido); stroke-width: 2.2; }
+.planta .marca-iman text { font: 600 12px var(--fuente); fill: var(--elegido); paint-order: stroke; stroke: var(--lienzo); stroke-width: 3px; }
 .planta .iman-destino { fill: none; stroke: var(--elegido); stroke-width: 2; pointer-events: none; }
 /* desglose analítico (PDF) */
 @media print {
@@ -1197,6 +1199,7 @@ button.peligro { color: var(--mal); }
 .tg-pips { display: inline-flex; gap: 4px; } .tg-pips i { width: 11px; height: 11px; border-radius: 50%; border: 1.6px solid currentColor; } .tg-pips i.lleno { background: currentColor; }
 .tg-lista { list-style: none; margin: 2px 0; padding: 0; font-size: 12px; } .tg-lista li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--hair); } .tg-lista li span { flex: 1; }
 .colocar-panel .tg-sacar { border: 0; background: none; min-width: 26px; } .tg-sols { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .tangentes-panel .tg-sols button { min-width: 28px; font-weight: 700; }
+.tangentes-panel .tg-punta { flex: 1 1 100%; font-size: 12px; }
 .tangentes-panel .tg-no { opacity: .5; } .tangentes-panel .tg-aviso { color: var(--revisar); } .tangentes-panel .tg-poner:not(:disabled) { background: var(--accent); color: var(--sobre-acento); border-color: var(--accent); font-weight: 600; }
 .colocar-panel .col-lista { display: flex; flex-direction: column; gap: 2px; }
 .colocar-panel .col-camino { display: flex; gap: 4px; align-items: center; font-size: 11.5px; }
@@ -1252,6 +1255,9 @@ button.peligro { color: var(--mal); }
 .planta .tg-punto { fill: var(--tg); stroke: var(--window, #fff); stroke-width: 1.4; } .planta .tg-punto.fijo { fill: var(--serie-7); }
 .planta .tg-num { fill: var(--window, #fff); stroke: var(--tg); stroke-width: 1.8; } .planta .tg-num.elegida { fill: var(--tg); }
 .planta .tg-num-txt { font: 700 13px var(--fuente); fill: var(--ink); } .planta .tg-num-txt.elegida { fill: #fff; }
+.planta .tg-manija-lin { stroke: var(--tg); stroke-width: 1.2; stroke-dasharray: 4 3; } .planta .tg-manija { fill: var(--window, #fff); stroke: var(--tg); stroke-width: 2; }
+.planta .tg-medio { fill: var(--window, #fff); stroke: var(--tg); stroke-width: 2; } .planta .tg-medio.sel { fill: var(--tg); } .planta .capa-tangentes .sobre:not(.tg-curva) { stroke-width: 3.4; }
+.planta .tg-borde-nuevo { fill: color-mix(in srgb, var(--tg) 10%, transparent); stroke: var(--tg); stroke-width: 1.4; }
 .planta .tg-medida { font: 600 12px var(--fuente); fill: var(--ink); paint-order: stroke; stroke: var(--window, #fff); stroke-width: 3.5px; }
 .planta .globo-eje { fill: var(--window, #fff); stroke: #b0412e; stroke-width: 1.1; }
 .planta .globo-txt { font: 600 10px var(--fuente, sans-serif); fill: #b0412e; }

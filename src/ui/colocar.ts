@@ -9,6 +9,7 @@
 import { diagridCircular, radioEn } from '../engine/diagridCircular';
 import { geometriaExo } from './exo';
 import { separacionEje } from '../engine/exo';
+import { marcaIman, type ImanTangente } from './imanTangente';
 import { estado, fmt } from './estado';
 import { agregarVecino } from '../viento/contexto';
 import { medidasNiveles } from '../engine/perfilTorre';
@@ -32,7 +33,8 @@ export interface ApiPlanta {
   dock: HTMLElement;
   el: <K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Record<string, string | number>, txt?: string) => SVGElementTagNameMap[K];
   aMundo: (ev: PointerEvent) => Punto;
-  pegar: (ev: PointerEvent) => { p: Punto; id?: string };
+  /** «desde»: el punto fijo del tramo recto que se dibuja (con él se ofrecen los contactos tangentes y perpendiculares) */
+  pegar: (ev: PointerEvent, desde?: Punto, caras?: boolean) => { p: Punto; id?: string; tg?: ImanTangente | null };
   dibujar: () => void;
   pedirDibujo: () => void;
   mensaje: (t: string) => void;
@@ -180,11 +182,15 @@ export function montarColocar(api: ApiPlanta) {
     if (op.forma === 'circulo') return circulo(a.x, a.y, R);
     return poligonoRegular(a.x, a.y, R, op.lados, (Math.atan2(dy, dx) * 180) / Math.PI);
   };
+  /** el imán, con el punto fijo si lo que se dibuja o se mide es un tramo recto */
+  let tgCursor: ImanTangente | null = null;
+  const fijo = (): Punto | undefined => (herr === 'camino' && caminoNuevo?.v.length && !op.curva && !op.arco ? caminoNuevo.v[caminoNuevo.v.length - 1] : (herr === 'cota' || herr === 'medir') && pts.length === 1 ? pts[0].p : undefined);
+  const pegarT = (ev: PointerEvent) => api.pegar(ev, fijo(), herr !== 'camino');
   const alTocar = (ev: PointerEvent) => {
     if (!herr) return;
     if (ev.button !== 0) return;
     ev.preventDefault(); ev.stopPropagation();
-    const t = api.pegar(ev);
+    const t = pegarT(ev);
     const q = t.p;
     switch (herr) {
       case 'cota': {
@@ -358,8 +364,8 @@ export function montarColocar(api: ApiPlanta) {
       cuadroMov = 0;
       const e = ultimoMov; ultimoMov = null;
       if (!e || !herr) return;
-      const t = herr === 'cota' && pts.length === 2 ? { p: api.aMundo(e) } : api.pegar(e);
-      cursor = t.p;
+      const t = herr === 'cota' && pts.length === 2 ? { p: api.aMundo(e), tg: null } : pegarT(e);
+      cursor = t.p; tgCursor = t.tg ?? null;
       redibujarCapa();
     });
   });
@@ -741,6 +747,7 @@ export function montarColocar(api: ApiPlanta) {
     }
     tocados.forEach(t => { const m = p.muros.find(x => x.id === t.id); if (m) { const k = caja([m]); g.append(el('rect', { x: X(k.x0) - 3, y: Y(k.y1) - 3, width: (k.x1 - k.x0) * v.escala + 6, height: (k.y1 - k.y0) * v.escala + 6, class: 'tocado' })); } });
     if (herr && cursor && herr !== 'cad') g.append(el('circle', { cx: X(cursor.x), cy: Y(cursor.y), r: 4, class: 'cursor-colocar' }));
+    { const u = fijo(); if (u && cursor && tgCursor) g.append(marcaIman(el, tgCursor, u, { X, Y }, true)); }
     if (panelAbierto === 'colocar' && op.matriz === 'polar') g.append(el('path', { d: `M${X(op.cx) - 6},${Y(op.cy)} h12 M${X(op.cx)},${Y(op.cy) - 6} v12`, class: 'centro-polar' }));
     svg.append(g);
   }

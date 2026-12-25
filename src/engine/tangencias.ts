@@ -379,32 +379,37 @@ function recorrido(v: Vertice[], A: { lado: number; t: number }, B: { lado: numb
   pone(B.lado, 0, B.t);
   return { v: out, fin };
 }
+/** los lados de una pieza abierta, recorrida al revés */
+function alReves(v: Vertice[]): Vertice[] {
+  const n = v.length - 1;
+  return v.map((_, i) => { const q = v[n - i], a = v[n - i - 1]; return { x: q.x, y: q.y, ...(a?.b ? { b: -a.b } : {}), ...(a?.c1 && a.c2 ? { c1: a.c2, c2: a.c1 } : {}) }; });
+}
 /**
- * mete la recta o el arco en el contorno: reemplaza lo que hay entre los dos contactos, sin quiebres. Devuelve las
- * maneras posibles (primero, la que conserva más borde) o el motivo si no se puede.
+ * mete en el contorno una pieza que va del contacto A al B: reemplaza lo que hay entre los dos. «sa» y «sb»: si ahí la
+ * pieza avanza como el contorno (1) o al revés (−1). Primero, la manera que conserva más borde.
  */
+export function unirPieza(v: Vertice[], a: Contacto, b: Contacto, piezas: { v: Vertice[]; sa: number; sb: number }[]): Vertice[][] | { error: string } {
+  const A = { lado: a.curva.tramos[a.tramo].lado, t: a.t }, B = { lado: b.curva.tramos[b.tramo].lado, t: b.t }, ops: { v: Vertice[]; l: number }[] = [];
+  const armar = (X: typeof A, Y: typeof A, pz: Vertice[]) => {
+    // de X a Y va la pieza nueva; de Y a X queda el borde
+    const q = recorrido(v, Y, X), w = [...pz.slice(0, -1), ...q.v].map(z => ({ x: r4(z.x), y: r4(z.y), ...(z.b ? { b: +z.b.toFixed(8) } : {}), ...(z.c1 && z.c2 ? { c1: { x: r4(z.c1.x), y: r4(z.c1.y) }, c2: { x: r4(z.c2.x), y: r4(z.c2.y) } } : {}) } as Vertice));
+    const pts = puntosSilueta(q.v.length > 1 ? q.v : [...q.v, q.fin], 6); let l = 0; for (let i = 1; i < pts.length; i++) l += H(me(pts[i], pts[i - 1]));
+    if (w.length >= 2 && !(w.length === 2 && w.every(z => !z.b && !z.c1)) && !seCruza(w.some(z => z.c1) ? (puntosSilueta(w, 10).filter((z, i, t) => H(me(z, t[(i + 1) % t.length])) > 1e-4) as Vertice[]) : w)) ops.push({ v: w, l });
+  };
+  piezas.forEach(p => { if (p.sa > 0 && p.sb > 0) armar(A, B, p.v); else if (p.sa < 0 && p.sb < 0) armar(B, A, alReves(p.v)); });
+  if (!ops.length) return { error: 'Con esa solución el borde quedaría con una punta o se cruzaría. Elegí otra.' };
+  return ops.sort((x, y) => y.l - x.l).map(o => o.v);
+}
+/** lo mismo con una recta o un círculo tangentes */
 export function unirAlContorno(v: Vertice[], s: Solucion): Vertice[][] | { error: string } {
   const [a, b] = s.toques;
   if (!a?.curva || !b?.curva || a.tramo === undefined || b.tramo === undefined || s.toques.length !== 2) return { error: 'Para recortar el contorno, la tangente tiene que tocar dos lugares del mismo borde.' };
   if (s.fuera) return { error: 'El contacto cae en la prolongación del borde, no sobre él: no se puede recortar ahí.' };
-  const Ta = a.curva.tramos[a.tramo], Tb = b.curva.tramos[b.tramo], A = { lado: Ta.lado, t: a.t! }, B = { lado: Tb.lado, t: b.t! };
-  const da = direccionTramo(Ta, A.t), db = direccionTramo(Tb, B.t), ops: { v: Vertice[]; l: number }[] = [];
-  const armar = (X: typeof A, Y: typeof A, px: P, comba: number) => {
-    // de X a Y va la pieza nueva; de Y a X queda el borde
-    const q = recorrido(v, Y, X), w = [{ x: px.x, y: px.y, ...(comba ? { b: comba } : {}) }, ...q.v].map(z => ({ x: r4(z.x), y: r4(z.y), ...(z.b ? { b: +z.b.toFixed(8) } : {}), ...(z.c1 && z.c2 ? { c1: { x: r4(z.c1.x), y: r4(z.c1.y) }, c2: { x: r4(z.c2.x), y: r4(z.c2.y) } } : {}) } as Vertice));
-    const pts = puntosSilueta(q.v.length > 1 ? q.v : [...q.v, q.fin], 6); let l = 0; for (let i = 1; i < pts.length; i++) l += H(me(pts[i], pts[i - 1]));
-    if (w.length >= 2 && !(w.length === 2 && !w[0].b && !w[1].b && !w[1].c1) && !seCruza(w)) ops.push({ v: w, l });
-  };
-  if (s.t === 'recta') {
-    const d = un(me(b.p, a.p));
-    if (po(da, d) > 0.999 && po(db, d) > 0.999) armar(A, B, a.p, 0);
-    if (po(da, d) < -0.999 && po(db, d) < -0.999) armar(B, A, b.p, 0);
-  } else {
-    const ga = Math.sign(cr(me(a.p, s.c), da)) as 1 | -1, gb = Math.sign(cr(me(b.p, s.c), db)) as 1 | -1;
-    if (ga === gb) { armar(A, B, a.p, combaDe(s.c, a.p, b.p, ga)); armar(B, A, b.p, combaDe(s.c, b.p, a.p, ga)); }
-  }
-  if (!ops.length) return { error: 'Con esa solución el borde quedaría con una punta o se cruzaría. Elegí otra.' };
-  return ops.sort((x, y) => y.l - x.l).map(o => o.v);
+  const da = direccionTramo(a.curva.tramos[a.tramo], a.t!), db = direccionTramo(b.curva.tramos[b.tramo], b.t!), sg = (x: number) => (x > 0.999 ? 1 : x < -0.999 ? -1 : 0);
+  const piezas: { v: Vertice[]; sa: number; sb: number }[] = [];
+  if (s.t === 'recta') { const d = un(me(b.p, a.p)); piezas.push({ v: [{ ...a.p }, { ...b.p }], sa: sg(po(da, d)), sb: sg(po(db, d)) }); }
+  else ([1, -1] as const).forEach(g => piezas.push({ v: [{ ...a.p, b: combaDe(s.c, a.p, b.p, g) }, { ...b.p }], sa: g * Math.sign(cr(me(a.p, s.c), da)), sb: g * Math.sign(cr(me(b.p, s.c), db)) }));
+  return unirPieza(v, a as Contacto, b as Contacto, piezas);
 }
 /** camino (abierto o cerrado) con lo elegido */
 export function caminoDe(s: Solucion, que: 'entre' | 'entero', otro = false): Pick<Camino, 'v' | 'cerrado'> | null {

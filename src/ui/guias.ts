@@ -3,6 +3,7 @@
  * dos puntos, paralelas a una distancia, y círculos (compás, tangente a dos rectas con un radio, por tres puntos).
  * El imán de la planta toma sus cruces, centros, cuadrantes y cualquier punto sobre ellas.
  */
+import { marcaIman, type ImanTangente } from './imanTangente';
 import { estado, fmt } from './estado';
 import type { Punto } from '../engine/silueta';
 import { circulo3p, circuloTTR, distGuia, ejesGrilla, ejesRadiales, idGuia, imanGuias, leerSeparaciones, paralela, rectaPorDosPuntos, type Guia, type GuiaRecta } from '../engine/guias';
@@ -27,7 +28,7 @@ export function imanDeGuias(q: Punto, tol: number) {
 
 export function montarGuias(api: ApiPlanta) {
   const { svg, el } = api;
-  let herr: Herr = null, abierto = false, pts: Punto[] = [], elegidas: string[] = [], cursor: Punto | null = null, sel: string | null = null;
+  let herr: Herr = null, abierto = false, pts: Punto[] = [], elegidas: string[] = [], cursor: Punto | null = null, tgCursor: ImanTangente | null = null, sel: string | null = null;
   let vista: Vista = { X: x => x, Y: y => y, escala: 1 };
   const op = { sepX: '3 × 7,20', sepY: '2 × 6,00', nx: 'letras' as 'letras' | 'numeros', ny: 'numeros' as 'letras' | 'numeros', centrar: true, x0: 0, y0: 0, d: 1, r: 2,
     tipo: 'recta' as 'recta' | 'radial', cx: 0, cy: 0, n: 12, inicio: 0, total: 360, radios: '3 × 3,00', nr: 'numeros' as 'letras' | 'numeros', nc: 'letras' as 'letras' | 'numeros' };
@@ -70,7 +71,7 @@ export function montarGuias(api: ApiPlanta) {
       return;
     }
     ev.preventDefault(); ev.stopPropagation();
-    const q = api.pegar(ev).p, w = api.aMundo(ev);
+    const q = api.pegar(ev, herr === 'dos' ? pts[0] : undefined).p, w = api.aMundo(ev);
     switch (herr) {
       case 'centro': op.cx = r3(q.x); op.cy = r3(q.y); poner(null); if (guias().some(esRadial)) armarRadial(); else api.mensaje(`Centro en (${fmt(op.cx)}; ${fmt(op.cy)}). Tocá «Armar los ejes».`); return;
       case 'v': agregar({ t: 'recta', p: { x: r3(q.x), y: 0 }, ang: 90 }, `Guía vertical en x = ${fmt(q.x)} m.`); break;
@@ -111,7 +112,7 @@ export function montarGuias(api: ApiPlanta) {
     armar(); api.dibujar();
   };
   svg.addEventListener('pointerdown', ev => { if (herr || abierto) alTocar(ev); });
-  svg.addEventListener('pointermove', ev => { if (!herr) return; cursor = api.pegar(ev).p; api.pedirDibujo(); });
+  svg.addEventListener('pointermove', ev => { if (!herr) return; const t = api.pegar(ev, herr === 'dos' ? pts[0] : undefined); cursor = t.p; tgCursor = t.tg ?? null; api.pedirDibujo(); });
   document.addEventListener('keydown', ev => {
     if ((ev.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
     if (ev.key === 'Escape' && herr) { ev.stopImmediatePropagation(); if (pts.length || elegidas.length) { pts = []; elegidas = []; api.mensaje(instr()); api.dibujar(); } else poner(null); }
@@ -265,6 +266,7 @@ export function montarGuias(api: ApiPlanta) {
       if (herr === 'tres' && pts.length === 2) { const cc = circulo3p(pts[0], pts[1], c); if (cc) g.append(el('circle', { cx: X(cc.c.x), cy: Y(cc.c.y), r: cc.r * escala, class: 'guia previa' })); }
       pts.forEach(q => g.append(el('circle', { cx: X(q.x), cy: Y(q.y), r: 3, class: 'camino-vert' })));
       g.append(el('circle', { cx: X(c.x), cy: Y(c.y), r: 4, class: 'cursor-colocar' }));
+      if (tgCursor && pts[0]) g.append(marcaIman(el, tgCursor, pts[0], { X, Y }, true));
     }
     svg.insertBefore(g, svg.querySelector('g.muro') ?? null);
   }

@@ -154,6 +154,41 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       const okA = !!ar && Math.abs(Math.hypot(ar[0].x + 4, ar[0].y - 5) - 1.2) < 2e-3 && Math.abs(Math.hypot(ar[1].x - 3, ar[1].y - 5) - 1.8) < 2e-3 && Math.abs(Math.hypot(ar[1].x - ar[0].x, ar[1].y - ar[0].y) * (1 + ar[0].b ** 2) / (4 * Math.abs(ar[0].b)) - 6) < 0.01;
       anota(tipo, 'arco de 6 m tangente a dos curvas', okA, ar ? `${ar.length} vértices` : 'sin camino');
       await pg.screenshot({ path: D + tipo + '_tangentes.png' });
+      // curva libre: sale de un círculo, llega al otro y no pierde la tangencia al correr una manija y una punta
+      const falla = () => est(e => { const v = e.proyecto.caminos.at(-1)?.v; if (!v || !v[0].c1) return 9; const n = v.length - 1, f = (p, q, c, r) => Math.max(Math.abs(Math.hypot(p.x - c[0], p.y - c[1]) - r), Math.abs(((q.x - p.x) * (p.x - c[0]) + (q.y - p.y) * (p.y - c[1])) / (Math.hypot(q.x - p.x, q.y - p.y) * r))); return Math.max(f(v[0], v[0].c1, [-4, 5], 1.2), f(v[n], v[n - 1].c2, [3, 5], 1.8)); });
+      const arrastra = async (sel, k, dx, dy) => { const c = await pg.locator(sel).nth(k).boundingBox(), p = [c.x + c.width / 2, c.y + c.height / 2]; await gesto(tipo, [p, [p[0] + dx, p[1] + dy]]); };
+      const forma = () => pg.evaluate(() => [...document.querySelectorAll('.tg-sol.elegida')].map(e => e.getAttribute('d')).join(' '));
+      await enCarta('Curva libre', '.tangentes-panel'); await tocar(-4, 6.2); await tocar(3, 3.2); await espera(300);
+      const f0 = await forma();
+      if (tipo === 'touch') {   // dos dedos en medio de un arrastre: la curva queda como estaba
+        const c = await pg.locator('.tg-manija').first().boundingBox(), a = [c.x + c.width / 2, c.y + c.height / 2], t = (...ps) => ps.map((p, i) => ({ x: p[0], y: p[1], id: i + 1 }));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: t(a) }); for (let i = 1; i <= 4; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: t([a[0] + i * 10, a[1] + i * 10]) });
+        const medio = await forma(), b2 = [a[0] + 120, a[1] + 100];
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: t([a[0] + 40, a[1] + 40], b2) }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await espera(400);
+        anota(tipo, 'pellizcar a mitad de un arrastre no cambia la curva', medio !== f0 && (await forma()) === f0);
+      }
+      await arrastra('.tg-manija', 0, 40, -30); const f1 = await forma(); await arrastra('.tg-punto.fijo', 1, 35, -20); const f2 = await forma();
+      // un toque en la línea suma un punto libre, que se arrastra
+      const en = await pg.evaluate(() => { const e = document.querySelector('.tg-sol.elegida'), p = e.getPointAtLength(e.getTotalLength() * 0.5), m = e.getScreenCTM(); return [p.x * m.a + m.e, p.y * m.d + m.f]; });
+      await espera(420); await toque(tipo, en); const nLibre = await pg.locator('.tg-medio').count(); await arrastra('.tg-medio', 0, 15, 25); const f3 = await forma();
+      await pg.screenshot({ path: D + tipo + '_curva_libre.png' });
+      await enCarta('Guardar', '.tangentes-panel'); await espera(400);
+      const e1 = await falla(), nV = await est(e => e.proyecto.caminos.at(-1).v.length);
+      anota(tipo, 'curva libre corregida a mano, tangente a las dos', new Set([f0, f1, f2, f3]).size === 4 && nLibre === 1 && nV === 3 && e1 < 2e-3, `se aparta ${e1.toExponential(1)}, ${nV} vértices`);
+      // se mueve una de las curvas de apoyo: se vuelve a abrir y queda tangente otra vez
+      await pg.evaluate(async () => { const { estado } = await import('/src/ui/estado.ts'); estado.cambiar(p => { p.guias[1].r = 1.95; }); }); await espera(300);
+      const nCam = await est(e => e.proyecto.caminos.length);
+      await boton(tipo, '.tangentes-panel button:visible:text-matches("⚠")'); await enCarta('Guardar', '.tangentes-panel'); await espera(300);
+      const e2 = await est(e => { const v = e.proyecto.caminos.at(-1).v, q = v[2], c = v[1].c2; return Math.max(Math.abs(Math.hypot(q.x - 3, q.y - 5) - 1.95), Math.abs(((c.x - q.x) * (q.x - 3) + (c.y - q.y) * (q.y - 5)) / Math.hypot(c.x - q.x, c.y - q.y) / 1.95)); });
+      anota(tipo, 'curva libre reabierta después de cambiar la curva de apoyo', e2 < 2e-3 && (await est(e => e.proyecto.caminos.length)) === nCam, `se aparta ${e2.toExponential(1)}`);
+      // imán: un muro en cualquier ángulo se pega donde queda tangente al círculo
+      await pg.keyboard.press('Escape'); await espera(200); await pg.keyboard.press('Escape'); await espera(200);
+      await herr('Dibujar'); await boton(tipo, '#lienzo button:visible:text-matches("Orto|Libre")'); await espera(200);
+      if (await pg.locator('#lienzo button:visible:text-matches("Orto")').count()) await boton(tipo, '#lienzo button:visible:text-matches("Orto")');
+      await tocar(-8, 2); await tocar(-5.05, 5.65); await espera(400);
+      const im = await est(e => { const m = e.proyecto.muros.at(-1), v = m.perfil?.v; if (!v) return 9; const p = [0, 1, 2, 3].map(i => [v[i].x + m.x, v[i].y + m.y]), md = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = [0, 1].map(k => [md(p[k], p[k + 1]), md(p[k + 2], p[(k + 3) % 4])]).sort((x, y) => Math.hypot(y[1][0] - y[0][0], y[1][1] - y[0][1]) - Math.hypot(x[1][0] - x[0][0], x[1][1] - x[0][1]))[0], [a, b] = l, L = Math.hypot(b[0] - a[0], b[1] - a[1]); return Math.abs(Math.abs((b[0] - a[0]) * (5 - a[1]) - (b[1] - a[1]) * (-4 - a[0])) / L - 1.2); });
+      anota(tipo, 'el imán deja el muro tangente al círculo', im < 2e-3, `se aparta ${im.toExponential(1)} m`);
+      await pg.screenshot({ path: D + tipo + '_iman.png' });
     };
     await nuevas().catch(e => anota(tipo, 'herramientas nuevas', false, String(e.message).split('\n')[0]));
     }

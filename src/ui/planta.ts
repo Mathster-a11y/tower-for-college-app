@@ -52,6 +52,7 @@ import { enPlanta, ponerPerfil, principales, propiedades as propsPerfil } from '
 import { datosArco, muroDesdeReceta, recetaArco, recetaEnPlanta, type DatosArco, type Receta } from '../engine/muroCamino';
 import { imanDeGuias, montarGuias, opGuias } from './guias';
 import { montarTangentes } from './tangentes';
+import { buscarIman, ganaIman, marcaIman, rotuloIman, type ImanTangente } from './imanTangente';
 import { estirarPunta } from '../engine/editar';
 import { esquinasFoto, montarFondo, type FotoArchivo } from './fondo';
 import { montarCurva } from './curva';
@@ -2621,7 +2622,11 @@ export function montarPlanta(cont: HTMLElement) {
   const apiPlanta: ApiPlanta = {
     svg, dock, el,
     aMundo: ev => aMundo(ev),
-    pegar: ev => { ultimoIdIman = undefined; const q = pegarNodo(ev, new Set()); return { p: q, id: ultimoIdIman }; },
+    pegar: (ev, desde, caras) => {
+      ultimoIdIman = undefined; const q = pegarNodo(ev, new Set());
+      const w = aMundo(ev), nodo = !/^(grilla|cara|sobre|$)/.test(ultimoIman), tg = desde ? ganaIman(buscarIman(iNivel, murosALaVista, desde, w, (tolPx() + 2) / escala, caras), nodo ? q : null, w, ultimoIman) : null;
+      return tg ? { p: tg.p, tg } : { p: q, id: ultimoIdIman };
+    },
     dibujar: () => dibujar(), pedirDibujo: () => pedirDibujo(), mensaje: t => mensaje(t),
     seleccion: () => {
       const p = estado.proyecto;
@@ -2686,7 +2691,7 @@ export function montarPlanta(cont: HTMLElement) {
   // tangentes: rectas y círculos tangentes a cualquier curva de la planta
   const tan = montarTangentes({
     ...apiPlanta, nivel: () => iNivel,
-    muros: () => { const p = estado.proyecto, z = p.niveles[iNivel]?.cota ?? 0, zF = p.niveles.at(-1)?.cota ?? 0, zT = p.niveles[0]?.cota ?? 0; return p.muros.filter(m => presenteEn(m, z, zF, zT) && !muroOculto(p, m)); },
+    muros: () => murosALaVista(),
     contorno: q => (q === 'carpinteria' ? seccionEnv(iNivel)?.v ?? carpinteriaDeNivel(estado.proyecto, iNivel)?.v : undefined) ?? plantaDeNivel(estado.proyecto, iNivel).silueta,
     ponerContorno: (q, v) => { if (q === 'losa') { ponerLosaNueva(v); return; } estado.cambiar(() => { const nv = estado.proyecto.niveles[iNivel], sec = seccionEnv(iNivel); if (sec) sec.v = v; else { soltarCarp(nv); nv.carpinteria = v; } }); },
   });
@@ -2728,6 +2733,7 @@ export function montarPlanta(cont: HTMLElement) {
   cmd(['IN', 'I'], 'insertar pieza', () => ponerModo('insertar'));
   cmd(['EJ'], 'guías', () => gui.boton.click());
   cmd(['TAN'], 'recta tangente', () => tan.abrir('recta'));
+  cmd(['TCL'], 'curva libre tangente', () => tan.abrir('libre'));
   cmd(['TTR', 'TTT'], 'círculo tangente', () => tan.abrir('circulo'));
   cmd(['CON'], 'contornos', () => ponerModo('silueta'));
   let comando = '';
@@ -3795,6 +3801,7 @@ export function montarPlanta(cont: HTMLElement) {
         trazo.forEach((q, k) => g.append(el('circle', { cx: X(q.x), cy: Y(q.y), r: k === 0 ? 7 : 4, class: k === 0 ? 'primero' : '' })));
         if (trazoCursor && trazo.length) { const u = trazo[trazo.length - 1], t = el('text', { x: X(trazoCursor.x) + 10, y: Y(trazoCursor.y) - 10, class: 'medida-trazo' }); t.textContent = `${Math.hypot(trazoCursor.x - u.x, trazoCursor.y - u.y).toFixed(2).replace('.', ',')} m${ultimoIman ? ` · ${ultimoIman}` : ''}`; g.append(t); }
         else if (trazoCursor && ultimoIman) { const t = el('text', { x: X(trazoCursor.x) + 10, y: Y(trazoCursor.y) - 10, class: 'medida-trazo' }); t.textContent = ultimoIman; g.append(t); }
+        if (trazoCursor && imanTg && trazo.length) g.append(marcaIman(el, imanTg, trazo[trazo.length - 1], { X, Y }));
         if (trazoCursor) guiasIman.forEach(gi => { g.append(el('line', { x1: X(gi.de.x), y1: Y(gi.de.y), x2: X(gi.a.x), y2: Y(gi.a.y), class: 'guia-inferencia' }), el('circle', { cx: X(gi.de.x), cy: Y(gi.de.y), r: 3, class: 'guia-inferencia-punto' })); });
         svg.append(g);
       }
@@ -3999,6 +4006,7 @@ export function montarPlanta(cont: HTMLElement) {
       pr.appendChild(el('circle', { cx: X(cursor.x), cy: Y(cursor.y), r: iman === 'grilla' ? 2 : 3.5, class: `iman ${iman}` }));
       if (anillo.nodo) dibujarAnillo(pr, X(anillo.nodo.p.x), Y(anillo.nodo.p.y));
       guiasIman.forEach(g => { pr.appendChild(el('line', { x1: X(g.de.x), y1: Y(g.de.y), x2: X(g.a.x), y2: Y(g.a.y), class: 'guia-inferencia' })); pr.appendChild(el('circle', { cx: X(g.de.x), cy: Y(g.de.y), r: 3, class: 'guia-inferencia-punto' })); });
+      if (imanTg && inicio) pr.appendChild(marcaIman(el, imanTg, inicio, { X, Y }));
       // el rótulo, del lado del cursor donde entra (cerca del borde derecho, a la izquierda)
       if (ultimoIman && ultimoIman !== 'grilla') { const izq = X(cursor.x) + 10 + ultimoIman.length * 6.6 > (svg.clientWidth || 600) - 8; pr.appendChild(el('text', { x: X(cursor.x) + (izq ? -10 : 10), y: Y(cursor.y) - 10, class: 'etiqueta iman-txt', 'text-anchor': izq ? 'end' : 'start' }, ultimoIman)); }
       svg.appendChild(pr);
@@ -4237,7 +4245,17 @@ export function montarPlanta(cont: HTMLElement) {
     if (modo === 'dibujar') apuntarAnillo(p, ultimoIman, ev.pointerType === 'touch');
     return p;
   };
+  /** los muros que se ven en el nivel */
+  const murosALaVista = () => { const p = estado.proyecto, z = p.niveles[iNivel]?.cota ?? 0, zF = p.niveles.at(-1)?.cota ?? 0, zT = p.niveles[0]?.cota ?? 0; return p.muros.filter(m => presenteEn(m, z, zF, zT) && !muroOculto(p, m)); };
+  /** imán tangente o perpendicular del tramo recto que se dibuja (muro en cualquier ángulo, losa a mano) */
+  let imanTg: ImanTangente | null = null;
   const pegarSuelto = (ev: PointerEvent, excluir?: Set<string>) => {
+    const p = pegarBase(ev, excluir);
+    const w = aMundo(ev); imanTg = modo === 'dibujar' && inicio && !orto ? ganaIman(buscarIman(iNivel, murosALaVista, inicio, w, tolPx() / escala + 0.05), iman === 'extremo' ? p : null, w, ultimoIman) : null;
+    if (!imanTg) return p;
+    iman = 'extremo'; ultimoIman = rotuloIman(imanTg); guiasIman = []; return imanTg.p;
+  };
+  const pegarBase = (ev: PointerEvent, excluir?: Set<string>) => {
     const q = aMundo(ev), tol = tolPx() / escala + 0.05;
     const nc = estado.cad ? imanCAD(q, estado.cad.nodos, tol) : null;
     if (nc) { iman = nc.t === 'intersección' || nc.t === 'centro' ? 'extremo' : 'eje'; ultimoIman = nc.t; return { x: +nc.p.x.toFixed(3), y: +nc.p.y.toFixed(3) }; }
@@ -4327,6 +4345,8 @@ export function montarPlanta(cont: HTMLElement) {
       r.p = horiz ? { x: r.a === 'grilla' ? aj(q.x) : r.p.x, y: u.y } : { x: u.x, y: r.a === 'grilla' ? aj(q.y) : r.p.y };
     } else { r = inferir(q, ms, tol, extra); if (r.a === 'grilla') r.p = { x: aj(q.x), y: aj(q.y) }; }
     guiasIman = r.guias; ultimoIman = r.rotulo;
+    imanTg = u && !ev.shiftKey && !estado.calco ? ganaIman(buscarIman(iNivel, murosALaVista, u, q, tol), r.a === 'extremo' || r.a === 'medio' ? r.p : null, q, r.rotulo) : null;
+    if (imanTg) { guiasIman = []; ultimoIman = rotuloIman(imanTg); return imanTg.p; }
     return r.p;
   };
   const primeraLosa = () => { const p0 = estado.proyecto; return !p0.perfilTorre && !p0.lofts?.length && !p0.niveles.some((n, k) => k !== iNivel && n.silueta && n.silueta.length >= 3); };

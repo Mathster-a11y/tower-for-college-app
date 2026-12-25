@@ -4,6 +4,7 @@
  * un punto ahí; arrastrar corrige. Al terminar se elige qué es: losa, carpintería, muro con espesor, vacío o camino.
  * También abre lo que ya está hecho (la losa, la carpintería o el camino de un muro) para corregirlo igual.
  */
+import { marcaIman, type ImanTangente } from './imanTangente';
 import { estado, fmt } from './estado';
 import type { ApiPlanta, Vista } from './colocar';
 import { largoCamino, muroSobreCamino, perfilSobreCamino, type Justificacion } from '../engine/colocar';
@@ -43,6 +44,7 @@ export function montarCurva(api: ApiCurva) {
   let editando: { que: 'losa' | 'carpinteria' } | { que: 'muro'; id: string } | null = null;
   const op = { nuevo: 'curva' as 'curva' | 'vertice', arcos: true, todos: false, e: 0.25, just: 'eje' as Justificacion };
   let v: Vertice[] = [], arcos: ReturnType<typeof trazarPuntos>['arcos'] = [];
+  let tgCursor: { m: ImanTangente; u: Punto } | null = null;
   let cursor: Punto | null = null, sobre: Toque | null = null, vista: Vista = { X: x => x, Y: y => y, escala: 1 };
   let atras: { ps: PuntoCamino[]; cerrado: boolean }[] = [], adelante: typeof atras = [];
   let arr: { t: 'punto' | 'c1' | 'c2'; i: number; base: PuntoCamino[]; sx: number; sy: number; movio: boolean; nuevo: boolean } | null = null;
@@ -148,7 +150,10 @@ export function montarCurva(api: ApiCurva) {
   // ---------------------------------------------------------------- punteros
   /** con una foto de fondo el punto queda donde se toca (al centímetro); sin foto, se pega a muros, guías y grilla */
   const puntoEn = (ev: PointerEvent, ref?: Punto): Punto => {
-    const w = api.aMundo(ev), q = estado.calco || ev.altKey ? { x: +w.x.toFixed(2), y: +w.y.toFixed(2) } : api.pegar(ev).p;
+    // entre dos vértices el tramo es recto: también se pega a donde quede tangente o perpendicular
+    const recto = op.nuevo === 'vertice' && !arr && !cerrado && ps.length && (ps.length === 1 || ps[ps.length - 1].v) ? ps[ps.length - 1] : undefined;
+    const w = api.aMundo(ev), suelto = estado.calco || ev.altKey, t = suelto ? null : api.pegar(ev, ev.shiftKey ? undefined : recto), q = t ? t.p : { x: +w.x.toFixed(2), y: +w.y.toFixed(2) };
+    tgCursor = t?.tg && recto ? { m: t.tg, u: recto } : null;
     if (ev.shiftKey && ref) return Math.abs(q.x - ref.x) >= Math.abs(q.y - ref.y) ? { x: q.x, y: ref.y } : { x: ref.x, y: q.y };
     return q;
   };
@@ -330,6 +335,7 @@ export function montarCurva(api: ApiCurva) {
       if (i === 0 && !cerrado && ps.length >= 3) g.append(el('circle', { cx: x, cy: y, r: 11, class: 'curva-cierre' }));
       g.append(ps[i]?.v ? el('rect', { x: x - 5, y: y - 5, width: 10, height: 10, class: cls }) : el('circle', { cx: x, cy: y, r: 5, class: cls }));
     });
+    if (cursor && !arr && tgCursor) g.append(marcaIman(el, tgCursor.m, tgCursor.u, { X, Y }, true));
     if (cursor && !arr) g.append(op.nuevo === 'vertice' ? el('rect', { x: X(cursor.x) - 4, y: Y(cursor.y) - 4, width: 8, height: 8, class: 'curva-cursor' }) : el('circle', { cx: X(cursor.x), cy: Y(cursor.y), r: 4, class: 'curva-cursor' }));
     svg.append(g);
   }
