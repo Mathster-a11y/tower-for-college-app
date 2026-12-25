@@ -126,6 +126,34 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       await enCarta('Radial', '.guias-panel'); await enCarta('Tocar', '.guias-panel'); await tocar(1, 1); await enCarta('Armar los ejes', '.guias-panel'); await espera(300);
       const gs = await est(e => (e.proyecto.guias ?? []).filter(g => g.deEjes).length);
       anota(tipo, 'ejes radiales', gs > 5, `${gs} guías`);
+      // tangentes: con dos círculos guía, la recta que toca a los dos, la que sale de un punto y el arco de radio dado
+      await pg.keyboard.press('Escape'); await espera(200);
+      const C1 = { x: -4, y: 5, r: 1.2 }, C2 = { x: 3, y: 5, r: 1.8 };
+      await pg.evaluate(async ([a, b]) => { const { estado } = await import('/src/ui/estado.ts'); estado.cambiar(p => { p.guias = [a, b].map((c, i) => ({ id: `L${i + 1}`, t: 'circulo', c: { x: c.x, y: c.y }, r: c.r })); p.caminos = []; }); }, [C1, C2]);
+      await boton(tipo, '#lienzo button[title^="Ayudas para dibujar"]'); await boton(tipo, '#lienzo button:visible:text-is("Tangentes")'); await espera(300);
+      const rec = () => est(e => { const g = e.proyecto.guias.at(-1), t = (g.ang ?? 0) * Math.PI / 180; return { n: e.proyecto.guias.length, d: g.t === 'recta' ? [[-4, 5], [3, 5], [-7, 6.5]].map(([x, y]) => Math.abs((x - g.p.x) * Math.sin(t) - (y - g.p.y) * Math.cos(t))) : [] }; });
+      await enCarta('Recta', '.tangentes-panel'); await tocar(-4, 6.2); await tocar(3, 6.8); await espera(300);
+      const nS = await pg.locator('.tg-sols button').count(); await enCarta('2', '.tg-sols'); await enCarta('Poner la 2', '.tangentes-panel'); await espera(300);
+      const r2 = await rec();
+      anota(tipo, 'recta tangente a dos curvas, eligiendo la 2', nS === 4 && r2.n === 3 && Math.abs(r2.d[0] - 1.2) < 1e-3 && Math.abs(r2.d[1] - 1.8) < 1e-3, `${nS} soluciones, distancias ${r2.d.slice(0, 2).map(v => v.toFixed(4))}`);
+      await pg.keyboard.press('Control+z'); await espera(300);
+      if (tipo === 'touch') {   // pellizcar con la herramienta activa no suma condiciones
+        const a = await aPx(-4, 6.2), b2 = [a[0] + 90, a[1] + 60], t = (...ps) => ps.map((p, i) => ({ x: p[0], y: p[1], id: i + 1 }));
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: t(a) }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: t(a, b2) }); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await espera(400);
+        anota(tipo, 'pellizcar no suma condiciones', (await pg.locator('.tg-lista li').count()) === 0);
+      }
+      await tocar(-4, 6.2); await enCarta('Pasa por', '.tangentes-panel'); await tocar(-7, 6.5); await espera(300);
+      const sP = await pg.locator('.tg-num').first().boundingBox(); await toque(tipo, [sP.x + sP.width / 2, sP.y + sP.height / 2]); await espera(300);
+      const rp = await rec();
+      anota(tipo, 'recta tangente desde un punto, tocando su número', rp.n === 3 && Math.abs(rp.d[0] - 1.2) < 1e-3 && rp.d[2] < 0.06, `distancias ${rp.d.map(v => v.toFixed(4))}`);
+      await pg.keyboard.press('Control+z'); await espera(300);
+      await enCarta('Círculo', '.tangentes-panel'); await enCarta('Según toque', '.tangentes-panel'); await tocar(-4, 6.2); await tocar(3, 6.8);
+      await pg.locator('.tangentes-panel input[type=text]').first().fill('6'); await pg.keyboard.press('Tab'); await espera(300);
+      await enCarta('Arco', '.tangentes-panel'); await pg.keyboard.press('Enter'); await espera(400);
+      const ar = await est(e => { const c = e.proyecto.caminos.at(-1); return c ? c.v : null; });
+      const okA = !!ar && Math.abs(Math.hypot(ar[0].x + 4, ar[0].y - 5) - 1.2) < 2e-3 && Math.abs(Math.hypot(ar[1].x - 3, ar[1].y - 5) - 1.8) < 2e-3 && Math.abs(Math.hypot(ar[1].x - ar[0].x, ar[1].y - ar[0].y) * (1 + ar[0].b ** 2) / (4 * Math.abs(ar[0].b)) - 6) < 0.01;
+      anota(tipo, 'arco de 6 m tangente a dos curvas', okA, ar ? `${ar.length} vértices` : 'sin camino');
+      await pg.screenshot({ path: D + tipo + '_tangentes.png' });
     };
     await nuevas().catch(e => anota(tipo, 'herramientas nuevas', false, String(e.message).split('\n')[0]));
     }
