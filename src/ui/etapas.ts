@@ -39,7 +39,7 @@ import type { PlanillaRes } from '../engine/planilla';
 import { panelExo, centroExo, estadoExo, momentoTabiques, exoEnElCalculo, datosExo } from './exo';
 import { centroCirsoc102, panelCirsoc102 } from './cirsoc102';
 import { centroFlexCirsoc, panelFlexCirsoc } from './cirsoc201';
-import { centroRigidezFem, panelRigidezFem, seccionRepartoFem } from './fem';
+import { centroRigidezFem, panelRigidezFem, seccionPesoFem, seccionRepartoFem } from './fem';
 import { graficoAlaEfectiva, graficoRigidezPlanta, seccionMargen } from './graficosMas';
 import { graficoBredt, graficoDinteles, graficoSuelo, sueloDelMetodo } from './graficosCalculo';
 import { cuadroRigidez } from '../engine/rigidezRelativa';
@@ -109,7 +109,7 @@ export function datosRespuesta(): DatosRespuesta | null {
     let pct = NaN; if (hayExo) { try { pct = (datosExo(d.dir)?.r.fraccionExo ?? NaN) * 100; } catch { /* el exo no se pudo calcular: lo dice su etapa */ } }
     let tensiones: DatosRespuesta['tensiones'] = null; if (!usaCirsoc201()) { try { tensiones = verifs().map(x => ({ nombre: x.nombre, traccion: x.traccion, compresion: x.compresion, verifica: x.verifica })); } catch { tensiones = []; } }
     return { dir: d.dir, metodo: estado.config.metodo, controles: estado.calculo.controles, W: d.W, Mv: d.Mv, hw: d.hw, pBarlo: az?.pBarlo ?? NaN, pSota: az?.pSota ?? NaN,
-      dTop: r?.dTop ?? NaN, limite: r?.limite ?? NaN, absurda: r?.sinRigidez ?? true, SJ: rg.J, Jmin: rg.minimos.h500, e: Math.abs(dp.Xr), Mt: Math.abs(dp.Mt), piezas: r?.piezas ?? [],
+      dTop: r?.dTop ?? NaN, limite: r?.limite ?? NaN, absurda: r?.sinRigidez ?? true, SJ: rg.J, Jmin: rg.minimos.h500, e: Math.abs(dp.Xr), Mt: Math.abs(dp.Mt), Tpeso: Math.max(0, ...(estado.calculo.fem?.peso?.T ?? []).map(t => Math.abs(t.D + t.L))), piezas: r?.piezas ?? [],
       tensiones, adm: TENSION_ADM(d.p.hormigon || 'H30'), exo: hayExo ? { pct } : null };
   } catch { return null; }
 }
@@ -557,6 +557,7 @@ const rototrasl: Etapa = {
     if (dp.perpendiculares.some(x => Math.abs(x.rot) > 1e-9) || dp.perpendiculares.length) c.append(seccion(guia ? 'Muros perpendiculares: solo rotación (t)' : 'Piezas perpendiculares: solo rotación (t)', tabla(dp.perpendiculares, true)).el);
     if (!guia) c.append(seccionParPerp(d));
     const rf = seccionRepartoFem(); if (rf) c.append(rf);
+    const pf = seccionPesoFem(); if (pf) c.append(pf);
     const aviso = avisoCRCaraMenor(d);
     if (aviso) c.append(h('p', { class: 'aviso-linea' }, aviso));
     c.append(h('p', { class: 'nota' }, guia

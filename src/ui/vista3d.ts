@@ -20,6 +20,8 @@ import { limpiar, triangular } from '../engine/interseccion';
 import { medir } from './medidor';
 import { ALTO_BARANDA, antepecho, COLOR_ACABADO, ESPESOR_ANTEPECHO, tramosBaranda } from '../engine/barandas';
 import { circuloFino, discretizarCurva } from '../engine/curvas';
+import { contornoBase, esInclinado } from '../engine/helice';
+import { puntoQueGira } from '../engine/giroMuro';
 import { prepararSecciones } from '../engine/loft';
 import { bandasFachada, calcularPaneleria, COLOR_MARCO, COLOR_VIDRIO, MARCO_POR_DEFECTO, type MarcoCarpinteria } from '../engine/carpinteria';
 import { datosExo, momentoTabiques } from './exo';
@@ -75,7 +77,10 @@ class Prisma {
   private base: number[] = []; private baseB: number[] = [];
   /** normales de cada vértice, en planta (x, y, z arriba): suaves donde el contorno dobla poco (curvas), planas en las esquinas */
   private norm: number[] = [];
-  constructor(pol: P2[], zs: number[], mat: THREE.Material, matB: THREE.LineBasicMaterial, private zMover?: number, huecos: P2[][] = [], corr: (z: number) => P2 = corrimientoActual) {
+  constructor(pol: P2[], zs: number[], mat: THREE.Material, matB: THREE.LineBasicMaterial, private zMover?: number, huecos: P2[][] = [], corr: (z: number) => P2 = corrimientoActual,
+    /** una columna inclinada: a dónde va cada punto del contorno a la cota z (los lados quedan alabeados) */
+    enZ: ((q: P2, z: number) => P2) | null = null) {
+    const E = enZ ?? ((q: P2) => q);
     // torre con perfil (Diseño → Perfil): cada tramo se corre lo que se corre su nivel respecto de PB
     const cs = zs.slice(0, -1).map((z, k) => corr((z + zs[k + 1]) / 2));
     const csz = (z: number) => corr(z === zs[0] ? (zs[0] + zs[1]) / 2 : (zs[zs.length - 2] + zs[zs.length - 1]) / 2);
@@ -93,8 +98,16 @@ class Prisma {
       const junto = (a: P2, b: P2) => { if (a.x * b.x + a.y * b.y < lisa) return a; const x = a.x + b.x, y = a.y + b.y, L = Math.hypot(x, y) || 1; return { x: x / L, y: y / L }; };
       for (let k = 0; k + 1 < zs.length; k++) for (let i = 0; i < m; i++) {
         const p = anillo[i], q = anillo[(i + 1) % m], z0 = zs[k], z1 = zs[k + 1];
-        const np = junto(ne[i], ne[(i - 1 + m) % m]), nq = junto(ne[i], ne[(i + 1) % m]);
+        let np = junto(ne[i], ne[(i - 1 + m) % m]), nq = junto(ne[i], ne[(i + 1) % m]);
         dk = cs[k];
+        if (enZ) {
+          const zm = (z0 + z1) / 2, gira = (v: P2) => { const a = E({ x: p.x + v.x, y: p.y + v.y }, zm), b = E(p, zm); return { x: a.x - b.x, y: a.y - b.y }; };
+          np = gira(np); nq = gira(nq);
+          const p0 = E(p, z0), q0 = E(q, z0), p1 = E(p, z1), q1 = E(q, z1);
+          tri([p0.x, p0.y, z0], [q0.x, q0.y, z0], [q1.x, q1.y, z1]); nrm(np.x, np.y, 0, nq.x, nq.y, 0, nq.x, nq.y, 0);
+          tri([p0.x, p0.y, z0], [q1.x, q1.y, z1], [p1.x, p1.y, z1]); nrm(np.x, np.y, 0, nq.x, nq.y, 0, np.x, np.y, 0);
+          continue;
+        }
         tri([p.x, p.y, z0], [q.x, q.y, z0], [q.x, q.y, z1]); nrm(np.x, np.y, 0, nq.x, nq.y, 0, nq.x, nq.y, 0);
         tri([p.x, p.y, z0], [q.x, q.y, z1], [p.x, p.y, z1]); nrm(np.x, np.y, 0, nq.x, nq.y, 0, np.x, np.y, 0);
       }
@@ -104,15 +117,16 @@ class Prisma {
     const tris = n <= 4 && !huecos.length ? Array.from({ length: n - 2 }, (_, i) => [0, i + 1, i + 2]) : THREE.ShapeUtils.triangulateShape(pol.map(p => new THREE.Vector2(p.x, p.y)), huecos.map(h => h.map(p => new THREE.Vector2(p.x, p.y))));
     const horario = THREE.ShapeUtils.isClockWise(pol.map(p => new THREE.Vector2(p.x, p.y)));
     for (const [z, arriba] of [[zs[0], false], [zs[zs.length - 1], true]] as const) { dk = csz(z); tris.forEach(([i0, i1, i2]) => {
-      const a: [number, number, number] = [todos[i0].x, todos[i0].y, z], b: [number, number, number] = [todos[i1].x, todos[i1].y, z], c: [number, number, number] = [todos[i2].x, todos[i2].y, z];
+      const [ta, tb, tc] = [todos[i0], todos[i1], todos[i2]].map(q => E(q, z));
+      const a: [number, number, number] = [ta.x, ta.y, z], b: [number, number, number] = [tb.x, tb.y, z], c: [number, number, number] = [tc.x, tc.y, z];
       // (el giro del triángulo, de acuerdo con su normal: si no, el 3D ilumina la tapa como si mirara para el otro lado)
       if (arriba === horario) tri(a, c, b); else tri(a, b, c);
       const nz = arriba ? 1 : -1; nrm(0, 0, nz, 0, 0, nz, 0, 0, nz);
     }); }
     // bordes: contorno arriba y abajo y, si es un rectángulo, las aristas verticales piso por piso
     const seg = (a: number[], b: number[]) => this.baseB.push(a[0] + dk.x, a[1] + dk.y, a[2], b[0] + dk.x, b[1] + dk.y, b[2]);
-    for (const anillo of [pol, ...huecos]) for (const z of [zs[0], zs[zs.length - 1]]) for (let i = 0; i < anillo.length && ((dk = csz(z)), true); i++) seg([anillo[i].x, anillo[i].y, z], [anillo[(i + 1) % anillo.length].x, anillo[(i + 1) % anillo.length].y, z]);
-    if (n <= 8) for (let k = 0; k + 1 < zs.length; k++) for (const p of pol) (dk = cs[k]), seg([p.x, p.y, zs[k]], [p.x, p.y, zs[k + 1]]);
+    for (const anillo of [pol, ...huecos]) for (const z of [zs[0], zs[zs.length - 1]]) for (let i = 0; i < anillo.length && ((dk = csz(z)), true); i++) { const a = E(anillo[i], z), b = E(anillo[(i + 1) % anillo.length], z); seg([a.x, a.y, z], [b.x, b.y, z]); }
+    if (n <= 8) for (let k = 0; k + 1 < zs.length; k++) for (const p of pol) { dk = cs[k]; const a = E(p, zs[k]), b = E(p, zs[k + 1]); seg([a.x, a.y, zs[k]], [b.x, b.y, zs[k + 1]]); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.base.length), 3));
     const gb = new THREE.BufferGeometry();
@@ -391,6 +405,15 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
       const z0 = Math.max(fondoCota, m.zDesde ?? fondoCota), z1 = Math.min(top, m.zHasta ?? top);
       if (z1 - z0 <= 0) return;
       const zs = [z0, ...cotas.filter(z => z > z0 + 1e-6 && z < z1 - 1e-6), z1];
+      // en hélice: un cuerpo por tramo de espesor, con los lados que van de losa a losa
+      if (esInclinado(m)) {
+        const ce = [z0, ...(m.espesores ?? []).map(t => t.desde).filter(z => z > z0 + 1e-6 && z < z1 - 1e-6).sort((a, b) => a - b), z1], quiebres = [...new Set([...zs, ...cambiosDeEspesor(m, z0, z1)])].sort((a, b) => a - b);
+        for (let k = 0; k + 1 < ce.length; k++) {
+          const pr = new Prisma(contornoBase(m, (ce[k] + ce[k + 1]) / 2, 6), quiebres.filter(z => z >= ce[k] - 1e-6 && z <= ce[k + 1] + 1e-6), mat, tinta, undefined, [], undefined, (q, z) => puntoQueGira(m, z)(q));
+          pr.conBordes = true; prismas.push(pr);
+        }
+        return;
+      }
       if (tipoDe(m) === 'perfil' && !gira && !(m.aberturas?.length && m.receta)) {
         const pp = enPlanta(m), ext = discretizarCurva(pp.v), hs = (pp.huecos ?? []).map(hh => discretizarCurva(hh));
         const pr = new Prisma(ext, zs, mat, tinta, undefined, hs); pr.conBordes = def; prismas.push(pr);

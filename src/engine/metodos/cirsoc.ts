@@ -10,6 +10,7 @@
  * La planilla tiene una sola hoja de viento: el viento B usa el G y el Cp de sotavento del viento A. La verificación del
  * 201 toma las fuerzas de cada dirección directamente del cálculo del 102-25 (cargas/cirsoc102.ts).
  */
+import type { PesoEnPiezas } from './fem';
 import type { PlanillaDatos } from '../planilla';
 import { EXPOSICIONES, KN_POR_T, type Viento102 } from '../cargas/cirsoc102';
 import { dInterior, losasDeNivel, tipoDe, type Proyecto, type Muro } from '../modelo';
@@ -163,7 +164,9 @@ export function verificarDireccion201(p: Proyecto, piezas: PiezaEquivalente[], r
   /** método FEM: el corte y el momento en la base de cada pieza en los cuatro casos (manda sobre la rototraslación) */
   esfuerzosFem?: (nombre: string) => { M: number; V: number }[] | null,
   /** método FEM: el torsor en la base de cada núcleo cerrado en los cuatro casos (manda sobre el reparto de la guía) */
-  torsorFem?: (nucleo: string) => number[] | null): VerifPieza201[] {
+  torsorFem?: (nucleo: string) => number[] | null,
+  /** método FEM con columnas en hélice: lo que el peso le suma a cada pieza y a cada núcleo, con y sin viento */
+  peso?: PesoEnPiezas | null): VerifPieza201[] {
   if (!rg && !esfuerzosFem) return [];
   const alt = datosAlturaDe(p), d1 = datos101De(p), L = sobrecarga(d1), fc = fcDe(p.hormigon || 'H30');
   // la D de la losa: con losas por tramos, la media de la torre pesada por área (sale del espesor); si no, la del 101
@@ -178,6 +181,7 @@ export function verificarDireccion201(p: Proyecto, piezas: PiezaEquivalente[], r
   // núcleos cerrados (Bredt): el torsor que toman en cada caso le suma corte a sus paredes (q = T / 2·Am por el largo)
   const torsores = torsoresNucleos(rg, Bdir, QPB, torsionOtro, torsorFem);
   const corteTorsion = (id: string, ci: number) => torsores.reduce((s, x) => s + cortePorTorsion(x.n, id, dir, x.T[ci] ?? 0), 0);
+  const cortePeso = (id: string, q: 'D' | 'L') => (peso ? torsores.reduce((s, x) => s + Math.abs(cortePorTorsion(x.n, id, dir, peso.torsor(x.n.nombre)[q])), 0) : 0);
   return piezas.filter(pz => pz.dir === dir && pz.filaHoja !== null && !esSoloColumnas(pz, porId)).map(pz => {
     const muros = pz.muros.map(id => porId.get(id)).filter((m): m is Muro => !!m);
     const { partes, J } = partesDePieza(muros, dir);
@@ -191,13 +195,21 @@ export function verificarDireccion201(p: Proyecto, piezas: PiezaEquivalente[], r
       const esAlma = pt.h >= pt.b;
       const lw = Math.max(pt.b, pt.h), t = Math.min(pt.b, pt.h);
       const sol: Solicitacion[] = [];
+      // columnas en hélice: la flexión y el corte que trae el peso de la torre, con D y con L
+      const g = peso?.pieza(pz.nombre), deG = (c: { D: number; L: number }) => {
+        if (!g) return { N: 0, M: 0, V: 0 };
+        const M = c.D * g.D.M + c.L * g.L.M, V = c.D * g.D.V + c.L * g.L.V;
+        return { N: J > 0 ? (M * pt.A * pt.d) / J : 0, M: esAlma && J > 0 ? (M * (pt.b * pt.h ** 3) / 12) / J : 0, V: esAlma ? (V * pt.A) / areaAlmas + c.D * cortePeso(pt.id, 'D') + c.L * cortePeso(pt.id, 'L') : 0 };
+      };
       for (const c of combos) {
+        const w = deG(c);
+        if (c.W === 0 && g) { for (const sg of [1, -1]) sol.push({ combinacion: c.nombre, Nu: c.D * D + c.L * Lm + sg * w.N, Mu: w.M, Vu: w.V }); continue; }
         if (c.W === 0) { sol.push({ combinacion: c.nombre, Nu: c.D * D + c.L * Lm, Mu: 0, Vu: 0 }); continue; }
         frac.forEach((f, ci) => {
           const M = fem ? Math.abs(fem[ci].M) : f * MPB, V = fem ? Math.abs(fem[ci].V) : f * QPB;
           const Nw = J > 0 ? (M * pt.A * pt.d) / J : 0, Mw = esAlma && J > 0 ? (M * (pt.b * pt.h ** 3) / 12) / J : 0;
           const Vw = esAlma ? (V * pt.A) / areaAlmas + corteTorsion(pt.id, ci) : 0;
-          for (const sg of [1, -1]) sol.push({ combinacion: `${c.nombre} · caso ${ci + 1}${sg > 0 ? '' : ' (viento al revés)'}`, Nu: c.D * D + c.L * Lm + sg * c.W * Nw, Mu: c.W * Mw, Vu: c.W * Vw });
+          for (const sg of [1, -1]) sol.push({ combinacion: `${c.nombre} · caso ${ci + 1}${sg > 0 ? '' : ' (viento al revés)'}`, Nu: c.D * D + c.L * Lm + sg * (c.W * Nw + w.N), Mu: c.W * Mw + w.M, Vu: c.W * Vw + w.V });
         });
       }
       const v = verificarMuro201(pt.id, esAlma ? 'alma' : 'ala', lw, t, sol, fc, rec, Math.max(0.1, (Math.min(porId.get(pt.id)!.zHasta ?? alt.zTop, alt.zTop) - alt.zPB)), lc);

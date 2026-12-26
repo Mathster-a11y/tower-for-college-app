@@ -130,7 +130,7 @@ export function herramientasDiseno(k: Acciones): Juego {
       { rotulo: 'Juntar', hs: [
         t('unirPieza', 'Unir pieza', 'unirPieza', 'Los muros elegidos trabajan juntos en el cálculo, en los dos vientos.', () => k.unirPieza(), { conEleccion: true }),
         t('separar', 'Separar', 'separar', 'Cada muro elegido vuelve a ser una pieza propia.', () => k.separar(), { conEleccion: true }),
-        t('girarLosa', 'Girar con la losa', 'girarLosa', 'En una torre retorcida: las columnas que elijas giran con la losa de cada piso y llevan solo peso.', () => k.girar(), { corto: 'Con la losa', activa: () => k.conGirar() })] }],
+        t('girarLosa', 'Girar con la losa', 'girarLosa', 'En una torre retorcida: las columnas que elijas giran con la losa de cada piso, a saltos o inclinadas en hélice, y llevan solo peso.', () => k.girar(), { corto: 'Con la losa', activa: () => k.conGirar() })] }],
     entrepiso: [
       { rotulo: 'Losa', hs: [
         t('tipoLosa', 'Tipo de losa', 'tipoLosa', 'Maciza, sin vigas, nervurada, casetonada… por tramos de altura.', () => k.entrepiso('losa'), { corto: 'Tipo', activa: () => k.conEntrepiso('losa') }),

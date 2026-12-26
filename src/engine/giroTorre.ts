@@ -11,8 +11,8 @@ const r = (v: number, d: number) => +v.toFixed(d);
 type P = { x: number; y: number };
 
 /** los tramos de la torre: el centro de la losa base y, en cada nivel de arriba, el ángulo y los factores del perfil */
-export function tramosGiro(p: Proyecto): { cx: number; cy: number; tramos: TramoGiro[] } {
-  const nada = { cx: 0, cy: 0, tramos: [] as TramoGiro[] }, pf = p.perfilTorre;
+export function tramosGiro(p: Proyecto): { cx: number; cy: number; tramos: TramoGiro[]; z0: number } {
+  const nada = { cx: 0, cy: 0, tramos: [] as TramoGiro[], z0: 0 }, pf = p.perfilTorre;
   if (!pf || pf.aplica === 'medidas' || !pf.puntos.length) return nada;
   const ib = nivelBase(p, pf); if (ib < 1) return nada;
   const z0 = p.niveles[ib].cota, z1 = p.niveles[0].cota; if (z1 <= z0 + 1e-6) return nada;
@@ -25,7 +25,7 @@ export function tramosGiro(p: Proyecto): { cx: number; cy: number; tramos: Tramo
     if (Math.abs(ang) > 1e-6 || Math.abs(kx - 1) > 1e-6 || Math.abs(ky - 1) > 1e-6) algo = true;
     tramos.push(ky !== kx ? [z, ang, kx, ky] : kx !== 1 ? [z, ang, kx] : [z, ang]);
   }
-  return algo ? { cx: r(c.cx, 4), cy: r(c.cy, 4), tramos } : nada;
+  return algo ? { cx: r(c.cx, 4), cy: r(c.cy, 4), tramos, z0 } : nada;
 }
 /** a dónde va un punto de la losa de cota zr en la losa de cota z (null: la torre no gira ni cambia de tamaño) */
 export function pasoEntreLosas(p: Proyecto, zr: number, z: number): ((q: P) => P) | null {

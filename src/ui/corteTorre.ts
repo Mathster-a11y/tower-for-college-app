@@ -13,6 +13,7 @@ import { cajaSilueta, carpinteriaDeNivel, plantaDeNivel, type Vertice } from '..
 import { nivelBase } from '../engine/perfil_torre';
 import { nivelesDeLoft } from '../engine/loft';
 import { presenteEn, rectangulos, type Proyecto, cambiosDeEspesor, muroEn } from '../engine/modelo';
+import { corteInclinado, esInclinado } from '../engine/helice';
 import { anguloPlano, semiplano, type PlanoCorte } from '../engine/planos_corte';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -139,6 +140,11 @@ export function montarCorte(cont: HTMLElement, mensaje: (t: string) => void) {
     const zF = p.niveles.at(-1)?.cota ?? 0, zT = p.niveles[0]?.cota ?? 0;
     p.muros.forEach(m => {
       const a0 = Math.max(zF, m.zDesde ?? zF), b0 = Math.min(zT, m.zHasta ?? zT), zs = m.gira?.tramos.length ? [a0, ...cambiosDeEspesor(m, a0, b0), b0] : [a0, b0];
+      if (esInclinado(m)) {
+        const cruces = (pol: { x: number; y: number }[]) => pol.flatMap((q, i) => { const r = pol[(i + 1) % pol.length], [uq, ur, vq, vr] = eje === 'x' ? [q.y, r.y, q.x, r.x] : [q.x, r.x, q.y, r.y]; return (uq > c) !== (ur > c) ? [vq + ((c - uq) * (vr - vq)) / (ur - uq)] : []; });
+        zs.slice(1).forEach((b, j) => corteInclinado(m, zs[j], b, cruces).forEach(t => svg.append(el('polygon', { points: [[t.a0, t.z0], [t.b0, t.z0], [t.b1, t.z1], [t.a1, t.z1]].map(([w, z]) => `${W(w).toFixed(1)},${Z(z).toFixed(1)}`).join(' '), class: 'muro-cortado' }))));
+        return;
+      }
       zs.slice(1).forEach((b, j) => rectangulos(zs.length > 2 ? muroEn(m, (zs[j] + b) / 2) : m).forEach(r => {
         const u0 = eje === 'x' ? r.y - r.ay / 2 : r.x - r.ax / 2, u1 = eje === 'x' ? r.y + r.ay / 2 : r.x + r.ax / 2;
         if (c < u0 || c > u1) return;

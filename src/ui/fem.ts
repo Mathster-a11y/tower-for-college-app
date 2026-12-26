@@ -88,6 +88,19 @@ export function centroRigidezFem(c: H, tam: Tam) {
   c.append(graficoModos(r, estado.proyecto, tam));
 }
 
+/** lo que hace el peso solo, si hay columnas en hélice: tuerce la torre aunque no haya viento (null: no hay) */
+export function seccionPesoFem(): H | null {
+  const q = fem()?.peso; if (!q) return null;
+  const zPB = estado.proyecto.niveles.reduce((z, n) => (n.cota >= 0 ? n.cota : z), 0), nombre = (z: number) => estado.proyecto.niveles.find(n => Math.abs(n.cota - zPB - z) < 1e-6)?.nombre ?? 'PB';
+  const T = q.T.map(t => ({ ...t, S: Math.abs(t.D + t.L) })), peor = T.reduce((a, b) => (b.S > a.S ? b : a)), col = q.columnas.reduce((a, b) => (b.H > a.H ? b : a));
+  const nuc = Object.entries(q.torsor);
+  return seccion('El peso tuerce la torre (columnas en hélice)',
+    h('p', { class: 'nota' }, `Las columnas bajan inclinadas y empujan a las losas en horizontal. Sin nada de viento, lo que queda fijo se tuerce con ${fmt(peor.S, 0)} t·m entre ${nombre(peor.z0)} y ${nombre(peor.z1)}, y la azotea gira ${fmt((Math.abs(q.giro.D + q.giro.L) * 180) / Math.PI, 3)}°: ${fmt((q.esquina.D + q.esquina.L) * 1000, 1)} mm en la esquina (D + L de servicio, al cargar).`),
+    graficoAltura({ titulo: 'Torsor por el peso en lo que queda fijo (D + L)', eje: 'torsor', unidad: 't·m', series: [{ nombre: 'torsor', color: 'corte', tipo: 'linea', puntos: T.map(t => ({ z: t.z1 + zPB, x: t.S, nivel: nombre(t.z1) })) }] }),
+    tabla(['Columna', 'Inclina (°)', 'N (t)', 'Empuja (t)', 'M (t·m)'], q.columnas.map(c => [c.nombre, c.inc, c.N, c.H, c.M]), [0, 1, 0, 1, 1]),
+    h('p', { class: 'nota' }, `La que más empuja: ${col.nombre}, ${fmt(col.H, 0)} t. ${nuc.length ? `En la verificación del hormigón (CIRSOC 201-25), ${nuc.map(([n, v]) => `${n} toma ${fmt(v.D, 0)} t·m por D y ${fmt(v.L, 0)} por L`).join('; ')}, el mayor de la altura, en todas las combinaciones.` : 'No hay un núcleo cerrado que tome la torsión: la toman los tabiques fijos, por su distancia al centro.'} El hormigón sigue cediendo bajo carga constante: con los años el giro por D puede llegar a dos o tres veces el inicial.`)).el;
+}
+
 /** Rototrasl. (FEM): reparto del modelo contra el de la planilla */
 export function seccionRepartoFem(): H | null {
   const r = fem();

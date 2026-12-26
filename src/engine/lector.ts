@@ -168,7 +168,7 @@ export function leerProyecto(x: unknown): Lectura {
       if (!nulo(m.circular) && !(esObj(m.circular) && num(m.circular.D) && num(m.circular.d) && m.circular.D > 0)) error(`${nom}: la columna circular está dañada.`);
       if (!nulo(m.pieza) && !(esObj(m.pieza) && typeof m.pieza.tipo === 'string' && esObj(m.pieza.med))) error(`${nom}: la pieza tipo está dañada.`);
       for (const k of ['grupo', 'gd', 'cref'] as const) if (!nulo(m[k]) && typeof m[k] !== 'string') error(`${nom}: «${k}» tiene que ser texto.`);
-      if (nulo(m.gira) || m.gira === false) delete m.gira; else if (m.gira === true || esObj(m.gira)) m.gira = { cx: 0, cy: 0, tramos: [] }; else error(`${nom}: «gira con la losa» tiene que ser sí o no.`);
+      if (nulo(m.gira) || m.gira === false) delete m.gira; else if (m.gira === true || esObj(m.gira)) m.gira = { cx: 0, cy: 0, tramos: [], ...(esObj(m.gira) && m.gira.incl === true ? { incl: true } : {}) }; else error(`${nom}: «gira con la losa» tiene que ser sí o no.`);
       if (!nulo(m.portico) && typeof m.portico !== 'boolean') error(`${nom}: «pórtico» tiene que ser sí o no.`);
     });
   }

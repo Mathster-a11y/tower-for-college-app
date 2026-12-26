@@ -11,11 +11,16 @@
  *    posición le dan, piso por piso (las que no llegan arriba, los cambios de planta y la torsión salen solos).
  *  - Deriva de servicio con los desplazamientos del modelo, en el borde más desfavorable de la planta.
  *
+ *  - Columnas en hélice (giran con la losa, inclinadas): entran como pórticos 3D (engine/fem/columnasHelice.ts) y con
+ *    ellas el peso (D y L del 101-25) tuerce la torre aunque no haya viento: `peso`. Las que giran a saltos no entran.
+ *
  * Unidades de la app: m, t, t/m², t·s²/m.
  */
 import { losasDeNivel, type Proyecto } from '../modelo';
 import { entradaFem, E_HORMIGON, G_HORMIGON } from '../femEntrada';
-import { modal, resolverTorre, type CargasPiso, type ModeloTorre, type Modo, type ResultadoFem } from '../fem/pseudo3d';
+import { modal, resolverPeso, resolverTorre, type CargasPiso, type ModeloTorre, type Modo, type ResultadoFem } from '../fem/pseudo3d';
+import { datos101De, sobrecarga } from '../cargas/cirsoc101';
+import { helicesDeProyecto } from '../helicesProyecto';
 import { viento102, type Viento102 } from '../cargas/cirsoc102';
 import { cargaPermanenteEn } from '../losasTipo';
 import type { TeoriaFem } from './tipos';
@@ -31,8 +36,21 @@ export interface CasoFem {
   caso: 1 | 2 | 3 | 4; signo: number; texto: string;
   cargas: CargasPiso; res: ResultadoFem;
 }
+/** lo que hace el peso solo cuando hay columnas en hélice (D: permanente; L: sobrecarga; sin mayorar) */
+export interface PesoFem {
+  D: ResultadoFem; L: ResultadoFem;
+  /** torsor de cada núcleo cerrado, el mayor en la altura (tm, sin signo) */
+  torsor: Record<string, { D: number; L: number }>;
+  /** torsor que toma todo lo fijo en cada piso, de abajo hacia arriba (tm, con signo) */
+  T: { z0: number; z1: number; D: number; L: number }[];
+  /** giro de la azotea (rad) y lo que se corre la esquina de la planta (m), con D y con L */
+  giro: { D: number; L: number }; esquina: { D: number; L: number };
+  columnas: { nombre: string; /** más inclinado (grados) */ inc: number; /** D + L, el mayor de los tramos: normal (t), empuje horizontal (t) y momento (tm) */ N: number; H: number; M: number }[];
+}
 export interface ResultadoMetodoFem {
   modelo: ModeloTorre;
+  /** con columnas en hélice: el peso también tuerce */
+  peso?: PesoFem;
   masas: number[]; inercias: number[];
   modos: Modo[];
   /** primera frecuencia con el movimiento dominante en cada dirección (Hz): A = en y, B = en x */
@@ -65,8 +83,39 @@ export function modeloDeProyecto(p: Proyecto, teoria: TeoriaFem = 'timoshenko'):
     nombre: x.nombre, dir, pos: x.x, J: x.J, Av: x.Av > 0 ? x.Av : x.A, zHasta: x.zHasta - zPB,
   });
   const torsores = nucleosCerrados(p).map(n => ({ nombre: n.nombre, GJt: G_HORMIGON * n.Jt, zHasta: n.h }));
-  return { z, E: E_HORMIGON, G: G_HORMIGON, timo: teoria === 'timoshenko', piezas: [...eA.piezas.map(pieza('A')), ...eB.piezas.map(pieza('B'))], ...(torsores.length ? { torsores } : {}) };
+  const helices = helicesDeProyecto(p, z, zPB, n => cargaPermanenteEn(p, n.cota), sobrecarga(datos101De(p)));
+  return { z, E: E_HORMIGON, G: G_HORMIGON, timo: teoria === 'timoshenko', piezas: [...eA.piezas.map(pieza('A')), ...eB.piezas.map(pieza('B'))], ...(torsores.length ? { torsores } : {}), ...(helices.length ? { helices } : {}) };
 }
+
+/** la torre con su peso y las columnas en hélice */
+function pesoDe(p: Proyecto, mo: ModeloTorre): PesoFem | undefined {
+  if (!mo.helices?.length) return undefined;
+  const D = resolverPeso(mo, 'D'), L = resolverPeso(mo, 'L'), n = mo.z.length;
+  const torsor: PesoFem['torsor'] = {}, z = [0, ...mo.z];
+  for (const t of mo.torsores ?? []) {
+    const mayor = (r: ResultadoFem) => mo.z.reduce((m, zk, k) => (zk > t.zHasta + 1e-6 ? m : Math.max(m, Math.abs((t.GJt * (r.rz[k] - (k ? r.rz[k - 1] : 0))) / (zk - z[k])))), 0);
+    torsor[t.nombre] = { D: mayor(D), L: mayor(L) };
+  }
+  // equilibrio de cada piso: sin fuerzas de afuera, lo fijo se tuerce con lo mismo que hace falta para sostener las columnas
+  const T = mo.z.map((z1, k) => ({ z0: z[k], z1, D: 0, L: 0 }));
+  for (const [r, q] of [[D, 'D'], [L, 'L']] as const) r.helices!.forEach((c, i) => c.tramos.forEach((t, j) => { T[mo.helices![i].nudos[j + 1].k][q] += t.T; }));
+  const pl = plantas(p), R = Math.max(...pl.map(x => Math.hypot(x.B, x.L) / 2), 0);
+  const giro = { D: D.rz[n - 1] ?? 0, L: L.rz[n - 1] ?? 0 };
+  return { D, L, torsor, T, giro, esquina: { D: Math.abs(giro.D) * R, L: Math.abs(giro.L) * R }, columnas: mo.helices.map((c, i) => {
+    const e = D.helices![i].tramos.map((d, j) => { const l = L.helices![i].tramos[j]; return { N: d.N + l.N, H: Math.hypot(d.Hx + l.Hx, d.Hy + l.Hy), M: d.M + l.M }; });
+    return { nombre: c.nombre, inc: Math.max(...c.nudos.slice(1).map((b, j) => { const a = c.nudos[j]; return (Math.atan2(Math.hypot(b.x - a.x, b.y - a.y), b.z - a.z) * 180) / Math.PI; })), N: Math.max(...e.map(x => x.N)), H: Math.max(...e.map(x => x.H)), M: Math.max(...e.map(x => x.M)) };
+  }) };
+}
+/**
+ * Lo que el peso le hace a una pieza y a un núcleo en la base, para sumarlo en las combinaciones de la verificación
+ * (sin mayorar; en valor absoluto, porque el viento puede venir de los dos lados). null: no hay columnas en hélice.
+ */
+export function pesoFem(r: ResultadoMetodoFem | undefined, dir: 'A' | 'B') {
+  const q = r?.peso; if (!q) return null;
+  const pieza = (n: string, c: 'D' | 'L') => { const x = q[c].piezas.find(y => y.dir === dir && y.nombre === n); return { M: Math.abs(x?.M ?? 0), V: Math.abs(x?.V ?? 0) }; };
+  return { pieza: (n: string) => ({ D: pieza(n, 'D'), L: pieza(n, 'L') }), torsor: (n: string) => q.torsor[n] ?? { D: 0, L: 0 } };
+}
+export type PesoEnPiezas = NonNullable<ReturnType<typeof pesoFem>>;
 
 /**
  * Masa de cada losa (t·s²/m) e inercia rotacional (J0 = m·(B² + L²)/12): la carga permanente D de la losa por el área
@@ -166,5 +215,6 @@ export function calcularFem(p: Proyecto, teoria: TeoriaFem = 'timoshenko'): Resu
     const pla = new Map(entradaFem(p, d).planilla.reparto.map(x => [x.nombre, x.pct]));
     for (const pz of c.res.piezas.filter(x => x.dir === d)) reparto.push({ dir: d, nombre: pz.nombre, fem: Q > 0 ? (pz.V / Q) * 100 : 0, planilla: pla.get(pz.nombre) ?? 0 });
   }
-  return { modelo: mo, masas, inercias, modos, n1, viento: w, casos, esfuerzos, ...(torsion ? { torsion } : {}), deriva, reparto };
+  const peso = pesoDe(p, mo);
+  return { modelo: mo, ...(peso ? { peso } : {}), masas, inercias, modos, n1, viento: w, casos, esfuerzos, ...(torsion ? { torsion } : {}), deriva, reparto };
 }

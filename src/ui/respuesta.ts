@@ -16,6 +16,8 @@ export interface DatosRespuesta {
   dir: 'A' | 'B'; metodo: string; controles: Control[];
   W: number; Mv: number; hw: number; pBarlo: number; pSota: number;
   dTop: number; limite: number; absurda: boolean; SJ: number; Jmin: number;
+  /** método FEM con columnas en hélice: lo que el peso tuerce lo que queda fijo (t·m) */
+  Tpeso?: number;
   e: number; Mt: number; piezas: { nombre: string; pct: number }[];
   /** tracción y compresión de cada pieza (métodos de tensiones admisibles) */ tensiones: { nombre: string; traccion: number; compresion: number; verifica: boolean }[] | null; adm: number;
   exo: { pct: number } | null;
@@ -94,9 +96,10 @@ export function respuestaDe(etapa: string, d: DatosRespuesta): Respuesta | null 
     const pregunta = '¿La torre gira, además de correrse?', mas = d.piezas.reduce((m, x) => (x.pct > m.pct ? x : m), d.piezas[0]);
     const iguales = d.piezas.filter(x => Math.abs(x.pct - mas.pct) < 0.5).map(x => x.nombre);
     const quien = iguales.length > 1 ? `${nombrar(iguales)} toman el ${fmt(mas.pct, 0)} % del viento cada uno.` : `${mas.nombre} es el que más viento toma: el ${fmt(mas.pct, 0)} %.`;
-    if (d.e < 0.005) return { pregunta, respuesta: `Con el viento ${d.dir} no gira`, texto: `El centro de rigidez cae justo en el eje de la planta. ${quien}${d.metodo === 'cirsoc' || d.metodo === 'fem' ? ' El CIRSOC igual pide probar con el viento corrido, que la hace girar (caso 2).' : ''}`, tono: 'ok',
+    const peso = d.Tpeso && d.Tpeso >= 1 ? ` Pero su propio peso la tuerce con ${fmt(d.Tpeso, 0)} t·m, porque las columnas bajan inclinadas (abajo, «El peso tuerce la torre»).` : '';
+    if (d.e < 0.005) return { pregunta, respuesta: `Con el viento ${d.dir} no gira`, texto: `El centro de rigidez cae justo en el eje de la planta. ${quien}${d.metodo === 'cirsoc' || d.metodo === 'fem' ? ' El CIRSOC igual pide probar con el viento corrido, que la hace girar (caso 2).' : ''}${peso}`, tono: peso ? 'revisar' : 'ok',
       porque: 'Los tabiques están repartidos parejo a los dos lados. El viento pasa por su centro de rigidez, así que la planta solo se corre, y cada tabique toma viento según su J.' };
-    return { pregunta, respuesta: `Sí: el centro de rigidez está corrido ${fmt(d.e, 2)} m`, texto: `Eso hace girar la planta con ${fmt(d.Mt, 0)} tm. ${quien}`, tono: 'revisar',
+    return { pregunta, respuesta: `Sí: el centro de rigidez está corrido ${fmt(d.e, 2)} m`, texto: `Eso hace girar la planta con ${fmt(d.Mt, 0)} tm. ${quien}${peso.replace(' Pero su', ' Además, su')}`, tono: 'revisar',
       porque: 'El viento pasa por el medio de la planta, pero los tabiques lo sostienen en su centro de rigidez, que está corrido. Esa distancia hace girar la planta: los tabiques de un lado toman más y los del otro, menos. Para que gire poco, repartí los muros parejo o cerrá un núcleo.' };
   }
   if (etapa === 'flexion') {

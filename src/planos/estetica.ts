@@ -10,6 +10,7 @@
  * Sale en las mismas primitivas (mm de papel) que las láminas técnicas: el PDF y la vista previa las dibujan igual.
  */
 import type { Proyecto } from '../engine/modelo';
+import { contornoA, esInclinado } from '../engine/helice';
 import { tramoGiro } from '../engine/giroMuro';
 import { huecoEn, muroEn, rectangulos, tipoDe, cambiosDeEspesor } from '../engine/modelo';
 import { enPlanta } from '../engine/perfil';
@@ -144,6 +145,11 @@ export function fachadaEstetica(p: Proyecto, lado: Lado, q: Paleta, exo: BarraEx
     const z0 = Math.max(0, m.zDesde ?? zFondo(p)), z1 = Math.min(top, m.zHasta ?? top);
     const zs = [z0, ...cotas.filter(z => z > z0 + 1e-6 && z < z1 - 1e-6), z1];
     for (let k = 0; k + 1 < zs.length; k++) {
+      if (esInclinado(m)) {
+        const zm = (zs[k] + zs[k + 1]) / 2, ab = contornoA(m, zs[k], zm), ar = contornoA(m, zs[k + 1], zm), a = ab.map(e.w), b = ar.map(e.w);
+        pila.push({ d: Math.max(...ab.map(prof), ...ar.map(prof)) - 1000, f: { t: 'area', pts: [{ x: Math.min(...a), y: zs[k] }, { x: Math.max(...a), y: zs[k] }, { x: Math.max(...b), y: zs[k + 1] }, { x: Math.min(...b), y: zs[k + 1] }], c: q.muroLejos } });
+        continue;
+      }
       const mm = muroEn(m, (zs[k] + zs[k + 1]) / 2), pts = tipoDe(mm) === 'perfil' ? discretizarCurva(enPlanta(mm).v) : rectangulos(mm).flatMap(r => rect(r.x - r.ax / 2, r.y - r.ay / 2, r.x + r.ax / 2, r.y + r.ay / 2));
       if (!pts.length) continue;
       const ws = pts.map(e.w), d = Math.max(...pts.map(prof));
@@ -219,6 +225,11 @@ export function corteEstetico(p: Proyecto, k: CorteDef, q: Paleta, exo: BarraExo
   // lo de atrás del plano: los muros y columnas, en un tono suave
   p.muros.forEach(m => {
     const za = Math.max(zFondo(p), m.zDesde ?? -Infinity), zb = Math.min(top, m.zHasta ?? top), zs = m.gira?.tramos.length ? [za, ...cambiosDeEspesor(m, za, zb), zb] : [za, zb];
+    if (esInclinado(m)) {
+      // (lo que queda detrás del plano: la columna entera, inclinada)
+      zs.slice(1).forEach((z1, j) => { const zm = (zs[j] + z1) / 2, ab = contornoA(m, zs[j], zm), ar = contornoA(m, z1, zm); if (![...ab, ...ar].some(v => u(v) > 0)) return; const a = ab.map(w), b = ar.map(w); figs.push({ t: 'area', pts: [{ x: Math.min(...a), y: zs[j] }, { x: Math.max(...a), y: zs[j] }, { x: Math.max(...b), y: z1 }, { x: Math.min(...b), y: z1 }], c: mezcla(q.interior, q.muroLejos, 0.55) }); });
+      return;
+    }
     zs.slice(1).forEach((z1, j) => { const z0 = zs[j], mm = muroEn(m, (z0 + z1) / 2);
     const pts = tipoDe(mm) === 'perfil' ? discretizarCurva(enPlanta(mm).v) : rectangulos(mm).flatMap(r => rect(r.x - r.ax / 2, r.y - r.ay / 2, r.x + r.ax / 2, r.y + r.ay / 2)), at = pts.filter(v => u(v) > 0);
     if (at.length < 2) return; const ws = at.map(w), a = Math.min(...ws), b = Math.max(...ws);

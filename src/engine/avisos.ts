@@ -236,12 +236,12 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
   // usuario, 04/12): esto avisa y ofrece «Unir pieza» o «Dejar separadas» (que queda anotado en el proyecto)
   out.push(...avisosSeTocan(p));
   // lo que gira con la losa y en cada piso apoya en menos de la mitad de lo de abajo: la carga pasa por la losa
-  const mal = resumenGiro(p)?.muros.filter(x => x.apoyo < 0.5) ?? [];
+  const mal = resumenGiro(p)?.muros.filter(x => !x.incl && x.apoyo < 0.5) ?? [];
   if (mal.length) {
     const peor = mal.reduce((a, b) => (b.apoyo < a.apoyo ? b : a)), c = (v: number) => v.toFixed(2).replace('.', ','), ids = mal.map(x => x.id);
     out.push({ tipo: 'gira-sin-apoyo', muro: peor.id, muros: ids, cotas: [peor.z],
       texto: `${ids.length > 4 ? `${ids.slice(0, 3).join(', ')} y ${ids.length - 3} más` : ids.join(', ')}: al girar con la losa ${ids.length > 1 ? 'saltan' : 'salta'} hasta ${c(peor.d)} m por piso y la de arriba ${peor.apoyo < 0.005 ? 'no pisa' : `pisa solo el ${Math.round(peor.apoyo * 100)} % de`} la de abajo.`,
-      arreglo: 'La carga de toda la torre pasaría por la losa en cada piso. Girá menos, agrandá la columna, acercala al centro, o dejala fija en la zona común a todos los pisos.' });
+      arreglo: 'La carga de toda la torre pasaría por la losa en cada piso. Girá menos, agrandá la columna, acercala al centro, o dejala fija en la zona común a todos los pisos. En hélice (inclinada de losa a losa) no salta.' });
   }
   if (papeles) p.muros.forEach(m => {
     const pa = papeles[m.id];

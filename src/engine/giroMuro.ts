@@ -2,7 +2,8 @@
  * Un muro que gira con la losa, a la altura de un piso (pedido del usuario, 26/12: «la estructura que gira junto con la
  * losa»). El muro se dibuja una sola vez, en la losa base; en cada piso de arriba está en el mismo lugar de la losa: su
  * centro gira (y se acerca o se aleja, si la torre se afina) alrededor del centro de la losa, y su sección gira el mismo
- * ángulo. En altura cada tramo es recto y a plomo: el cambio es un salto en cada losa (escalonado).
+ * ángulo. En altura hay dos maneras: escalonado (cada tramo a plomo, con un salto en cada losa) o inclinado (`incl`: la
+ * columna va recta de su lugar en una losa a su lugar en la siguiente, y la serie de tramos forma una hélice).
  *
  * Los tramos los calcula giraLosa.ts desde el perfil de la torre y quedan guardados en el muro: `muroEn` (modelo.ts) los
  * usa, así que el 3D, los cortes, los planos y las láminas ven el muro donde está en cada piso.
@@ -12,7 +13,12 @@ import { girar, perfilDeMuro, propiedades, trasladar, type VerticePerfil } from 
 
 /** desde qué cota, el ángulo acumulado (grados, antihorario) y, si la torre se afina, los factores en x y en y */
 export type TramoGiro = [desde: number, ang: number, kx?: number, ky?: number];
-export interface GiraLosa { cx: number; cy: number; tramos: TramoGiro[] }
+export interface GiraLosa {
+  cx: number; cy: number; tramos: TramoGiro[];
+  /** inclinado: sube en hélice, de losa a losa; z0 es la cota de la losa base, de donde arranca */
+  incl?: true; z0?: number;
+}
+export const esInclinado = (m: Pick<Muro, 'gira'>) => !!m.gira?.incl && m.gira.tramos.length > 0;
 
 const r6 = (v: number) => Math.round(v * 1e6) / 1e6, r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 
@@ -20,15 +26,31 @@ const r6 = (v: number) => Math.round(v * 1e6) / 1e6, r4 = (v: number) => Math.ro
 export function tramoGiro(m: Pick<Muro, 'gira'>, z: number): TramoGiro | null {
   let t: TramoGiro | null = null;
   for (const x of m.gira?.tramos ?? []) { if (x[0] > z + 1e-6) break; t = x; }
-  return t;
+  const e = m.gira?.incl ? entreLosas(m.gira, z) : null;
+  if (!e) return t;
+  // inclinado, entre dos losas: el ángulo y los factores, en proporción a la altura
+  const a: TramoGiro = t ?? [m.gira!.z0 ?? 0, 0], mz = (x: number, y: number) => x + (y - x) * e.f, ax = a[2] ?? 1, bx = e.b[2] ?? 1;
+  return [z, mz(a[1], e.b[1]), mz(ax, bx), mz(a[3] ?? ax, e.b[3] ?? bx)];
 }
+/** entre qué losas está la cota z y a qué altura (0 a 1); null: justo en una losa, o fuera de la hélice */
+function entreLosas(g: GiraLosa, z: number): { a: TramoGiro | null; b: TramoGiro; f: number } | null {
+  const k = g.tramos.findIndex(t => t[0] > z + 1e-6); if (k < 0) return null;
+  const a = k ? g.tramos[k - 1] : null, za = a ? a[0] : g.z0 ?? 0;
+  return z > za + 1e-6 ? { a, b: g.tramos[k], f: (z - za) / (g.tramos[k][0] - za) } : null;
+}
+const enTramo = (g: GiraLosa, m: { x: number; y: number }, t: TramoGiro | null) => {
+  if (!t) return { x: m.x, y: m.y };
+  const a = (t[1] * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), ux = (m.x - g.cx) * (t[2] ?? 1), uy = (m.y - g.cy) * (t[3] ?? t[2] ?? 1);
+  return { x: g.cx + ux * c - uy * s, y: g.cy + ux * s + uy * c };
+};
 /** a dónde va un punto que acompaña a ese muro (el centro se mueve con la losa; alrededor de él todo gira sin deformarse) */
 export function puntoQueGira(m: Pick<Muro, 'gira' | 'x' | 'y'>, z: number): (q: { x: number; y: number }) => { x: number; y: number } {
   const t = tramoGiro(m, z);
   if (!t) return q => q;
   const a = (t[1] * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), g = m.gira!;
-  const ux = (m.x - g.cx) * (t[2] ?? 1), uy = (m.y - g.cy) * (t[3] ?? t[2] ?? 1);
-  const x = g.cx + ux * c - uy * s, y = g.cy + ux * s + uy * c;
+  // (inclinado: el centro va derecho de una losa a la otra, por la cuerda)
+  const e = g.incl ? entreLosas(g, z) : null, p = enTramo(g, m, e ? e.a : t), q1 = e ? enTramo(g, m, e.b) : p, f = e?.f ?? 0;
+  const x = p.x + (q1.x - p.x) * f, y = p.y + (q1.y - p.y) * f;
   return q => ({ x: r6(x + (q.x - m.x) * c - (q.y - m.y) * s), y: r6(y + (q.x - m.x) * s + (q.y - m.y) * c) });
 }
 

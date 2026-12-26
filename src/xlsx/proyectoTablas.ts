@@ -267,8 +267,8 @@ export function tablasProyecto(p: Proyecto): Tabla[] {
     m.extIni || m.extFin ? [m.extIni ? `inicio=${String(m.extIni).replace('.', ',')}` : '', m.extFin ? `fin=${String(m.extFin).replace('.', ',')}` : ''].filter(Boolean).join('; ') : null,
     // muro curvo con receta: «espesor=0,3; justificación=eje; cerrado=no» (el camino va en «T3D Contornos», clase «eje de muro»)
     m.receta ? `espesor=${String(m.receta.e).replace('.', ',')}; justificación=${m.receta.just}; cerrado=${m.receta.cerrado ? SI : 'no'}` : null,
-    // gira con la losa (no toma viento). «sin giro»: marcado, pero la torre no gira: sigue fijo y en el cálculo
-    m.gira ? (m.gira.tramos.length ? SI : 'sin giro') : null,
+    // gira con la losa (no toma viento), a saltos o «en hélice». «sin giro»: marcado, pero la torre no gira: sigue fijo y en el cálculo
+    m.gira ? `${m.gira.tramos.length ? SI : 'sin giro'}${m.gira.incl ? ', en hélice' : ''}` : null,
   ] as Valor[])] });
   const cont: Valor[][] = [CAB_CONT];
   const vert = (el: string, clase: string, anillo: number, v: { x: number; y: number; b?: number; c1?: { x: number; y: number }; c2?: { x: number; y: number } }[]) =>
@@ -395,7 +395,8 @@ export function proyectoDesdeTablas(hojas: Hoja[], base: Proyecto): { proyecto: 
       if (x !== null && x > 0 && x < m.largo) { if (/^ini/i.test(k)) m.extIni = x; else if (/^fin/i.test(k)) m.extFin = x; }
       else avisos.push(`Muro ${id}: no entendí la extensión «${par}» (formato: inicio=0,5; fin=1).`);
     });
-    if (sino(g('Gira con la losa')) || norm(g('Gira con la losa')) === 'sin giro') m.gira = { cx: 0, cy: 0, tramos: [] };   // (los tramos salen del perfil al abrir)
+    const [gira, como = ''] = txt(g('Gira con la losa')).split(',');
+    if (sino(gira) || norm(gira) === 'sin giro') m.gira = { cx: 0, cy: 0, tramos: [], ...(/h[eé]lice/i.test(como) ? { incl: true } : {}) };   // (los tramos salen del perfil al abrir)
     if (txt(g('Muro sobre camino'))) recetaTxt.set(id, txt(g('Muro sobre camino')));
     return m;
   });

@@ -11,6 +11,7 @@
  *    escala humana (figuras y árboles) y los edificios vecinos en línea fina.
  */
 import type { Proyecto, Muro } from '../engine/modelo';
+import { corteInclinado, esInclinado } from '../engine/helice';
 import { huecoEn, muroEn, rectangulos, tipoDe } from '../engine/modelo';
 import { enPlanta } from '../engine/perfil';
 import { carpinteriaDeNivel, plantaDeNivel, puntosSilueta, type Vertice } from '../engine/silueta';
@@ -497,6 +498,11 @@ export function corteArq(p: Proyecto, eje: EjeCorteArq, c: number, titulo: strin
   p.muros.forEach(m => {
     const z0 = Math.max(fondo, m.zDesde ?? fondo), z1 = Math.min(top, m.zHasta ?? top);
     const pisos = [z0, ...cotas.filter(z => z > z0 + 1e-6 && z < z1 - 1e-6), z1];
+    // en hélice: inclinada de losa a losa
+    if (esInclinado(m)) {
+      for (let k = 0; k + 1 < pisos.length; k++) corteInclinado(m, pisos[k], pisos[k + 1], cruces).forEach(t => piezas.push([{ x: t.a0, y: t.z0 - TERM }, { x: t.b0, y: t.z0 - TERM }, { x: t.b1, y: t.z1 - TERM }, { x: t.a1, y: t.z1 - TERM }]));
+      return;
+    }
     for (let k = 0; k + 1 < pisos.length; k++) {
       const za = pisos[k], zb = pisos[k + 1], mm2 = muroEn(m, (za + zb) / 2);
       const trozos = mm2.aberturas?.length && za >= 0 ? prismasCalados(mm2, za, zb) : null;

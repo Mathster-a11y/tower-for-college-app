@@ -97,6 +97,9 @@ detecta).
   - Lo que gira con la losa (torre retorcida, escalonado): `Muro.gira` guarda el centro y los tramos; `estado.cambiar` los rehace
     con `actualizarGiro` (`giraLosa.ts`). El muro en una cota es siempre `muroEn(m, z)` (nunca `m.x`, `m.y` a secas) y las vigas,
     `vigasEn(p, z)`. Lo que gira no entra al cálculo del viento (`entraEnCalculo`). Interfaz en `src/ui/giraLosaUi.ts`.
+    Con `gira.incl` la columna sube en hélice (recta entre losas): `muroEn` ya da el lugar a cualquier altura, y para dibujarla o
+    cortarla están `contornoA` y `corteInclinado` (`helice.ts`). Solo el FEM la calcula, con su peso: `fem/columnasHelice.ts`
+    (motor), `helicesProyecto.ts` (la torre) y `pesoDe` / `pesoFem` en `metodos/fem.ts`.
   - `modelo.ts`: tipos `Proyecto`, `Muro`, `Nivel`; ejemplos `ejemploGuia`, `ejemploAsimetrico` (anexo), `ejemploCiticorp`.
   - `planilla.ts`: **réplica de la planilla** fórmula por fórmula (`calcularPlanilla`, `calcRoto`, `calcMNyQ`, …), con
     los motores «actual», «nuevo» (2025) y «corregida».

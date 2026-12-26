@@ -11,7 +11,7 @@ import { calcularCorregido, type ResultadoCorregido } from './correcciones';
 import { controles, type Control } from './verificaciones';
 import { config, usarConfig } from './config';
 import { viento102, type Viento102 } from './cargas/cirsoc102';
-import { calcularFem, esfuerzosFem, torsorFem, type ResultadoMetodoFem } from './metodos/fem';
+import { calcularFem, esfuerzosFem, pesoFem, torsorFem, type ResultadoMetodoFem } from './metodos/fem';
 import { nucleosCerrados } from './torsionNucleos';
 import { compararMetodos, type Comparacion } from './metodos/combinado';
 import { controlesCirsoc, datosCirsoc, verificarDireccion201, type VerifPieza201 } from './metodos/cirsoc';
@@ -78,8 +78,8 @@ function calcularConConfig(proyecto: Proyecto, c: ConfigCalculo): Calculo {
     const fM = (d: 'A' | 'B') => ex?.[d].fM ?? 1, fV = (d: 'A' | 'B') => ex?.[d].fV ?? 1;
     const esf = (d: 'A' | 'B') => (fem ? (n: string) => esfuerzosFem(fem, d, n)?.map(x => ({ M: x.M * fM(d), V: x.V * fV(d) })) ?? null : undefined);
     const tor = (d: 'A' | 'B') => (fem ? (n: string) => torsorFem(fem, d, n)?.map(T => T * fV(d)) ?? null : undefined);
-    const verif = [...verificarDireccion201(proyecto, asig.piezas, corrC.rotoA, 'A', w.A.QPB * fV('A'), w.A.MPB * fM('A'), w.B.B, w.B.QPB * fV('B'), esf('A'), tor('A')),
-      ...verificarDireccion201(proyecto, asig.piezas, corrC.rotoB, 'B', w.B.QPB * fV('B'), w.B.MPB * fM('B'), w.A.B, w.A.QPB * fV('A'), esf('B'), tor('B'))];
+    const verif = [...verificarDireccion201(proyecto, asig.piezas, corrC.rotoA, 'A', w.A.QPB * fV('A'), w.A.MPB * fM('A'), w.B.B, w.B.QPB * fV('B'), esf('A'), tor('A'), pesoFem(fem, 'A')),
+      ...verificarDireccion201(proyecto, asig.piezas, corrC.rotoB, 'B', w.B.QPB * fV('B'), w.B.MPB * fM('B'), w.A.B, w.A.QPB * fV('A'), esf('B'), tor('B'), pesoFem(fem, 'B'))];
     const base = controles(proyecto, asig.datos, res, corrC, proyecto.hormigon || 'H30', asig.piezas, asig.filaNivel, ex);
     return { asig, res, corr, revision: 0, config: c, valores: corrC.guia, cirsoc: { viento: w, corr: corrC, verif, exo: ex }, fem,
       controles: [...controlesCirsoc(proyecto, base, corrC.guia, w, verif, asig.filaNivel, c.verificacion, SJ, fem?.deriva, ex ?? undefined), ...[controlAlaEfectiva(proyecto, asig)].filter((x): x is NonNullable<typeof x> => !!x)] };

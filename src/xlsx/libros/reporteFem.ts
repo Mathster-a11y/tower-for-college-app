@@ -15,6 +15,8 @@ import { tablasProyecto } from '../proyectoTablas';
 import type { Proyecto } from '../../engine/modelo';
 import { num, res } from './comun';
 
+/** la hoja que aparece solo con columnas en hélice */
+export const HOJA_PESO = 'Peso y hélice';
 export const HF = {
   leame: 'Léame', torre: 'Torre', modelo: 'Modelo', modos: 'Modos', viento: 'Viento', desp: 'Desplazamientos', esf: 'Esfuerzos en altura',
   reparto: 'Reparto', deriva: 'Deriva', h201: 'Hormigón 201', controles: 'Controles',
@@ -108,6 +110,19 @@ export function reporteFem(D: DatosReporteFem): LibroK {
   resV.forEach(([t, a, b], i) => { vi.put(10, 5 + i, t, 'textoB'); vi.put(11, 5 + i, a, res('0.000')); vi.put(12, 5 + i, b, res('0.000')); });
   vi.graficos.push({ tipo: 'dispersion', titulo: 'Fuerza de cada nivel', ejeX: 'W (t)', ejeY: 'z (m)', series: [{ nombre: 'viento A', x: rango(vi, 3, tV.f0, tV.f1), y: rango(vi, 2, tV.f0, tV.f1), color: 'C55A11' }, { nombre: 'viento B', x: rango(vi, 6, tV.f0, tV.f1), y: rango(vi, 2, tV.f0, tV.f1), color: '548235', punteada: true }], desde: [10, 14], hasta: [18, 34] });
   vi.graficos.push({ tipo: 'dispersion', titulo: 'Momento en altura', ejeX: 'M (tm)', ejeY: 'z (m)', series: [{ nombre: 'viento A', x: rango(vi, 5, tV.f0, tV.f1), y: rango(vi, 2, tV.f0, tV.f1), color: 'C55A11' }, { nombre: 'viento B', x: rango(vi, 8, tV.f0, tV.f1), y: rango(vi, 2, tV.f0, tV.f1), color: '548235', punteada: true }], desde: [10, 35], hasta: [18, 55] });
+
+  // ============================================================================================ Peso y hélice
+  if (fem.peso) {
+    const q = fem.peso, pe = L.hoja(HOJA_PESO, [16, 11, 11, 12, 12, 12, 3, 14, 12, 12, 12, 12]);
+    pe.encabezado('El peso tuerce la torre: columnas en hélice', 'Las columnas que giran inclinadas con la losa entran como pórticos 3D. Su peso (D y L del 101-25, sin mayorar) empuja a las losas en horizontal y tuerce lo que queda fijo, sin viento.', 12);
+    const filas = q.T.map((t, k) => [nivelDe(t.z1), t.z0, t.z1, t.D, t.L, t.D + t.L, q.D.rz[k] + q.L.rz[k]] as (string | number)[]);
+    const tP = tabla(pe, 4, 1, ['Nivel de arriba', 'desde z (m)', 'hasta z (m)', 'T por D (tm)', 'T por L (tm)', 'D + L (tm)'], filas.map(f => f.slice(0, 6)), [undefined, '0.00', '0.00', '0.0', '0.0', '0.0']);
+    const tC = tabla(pe, 4, 8, ['Columna', 'Inclina (°)', 'N (t)', 'Empuja (t)', 'M (tm)'], q.columnas.map(c => [c.nombre, c.inc, c.N, c.H, c.M]), [undefined, '0.00', '0.0', '0.00', '0.00']);
+    const r0 = tC.f1 + 2, rad = 180 / Math.PI;
+    ([['Giro de la azotea por D (°)', q.giro.D * rad, '0.0000'], ['Giro de la azotea por L (°)', q.giro.L * rad, '0.0000'], ['Esquina por D (mm)', q.esquina.D * 1000, '0.00'], ['Esquina por L (mm)', q.esquina.L * 1000, '0.00'],
+      ...Object.entries(q.torsor).flatMap(([n, v]) => [[`T en ${n} por D, máx. (tm)`, v.D, '0.0'], [`T en ${n} por L, máx. (tm)`, v.L, '0.0']])] as [string, number, string][]).forEach(([t, v, f], i) => { pe.put(8, r0 + i, t, 'textoB'); pe.put(11, r0 + i, v, res(f as never)); });
+    pe.graficos.push({ tipo: 'dispersion', titulo: 'Torsor por el peso (D + L)', ejeX: 'T (tm)', ejeY: 'z (m)', sinLeyenda: true, series: [{ nombre: 'D + L', x: rango(pe, 6, tP.f0, tP.f1), y: rango(pe, 3, tP.f0, tP.f1), color: '7030A0' }], desde: [13, 4], hasta: [22, 26] });
+  }
 
   // ============================================================================================ Desplazamientos
   const de = L.hoja(HF.desp, [10, ...Array(3 * fem.casos.length).fill(11)]);

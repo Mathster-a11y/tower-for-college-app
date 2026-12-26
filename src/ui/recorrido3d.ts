@@ -7,7 +7,7 @@
  * Coordenadas de three: x = x de la planta, y = altura, z = −y de la planta.
  */
 import * as THREE from 'three';
-import { huecoEn, presenteEn, rectangulos, type Proyecto } from '../engine/modelo';
+import { muroEn, huecoEn, presenteEn, rectangulos, type Proyecto } from '../engine/modelo';
 import { plantaDeNivel, puntosSilueta } from '../engine/silueta';
 
 export const ALTURA_OJOS = 1.6;
@@ -32,7 +32,7 @@ export function pisoParaCaminar(p: Proyecto, i: number) {
   const zTop = p.niveles[0]?.cota ?? 0, zFund = p.niveles[p.niveles.length - 1]?.cota ?? 0;
   const losa = puntosSilueta(plantaDeNivel(p, i).silueta, 8).map(q => ({ x: q.x + dx, y: q.y + dy }));
   // los muros a la altura de los ojos (un muro que nace en este piso o sigue de abajo)
-  const muros = p.muros.filter(m => presenteEn(m, z + ALTURA_OJOS, zFund, zTop) || presenteEn(m, z, zFund, zTop)).flatMap(m => rectangulos(m)).map(r => ({ ...r, x: r.x + dx, y: r.y + dy }));
+  const muros = p.muros.filter(m => presenteEn(m, z + ALTURA_OJOS, zFund, zTop) || presenteEn(m, z, zFund, zTop)).flatMap(m => rectangulos(muroEn(m, z + ALTURA_OJOS))).map(r => ({ ...r, x: r.x + dx, y: r.y + dy }));
   const huecos = (p.huecosLosa ?? []).filter(h => huecoEn(h, z) && h.v.length >= 3).map(h => h.v.map(q => ({ x: q.x + dx, y: q.y + dy })));
   /** distancia al obstáculo más cercano (muro, hueco o borde de la losa); negativa si el punto no es pisable */
   const libre = (q: { x: number; y: number }): number => {

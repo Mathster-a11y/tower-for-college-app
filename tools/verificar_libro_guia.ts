@@ -15,7 +15,7 @@ mkdirSync(dir, { recursive: true });
 const calado = ejemploGuia();
 calado.muros.find(m => m.id === 'M1')!.aberturas = [{ s: 0, ancho: 0.6, desde: 0, alto: 2.1 }];
 calado.muros.find(m => m.id === 'M2')!.aberturas = [{ s: -0.5, ancho: 0.8, desde: 0, alto: 2.2 }, { s: 0.6, ancho: 0.5, desde: 0.9, alto: 1.2 }];
-const torres = [ejemploGuia(), ...torresPrueba(), torreQueGira(), calado];
+const torres = [ejemploGuia(), ...torresPrueba(), torreQueGira(), torreQueGira(true), calado];
 for (const [i, p] of torres.entries()) {
   const { libro } = libroGuia(datosGuia(p, aPlanilla(p).piezas), p);
   writeFileSync(`${dir}/guia_${i}.xlsx`, await libro.xlsx());

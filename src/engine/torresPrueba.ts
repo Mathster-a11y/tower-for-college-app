@@ -152,14 +152,14 @@ export const TORRES_PRUEBA: TorreDef[] = [
 export const torresPrueba = (): Proyecto[] => TORRES_PRUEBA.map(armarTorre);
 
 /** una torre retorcida (36° en 30 pisos) con las columnas girando con la losa y el núcleo redondo fijo: lo que gira lleva solo peso */
-export function torreQueGira(): Proyecto {
+export function torreQueGira(/** columnas inclinadas, en hélice */ helice = false): Proyecto {
   const p = ejemploGuia(), n = 30, m = (id: string, o: Partial<Muro>): Muro => ({ id, dir: 'X', x: 0, y: 0, largo: 0.8, espesor: 0.8, llega: true, areaInf: 60, piezaA: id, pegadoA: '', piezaB: `${id}B`, pegadoB: '', ...o });
-  p.nombre = 'P11 · Torre retorcida: las columnas giran con la losa';
+  p.nombre = `P11 · Torre retorcida: las columnas giran con la losa${helice ? ', en hélice' : ''}`;
   p.niveles = [...Array.from({ length: n + 1 }, (_, k) => ({ nombre: k === n ? 'PB' : `${n - k}º`, cota: 3.5 * (n - k), B: 24, L: 24 })), { nombre: 'SS', cota: -3.5, B: 24, L: 24 }];
   p.niveles[n].silueta = rectangulo(24, 24); delete p.huecosLosa; delete p.guias; delete p.areasAuto;
   p.perfilTorre = { puntos: [{ h: 0, fx: 1 }, { h: 1, fx: 1 }], giro: 36 };
   const cols: [number, number][] = [[-10.5, 10.5], [0, 10.5], [10.5, 10.5], [-10.5, 0], [10.5, 0], [-10.5, -10.5], [0, -10.5], [10.5, -10.5]];
   p.muros = [m('N1', { tipo: 'tubo-circ', largo: 10, espesor: 0.4, areaInf: 250 }), ...cols.map(([x, y], i) => m(`C${i + 1}`, { x, y }))];
-  aplicarPerfil(p); ponerGiro(p, cols.map((_, i) => `C${i + 1}`), true);
+  aplicarPerfil(p); ponerGiro(p, cols.map((_, i) => `C${i + 1}`), true, helice);
   return p;
 }

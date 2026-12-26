@@ -252,7 +252,7 @@ export function muroEn(m: Muro, z: number): Muro {
 }
 /** cotas donde el muro cambia de espesor (o de lugar, si gira con la losa), entre z0 y z1 */
 export function cambiosDeEspesor(m: Muro, z0: number, z1: number): number[] {
-  return [...new Set([...(m.espesores ?? []).map(t => t.desde), ...(m.gira?.tramos ?? []).map(t => t[0])].filter(z => z > z0 + 1e-6 && z < z1 - 1e-6))].sort((a, b) => a - b);
+  return [...new Set([...(m.espesores ?? []).map(t => t.desde), ...(m.gira?.tramos ?? []).map(t => t[0]), ...(m.gira?.incl && m.gira.tramos.length ? [m.gira.z0 ?? 0] : [])].filter(z => z > z0 + 1e-6 && z < z1 - 1e-6))].sort((a, b) => a - b);
 }
 /** peso propio del muro entre z0 y z1 respecto del de una sección constante (la de PB): Σ A(z)·Δz / (A_PB·(z1 − z0)) */
 export function factorPesoEspesor(m: Muro, z0: number, z1: number): number {

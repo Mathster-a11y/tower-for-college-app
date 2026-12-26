@@ -13,6 +13,7 @@ import { abacoDe, abacosDe, agrandar, capitelesDe, centroColumna, columnaLlegaA,
 import * as THREE from 'three';
 import { estado } from './estado';
 import { muroEn, presenteEn, type Proyecto, cambiosDeEspesor } from '../engine/modelo';
+import { corteInclinado, esInclinado } from '../engine/helice';
 import { huellaMuro } from '../engine/seccionPieza';
 import { plantaDeNivel } from '../engine/silueta';
 import { discretizarCurva } from '../engine/curvas';
@@ -146,11 +147,23 @@ function rellenoAlzado(p: Proyecto, eje: 'x' | 'y', c: number, matMuro: THREE.Ma
     if (eje === 'x') { ms.rotation.y = Math.PI / 2; ms.position.set(c + 0.01 * adelante, zm, -sm); } else ms.position.set(sm, zm, -c - 0.01 * adelante);
     g.add(ms);
   };
+  // un trapecio en ese plano: de b0 a b1 abajo y de t0 a t1 arriba
+  const trapecio = (b0: number, b1: number, t0: number, t1: number, z0: number, z1: number, mat: THREE.Material = matLosa, sep = 0.012) => {
+    const v3 = (u: number, z: number) => (eje === 'x' ? [c + sep * adelante, z, -u] : [u, z, -c - sep * adelante]);
+    const pos = [...v3(b0, z0), ...v3(b1, z0), ...v3(t1, z1), ...v3(b0, z0), ...v3(t1, z1), ...v3(t0, z1)];
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo, mat));
+  };
   p.muros.forEach(m => {
     const z0 = m.zDesde ?? zFund, z1 = Math.min(m.zHasta ?? zTop, zTop);
     if (!(z1 > z0)) return;
     // (si gira con la losa, está en otro lugar en cada piso)
     const zs = m.gira?.tramos.length ? [z0, ...cambiosDeEspesor(m, z0, z1), z1] : [z0, z1];
+    // en hélice: lo cortado va inclinado de losa a losa
+    if (esInclinado(m)) {
+      zs.slice(1).forEach((zb, k) => corteInclinado(m, zs[k], zb, pol => cortesRecta(pol, eje, c).flat()).forEach(t => trapecio(t.a0, t.b0, t.a1, t.b1, t.z0, t.z1, matMuro, 0.01)));
+      return;
+    }
     for (let k = 0; k + 1 < zs.length; k++) {
       const [ext] = huellaMuro(zs.length > 2 ? muroEn(m, (zs[k] + zs[k + 1]) / 2) : m) as [number, number][][];
       if (!ext) return;
@@ -177,12 +190,6 @@ function rellenoAlzado(p: Proyecto, eje: 'x' | 'y', c: number, matMuro: THREE.Ma
   // entrepiso (entrepiso.ts): lo que corta el plano de vigas y ábacos (rectángulos) y de capiteles (trapecios: el ancho
   // cortado abajo y arriba del tronco)
   if (p.entrepiso) {
-    const v3 = (u: number, z: number) => (eje === 'x' ? [c + 0.012 * adelante, z, -u] : [u, z, -c - 0.012 * adelante]);
-    const trapecio = (b0: number, b1: number, t0: number, t1: number, z0: number, z1: number) => {
-      const pos = [...v3(b0, z0), ...v3(b1, z0), ...v3(t1, z1), ...v3(b0, z0), ...v3(t1, z1), ...v3(t0, z1)];
-      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
-      g.add(new THREE.Mesh(geo, matLosa));
-    };
     const cols = new Map(p.muros.filter(esColumna).map(m => [m.id, m]));
     p.niveles.forEach(n => {
       if (n.sinLosa) return;

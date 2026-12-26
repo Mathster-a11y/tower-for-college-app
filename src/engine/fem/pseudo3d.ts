@@ -14,8 +14,12 @@
  * dinteles ni vigas de acople). Lo que agrega: la deformación por corte, las piezas de altura parcial, el reparto que
  * cambia piso a piso y la frecuencia (análisis modal). Se verifica contra OpenSees y Pynite (test/motorFem.test.ts).
  *
+ * Columnas en hélice (las que giran inclinadas con la losa de una torre retorcida): pórticos 3D condensados a las losas
+ * (columnasHelice.ts). Con ellas el peso también mueve a la torre: resolverPeso.
+ *
  * Unidades: m, t, t/m² (E y G), t·s²/m (masas).
  */
+import { condensarHelice, type ColumnaHelice, type CondensadaHelice, type EsfuerzosTramo } from './columnasHelice';
 
 export interface PiezaModelo {
   nombre: string;
@@ -38,6 +42,8 @@ export interface ModeloTorre {
   /** núcleos cerrados: frenan el giro de las losas por sí mismos (Saint-Venant), un resorte G·Jt/Δz entre cada par de
    *  losas hasta la cota a la que llegan (sobre PB) */
   torsores?: { nombre: string; GJt: number; zHasta: number }[];
+  /** columnas inclinadas que giran con la losa */
+  helices?: ColumnaHelice[];
 }
 /** cargas en cada piso, en el centro de la losa (0, 0): fuerzas en x e y (t) y momento torsor (tm) */
 export interface CargasPiso { Fx: number[]; Fy: number[]; Mz: number[] }
@@ -47,6 +53,8 @@ export interface ResultadoFem {
   piezas: { nombre: string; dir: 'A' | 'B'; V: number; M: number; f: number[] }[];
   /** torsor en la base de cada núcleo cerrado (tm) */
   torsores?: { nombre: string; T: number }[];
+  /** esfuerzos de las columnas en hélice, tramo por tramo de abajo hacia arriba */
+  helices?: { nombre: string; tramos: EsfuerzosTramo[] }[];
 }
 
 // ---------------------------------------------------------------------------------------------------- álgebra
@@ -130,7 +138,7 @@ export function rigidezMensula(zs: number[], EI: number, GAv: number | null): Ma
 }
 
 // ---------------------------------------------------------------------------------------------------- la torre
-interface Ensamble { K: Mat; partes: { p: PiezaModelo; pisos: number[]; Kp: Mat }[] }
+interface Ensamble { K: Mat; partes: { p: PiezaModelo; pisos: number[]; Kp: Mat }[]; helices: { c: ColumnaHelice; q: CondensadaHelice; gdl: number[] }[] }
 /**
  * la matriz de la torre se arma una vez por modelo: los nueve casos de carga y el modal usan la misma (el modelo no se
  * modifica después de armado; si se arma otro, es otro objeto)
@@ -164,17 +172,32 @@ function ensamblarSinMemoria(mo: ModeloTorre): Ensamble {
       z0 = z; k0 = k;
     });
   }
+  // columnas en hélice: cada una, condensada a las losas por donde pasa (gdl −1: la base empotrada en PB)
+  const helices = (mo.helices ?? []).map(c => {
+    const q = condensarHelice(c, mo.E, mo.G, mo.timo), gdl = c.nudos.flatMap(x => [0, 1, 2].map(d => (x.k < 0 ? -1 : 3 * x.k + d)));
+    q.K.forEach((f, a) => { if (gdl[a] >= 0) f.forEach((v, b) => { if (gdl[b] >= 0) K[gdl[a]][gdl[b]] += v; }); });
+    return { c, q, gdl };
+  });
   // una dirección sin piezas (o sin giro) haría singular la matriz: un resorte despreciable la sostiene
   const maxD = Math.max(1, ...K.map((f, i) => Math.abs(f[i])));
   K.forEach((f, i) => { if (Math.abs(f[i]) < 1e-12 * maxD) f[i] += 1e-12 * maxD; });
-  return { K, partes };
+  return { K, partes, helices };
 }
 
 /** desplazamientos de la torre y fuerzas de cada pieza con las cargas dadas */
 export function resolverTorre(mo: ModeloTorre, c: CargasPiso): ResultadoFem {
-  const { K, partes } = ensamblar(mo);
   const n = mo.z.length, F = new Array(3 * n).fill(0);
   for (let k = 0; k < n; k++) { F[3 * k] = c.Fx[k] ?? 0; F[3 * k + 1] = c.Fy[k] ?? 0; F[3 * k + 2] = c.Mz[k] ?? 0; }
+  return resolverCon(mo, F, null);
+}
+/** la torre con el peso que baja por las columnas en hélice (D o L): lo que se tuerce y se corre sin viento */
+export function resolverPeso(mo: ModeloTorre, peso: 'D' | 'L'): ResultadoFem {
+  const F = new Array(3 * mo.z.length).fill(0);
+  ensamblar(mo).helices.forEach(({ q, gdl }) => (peso === 'D' ? q.FD : q.FL).forEach((f, a) => { if (gdl[a] >= 0) F[gdl[a]] += f; }));
+  return resolverCon(mo, F, peso);
+}
+function resolverCon(mo: ModeloTorre, F: number[], peso: 'D' | 'L' | null): ResultadoFem {
+  const { K, partes, helices } = ensamblar(mo);
   const u = resolver(K, F);
   const ux = mo.z.map((_, k) => u[3 * k]), uy = mo.z.map((_, k) => u[3 * k + 1]), rz = mo.z.map((_, k) => u[3 * k + 2]);
   const piezas = partes.map(({ p, pisos, Kp }) => {
@@ -184,7 +207,8 @@ export function resolverTorre(mo: ModeloTorre, c: CargasPiso): ResultadoFem {
     return { nombre: p.nombre, dir: p.dir, V: fz.reduce((s, x) => s + x, 0), M: fz.reduce((s, x, a) => s + x * mo.z[pisos[a]], 0), f };
   });
   const torsores = (mo.torsores ?? []).filter(t => t.GJt > 0 && mo.z.length && mo.z[0] <= t.zHasta + 1e-6).map(t => ({ nombre: t.nombre, T: (t.GJt * rz[0]) / mo.z[0] }));
-  return { ux, uy, rz, piezas, ...(torsores.length ? { torsores } : {}) };
+  const hs = helices.map(({ c, q, gdl }) => { const g = gdl.map(i => (i < 0 ? 0 : u[i])); return { nombre: c.nombre, tramos: q.recuperar(g.slice(3), [g[0], g[1], g[2]], peso) }; });
+  return { ux, uy, rz, piezas, ...(torsores.length ? { torsores } : {}), ...(hs.length ? { helices: hs } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------- modal

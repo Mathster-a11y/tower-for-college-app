@@ -262,7 +262,7 @@ body[data-etapa="diseno"] .derecha.con-elegido[data-tab="elegido"] .elegido { di
 #riel button { letter-spacing: -.015em; }
 /* «Queda fija | Gira con la losa» (giraLosaUi.ts), en el panel Elegido */
 .eleg-giro { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); } .eleg-giro[hidden] { display: none; }
-.giro-eleccion { display: flex; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; } .giro-eleccion button { flex: 1; min-height: 32px; border: 0; border-radius: 0; background: none; font-size: 13px; }
+.giro-eleccion { display: flex; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; } .giro-eleccion button { flex: 1; min-height: 32px; border: 0; border-radius: 0; background: none; font-size: 13px; } .giro-eleccion + .giro-eleccion { margin-top: 6px; }
 .giro-eleccion button[aria-pressed="true"] { background: var(--panel); font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent); }
 .eleg-giro .giro-nota { margin: 6px 0 0; font-size: 12.5px; color: var(--ink2); } .eleg-giro .giro-nota.ojo { color: var(--revisar); }
 @media (pointer: coarse) { .giro-eleccion button { min-height: 42px; } }
