@@ -46,7 +46,9 @@ lo que no es estructural y hasta qué altura llega cada cosa. Coordenadas en met
 
 - Alturas (revisadas sobre la planta del 39º, `progreso_10_que_sigue_al_39.jpg`): el anillo, los bancos de ascensores,
   A′, B_ext y W2 hasta la losa del 38º (+157,70 m); la escalera (B_sup, B_inf), el ascensor chico (C_ext, C_inf, P), W,
-  D y S hasta la del 39º (+161,85 m). Nada del núcleo de oficinas llega al 40º. Ver `progreso_12_corte.jpg`.
+  D y S hasta la del 39º (+161,85 m). Ver `progreso_12_corte.jpg`.
+  **Cambiado el 27/11 por pedido del usuario:** estas últimas siguen hasta la losa del 40º y la llevan; W y B_sup, del 39º
+  al 40º, se recortan a 11 m del centro para quedar dentro de la piel. Ver `progreso_14_corte.jpg`.
 - Las columnas D giran unos 35° (horario en la mitad izquierda), como las marcó el usuario sobre el trazado v3.
 
 ## En la app
