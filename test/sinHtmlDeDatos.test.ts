@@ -26,6 +26,8 @@ const PERMITIDAS: [string, string][] = [
   ['src/app.ts', "insertAdjacentHTML('beforeend', '<span class=\"plegar\""],                  // texto fijo
   ['src/ui/planta.ts', `bMasTr.innerHTML = '<span class="ic">⋯</span>`],                       // texto fijo
   ['src/ui/planta.ts', `ic.classList.add('ic-herr'); ic.innerHTML = icono;`],                    // íconos fijos de ICONOS_HERR
+  ['src/ui/distribucion.ts', 's.innerHTML = `<svg viewBox="0 0 34 24"><rect class="m"'],            // dibujito fijo, solo números
+  ['src/ui/distribucion.ts', "s.setAttribute('class', 'ic-h'); s.innerHTML = ICONOS[n];"],      // íconos fijos de ICONOS
   // Ecuaciones: símbolos con simbolo()/textoMat() (mat, v y esc), ecuaciones con conSimbolos/conNumeros (textoMat y
   // números), títulos y unidades con esc(); los nombres de piezas del proyecto solo entran por esas funciones
   ['src/ui/grafo.ts', 's.innerHTML = x ? simbolo(x.sim) : esc(id);'],

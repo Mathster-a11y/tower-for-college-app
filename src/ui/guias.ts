@@ -4,6 +4,7 @@
  * El imán de la planta toma sus cruces, centros, cuadrantes y cualquier punto sobre ellas.
  */
 import { marcaIman, type ImanTangente } from './imanTangente';
+import { imanPrendido } from './imanes';
 import { estado, fmt } from './estado';
 import type { Punto } from '../engine/silueta';
 import { circulo3p, circuloTTR, distGuia, ejesGrilla, ejesRadiales, idGuia, imanGuias, leerSeparaciones, paralela, rectaPorDosPuntos, type Guia, type GuiaRecta } from '../engine/guias';
@@ -23,7 +24,7 @@ export const centroRadial = (): Punto | null => { const g = (estado.proyecto.gui
 export function imanDeGuias(q: Punto, tol: number) {
   if (!opGuias.ver || !opGuias.iman) return null;
   const gs = estado.proyecto.guias ?? [];
-  return imanGuias(q, opGuias.sinRadial ? gs.filter(g => !esRadial(g)) : gs, tol);
+  return imanGuias(q, opGuias.sinRadial ? gs.filter(g => !esRadial(g)) : gs, tol, imanPrendido);
 }
 
 export function montarGuias(api: ApiPlanta) {

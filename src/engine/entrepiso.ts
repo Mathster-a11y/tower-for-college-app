@@ -301,6 +301,19 @@ export function idNuevo(p: Proyecto, prefijo: 'v' | 'ab' | 'k'): string {
   for (let i = 1; ; i++) { const id = `${prefijo}${i}`; if (!usados.has(id)) return id; }
 }
 
+/** las medidas, dentro de lo que el lector acepta al volver a abrir el proyecto (m): si no, la torre guardada no se podía abrir */
+export const LIMITES_ENTREPISO = { ancho: [0.05, 4.9], alto: [0.05, 4.9], espesor: [0.02, 4.9], vuelo: [0, 9.9], lado: [0.1, 49.9] } as const;
+export const enLimite = (k: keyof typeof LIMITES_ENTREPISO, v: number) => Math.min(LIMITES_ENTREPISO[k][1], Math.max(LIMITES_ENTREPISO[k][0], v));
+/** acota las medidas en el lugar; devuelve si tuvo que cambiar alguna */
+export function acotarEntrepiso(e: Entrepiso): boolean {
+  let cambio = false;
+  const f = <T, K extends keyof T>(o: T, k: K, q: keyof typeof LIMITES_ENTREPISO) => { const v = o[k] as number, x = enLimite(q, v); if (x !== v) { (o[k] as number) = x; cambio = true; } };
+  e.vigas?.forEach(v => { f(v, 'ancho', 'ancho'); f(v, 'alto', 'alto'); });
+  e.abacos?.forEach(b => { f(b, 'a', 'lado'); f(b, 'b', 'lado'); f(b, 'espesor', 'espesor'); });
+  e.capiteles?.forEach(k => { f(k, 'alto', 'alto'); f(k, 'vuelo', 'vuelo'); });
+  return cambio;
+}
+
 /** ¿es un entrepiso bien formado? (para el lector de proyectos y el Excel) */
 export function entrepisoValido(x: unknown): x is Entrepiso {
   const o = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

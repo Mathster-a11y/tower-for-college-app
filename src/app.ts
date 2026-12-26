@@ -10,23 +10,29 @@ import { agrandarCentro, centroAgrandado, montarDivisores } from './ui/divisores
 import { instalarClics } from './ui/clic';
 import { SincroSheets, paquete, proyectoDesdeHoja, type Lectura } from './sync/sheets';
 import './estilo.css';
+import './ui/interfaz.css';
 import { estado, calcularProyecto } from './ui/estado';
 import { montarPlanta } from './ui/planta';
 import { montar3D } from './ui/montar3d';
 import { ultimaDeformada } from './ui/deformadaAuto';
 import { botonesExportar } from './ui/exportarDibujo';
 import { avisoActual } from './autoria';
+import { abrirInicio, inicioAlArrancar } from './ui/inicio';
+import { montarBuscador } from './ui/buscador';
 import { recorrido, recorridoSiEsPrimeraVez } from './ui/recorrido';
 import { tablaComparacion, comparar } from './ui/comparar';
 import { fotoParaArchivo, separarFoto } from './ui/fondo';
 import { borrarVersion, fechaCorta, guardarVersion, leerVersion, versiones } from './ui/biblioteca';
 import { cantidadAvisos } from './ui/paneles';
-import { ETAPAS, ETAPAS_FIN, etapaPorId, todas, datosRoto3D, type Etapa } from './ui/etapas';
+import { ETAPAS, ETAPAS_FIN, etapaPorId, todas, datosRespuesta, datosRoto3D, type Etapa } from './ui/etapas';
 import { montarTirador3D } from './ui/tirador3d';
 import { montarPresentacion } from './ui/modoPresentacion';
-import { ponerPredecir, predecirActivo, tarjetaPredecir } from './ui/predecir';
+import { faltaPredecir, ponerPredecir, predecirActivo, tarjetaPredecir } from './ui/predecir';
 import { activarGlobos, aplicarMat, chip, esc, h, hacerPlegable, plegarExplicaciones, plegarSeccion, plegarTodas } from './ui/comp';
+import { respuestaDe, tarjetaRespuesta } from './ui/respuesta';
 import { hiloDeEtapa } from './ui/hilo';
+import { DISTRIBUCIONES, botonesGrandes, distribucion, miniDistribucion, ponerBotonesGrandes, ponerDistribucion } from './ui/distribucion';
+import { PASOS_DISENO, irPaso, otraVista, pasoDiseno, ponerVistaPaso, vistaPaso } from './ui/pasosDiseno';
 import { leerProyecto, textoErrores } from './engine/lector';
 import { IDS_METODO, METODOS, VERSION_FORMULAS, configDe, configMotor, describirConfig } from './engine/metodos/tipos';
 import { tarjeta } from './ui/tarjeta';
@@ -95,6 +101,8 @@ function irA(id: string) {
 }
 function dibujarPanel() {
   const e = etapaPorId(estado.etapa);
+  // las herramientas de Diseño rodean la planta solo en esa etapa (distribucion.ts)
+  if (document.body.dataset.etapa !== e.id) { document.body.dataset.etapa = e.id; document.dispatchEvent(new Event('torre:etapa')); }
   const lat = $('lateral');
   lat.style.setProperty('--rol', rolDe(e));
   lat.style.setProperty('--rolb', `var(${e.rol.replace('--r-', '--rb-')})`);
@@ -104,12 +112,13 @@ function dibujarPanel() {
   $('banda-titulo').textContent = e.id === 'flexion' ? 'Flexocompresión' : e.id === 'rototrasl' ? 'Rototraslación' : e.nombre;
   const sp = $('subpasos');
   const sub = estado.sub[e.id] ?? e.sub?.[0] ?? '';
-  sp.replaceChildren(...(e.sub ?? []).map((s, i) => {
-    const b = h('button', { type: 'button', 'aria-pressed': String(s === sub) }, `${i + 1} · ${s}${s === 'Avisos' && cantidadAvisos() ? ` (${cantidadAvisos()})` : ''}`);
-    b.addEventListener('click', () => { estado.sub[e.id] = s; dibujarPanel(); if (e.id === 'viento' || e.id === 'ecuaciones' || e.id === 'diseno') dibujarCentro(); $('panel').scrollTop = 0; });
+  sp.replaceChildren(...(e.id === 'diseno' ? [] : e.sub ?? []).map(s => {
+    const b = h('button', { type: 'button', 'aria-pressed': String(s === sub) }, `${s}`);
+    b.addEventListener('click', () => { estado.sub[e.id] = s; dibujarPanel(); if (e.id === 'viento' || e.id === 'ecuaciones') dibujarCentro(); $('panel').scrollTop = 0; });
     return b;
   }));
-  sp.hidden = !e.sub?.length;
+  // (los pasos de Diseño son las pestañas de la planta)
+  sp.hidden = !e.sub?.length || e.id === 'diseno';
   const p = $('panel');
   const y = p.scrollTop;
   p.replaceChildren();
@@ -124,7 +133,14 @@ function dibujarPanel() {
   try { e.panel(p, sub); } catch (err) { console.error(err); p.append(h('p', { class: 'error' }, `No se pudo armar el panel: ${String(err)}`)); }
   // el hilo del cálculo: qué se hace en esta etapa, qué usa y a quién le pasa el resultado
   const hilo = hiloDeEtapa(e.id);
-  if (hilo) p.prepend(hilo);
+  const lugarPaso = $('paso-diseno'); lugarPaso.hidden = e.id !== 'diseno';
+  if (hilo) { if (e.id === 'diseno') lugarPaso.replaceChildren(hilo); else p.prepend(hilo); }
+  // primero la respuesta: qué contesta la etapa, en una frase (respuesta.ts)
+  if (['viento', 'fuerzas', 'estabilidad', 'rigidez', 'rototrasl', 'flexion', 'exo', 'resumen'].includes(e.id) && (e.id !== 'viento' || sub === e.sub?.[0]) && !faltaPredecir(e.id)) {
+    const dr = datosRespuesta(), r = dr && respuestaDe(e.id, dr);
+    if (r) { const t = tarjetaRespuesta(e.id, r, p, irA, () => document.querySelector('.que-revisar')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); if (hilo) hilo.after(t); else p.prepend(t); }
+  }
+  dibujarPieLateral(e);
   // las secciones vienen plegadas: un renglón para abrirlas o plegarlas todas juntas
   const secs = p.querySelectorAll('section.seccion.plegable');
   if (secs.length > 1) {
@@ -147,12 +163,42 @@ function dibujarPanel() {
   requestAnimationFrame(() => resaltarEnTablas());
   p.scrollTop = y;
 }
-/** las opciones de cálculo en la etapa de diseño: plegadas por defecto (se recuerda en este navegador) */
-let calcAbierto = (() => { try { return localStorage.getItem('torre3d.calculoAbierto') === '1'; } catch { return false; } })();
-const guardarCalcAbierto = () => { try { localStorage.setItem('torre3d.calculoAbierto', calcAbierto ? '1' : '0'); } catch { /* */ } };
+/** al pie del panel: la etapa (o el paso de Diseño) anterior y la que sigue, con su color */
+function dibujarPieLateral(e: Etapa) {
+  type Ir = { txt: string; rol: string; ir: () => void } | null;
+  const aEtapa = (x?: Etapa): Ir => (x ? { txt: `${x.nro} ${x.nombre}`, rol: x.rol, ir: () => irA(x.id) } : null);
+  let antes: Ir, sigue: Ir;
+  if (e.id === 'diseno') {
+    const k = PASOS_DISENO.findIndex(x => x.id === pasoDiseno()), aPaso = (x?: (typeof PASOS_DISENO)[number]): Ir => (x ? { txt: x.nombre, rol: e.rol, ir: () => { irPaso(x.id); $('panel').scrollTop = 0; } } : null);
+    antes = aPaso(PASOS_DISENO[k - 1]); sigue = aPaso(PASOS_DISENO[k + 1]) ?? aEtapa(ETAPAS.find(x => x.id === 'viento'));
+  } else {
+    const lista = todas(), k = lista.findIndex(x => x.id === e.id);
+    antes = e.id === 'ayuda' ? null : aEtapa(lista[k - 1]);
+    sigue = e.id === 'ayuda' ? null : e.id === 'resumen' ? { txt: 'Hacer los planos', rol: e.rol, ir: () => $('b-planos').click() } : aEtapa(lista[k + 1]);
+  }
+  const boton = (x: Ir, der: boolean) => {
+    if (!x) return h('span', {});
+    const b = h('button', { type: 'button', class: der ? 'pie-sigue' : 'pie-antes', title: der ? `Sigue: ${x.txt}` : `Antes: ${x.txt}` }, der ? `${x.txt} ›` : `‹ ${x.txt}`);
+    b.style.setProperty('--rolp', `var(${x.rol.replace('--r-', '--rb-')})`);
+    b.addEventListener('click', x.ir); return b;
+  };
+  $('pie-lateral').replaceChildren(boton(antes, false), boton(sigue, true));
+}
+/** las opciones de cálculo, detrás de un solo botón que dice cuáles están puestas (se abren sin mover el dibujo) */
+let calcAbierto = false;
+document.addEventListener('pointerdown', ev => { if (calcAbierto && !(ev.target as Element).closest?.('.calc-pop, .b-calculo')) { calcAbierto = false; dibujarTira(etapaPorId(estado.etapa)); } }, true);
+document.addEventListener('keydown', ev => { if (calcAbierto && ev.key === 'Escape') { ev.stopPropagation(); calcAbierto = false; dibujarTira(etapaPorId(estado.etapa)); document.querySelector<HTMLElement>('.b-calculo')?.focus(); } }, true);
 function dibujarTira(e: Etapa) {
   const t = $('tira-centro');
-  t.replaceChildren(h('span', { class: 'nombre' }, e.nombreCentro()), h('span', { class: 'espacio' }));
+  t.replaceChildren(h('span', { class: 'nombre' }, e.nombreCentro()));
+  // los pasos de Diseño que tienen dos dibujos: la planta, o el corte (Pisos) y los alzados (Forma en altura)
+  const otra = e.id === 'diseno' ? otraVista(pasoDiseno()) : null;
+  if (otra) {
+    const seg = h('div', { class: 'seg chico vista-paso', role: 'group', 'aria-label': 'Qué se dibuja' });
+    ([[otra, otra === 'corte' ? 'Corte' : 'Alzados'], ['planta', 'Planta']] as const).forEach(([v, txt]) => { const b = h('button', { type: 'button', 'aria-pressed': String(vistaPaso() === v) }, txt); b.addEventListener('click', () => ponerVistaPaso(v)); seg.append(b); });
+    t.append(seg);
+  }
+  t.append(h('span', { class: 'espacio' }));
   // agrandar el dibujo del centro (pliega los dos paneles) y volver (pedido del usuario, 04/12, para Flexión y las demás)
   if (e.centro !== 'planta') {
     const gr = centroAgrandado();
@@ -160,7 +206,6 @@ function dibujarTira(e: Etapa) {
     bA.addEventListener('click', () => { agrandarCentro(); dibujarTira(etapaPorId(estado.etapa)); });
     t.append(bA);
   }
-  // las opciones de cálculo; en la etapa de diseño quedan plegadas en «Cálculo ▾» (se diseña sin pensar en el método)
   const calc: HTMLElement[] = [];
   // método de cálculo (uno solo, guardado en el proyecto) y sus opciones: versión de la planilla y armado de piezas
   const cfg = estado.config;
@@ -209,14 +254,13 @@ function dibujarTira(e: Etapa) {
     });
     calc.push(h('span', { class: 'par-ctl' }, h('span', { class: 'nota chica' }, 'Armado'), segA));
   }
-  if (e.id === 'diseno' && !calcAbierto) {
+  {
     const res = [METODOS[cfg.metodo]?.corto, cfg.metodo === 'planilla' || cfg.metodo === 'combinado' ? (cfg.version === 'nuevo' ? '2025' : cfg.version === 'corregida' ? '2025 corregida' : 'Anterior') : null, cfg.metodo === 'planilla' || cfg.metodo === 'guia' || cfg.metodo === 'combinado' ? (cfg.armado === 'app' ? 'Armado App' : 'Cátedra') : null].filter(Boolean).join(' · ');
-    const bc = h('button', { type: 'button', class: 'chico b-calculo chev', 'aria-expanded': 'false', 'data-globo': 'Opciones de cálculo|Método, versión de la planilla y armado de piezas. Mientras se diseña no hace falta tocarlas: quedan como las dejó el docente o el proyecto.' }, `Cálculo: ${res}`);
-    bc.addEventListener('click', () => { calcAbierto = true; guardarCalcAbierto(); dibujarTira(e); });
-    t.append(bc);
-  } else {
-    t.append(...calc);
-    if (e.id === 'diseno') { const bx = h('button', { type: 'button', class: 'chico b-calculo chev arriba', 'aria-expanded': 'true' }, 'Plegar'); bx.addEventListener('click', () => { calcAbierto = false; guardarCalcAbierto(); dibujarTira(e); }); t.append(bx); }
+    const bc = h('button', { type: 'button', class: 'chico b-calculo chev', 'aria-expanded': String(calcAbierto), 'aria-haspopup': 'dialog', 'data-globo': 'Opciones de cálculo|Método, versión de la planilla y armado de piezas. Se guardan con el proyecto.' }, 'Cálculo: ', h('span', {}, res));
+    bc.addEventListener('click', () => { calcAbierto = !calcAbierto; dibujarTira(e); document.querySelector<HTMLElement>('.b-calculo')?.focus(); });
+    const caja = h('span', { class: 'calc-cont' }, bc);
+    if (calcAbierto) caja.append(h('div', { class: 'calc-pop', role: 'dialog', 'aria-label': 'Opciones de cálculo' }, ...calc));
+    t.append(caja);
   }
   const seg = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Dirección del viento', 'data-globo': 'Viento A y B|El viento A empuja la cara mayor (ancho B) y lo toman los tabiques paralelos (hoja «J Tabiques paralelos»). El viento B empuja la cara menor y lo toman los ortogonales.' });
   (['A', 'B'] as const).forEach(dd => {
@@ -268,9 +312,10 @@ function dibujarAvance() {
   }));
 }
 function dibujarCapas() {
-  const c = $('capas');
   type Interruptor = Exclude<keyof typeof estado.capas, 'casoViento' | 'corteViento'>;
   const capas: [Interruptor, string, string][] = [['losas', 'Losas', 'var(--ink2)'], ['fachada', 'Fachada', 'var(--dim)'], ...(estado.proyecto.niveles.some(n => n.carpinteria && n.carpinteria.length >= 3) || estado.proyecto.paneleria ? [['marcos', 'Marcos', 'var(--marco, #4b525a)'] as [Interruptor, string, string]] : []), ...(estado.proyecto.entrepiso?.vigas?.length || estado.proyecto.entrepiso?.abacos?.length || estado.proyecto.entrepiso?.capiteles?.length ? [['entrepiso', 'Entrepiso', 'var(--ink2)'] as [Interruptor, string, string]] : []), ['viento', 'Viento', 'var(--carga)'], ['fuera', 'Fuera del cálculo', 'var(--dim)'], ...(estado.proyecto.exo ? [['exo', 'Exoesqueleto', 'var(--r-rototrasl)'] as [Interruptor, string, string]] : []), ['deformada', 'Deformada (exagerada)', 'var(--deformada)'], ...(estado.capas.deformada ? [['espectro', 'Espectro', 'var(--deformada)'] as [Interruptor, string, string]] : [])];
+  // en el panel de la derecha y en «Ver»
+  [$('capas'), $('capas-ver')].forEach(c => {
   c.replaceChildren(...capas.map(([k, t, col]) => {
     const b = h('button', { type: 'button', class: 'chip-capa', 'aria-pressed': String(estado.capas[k]) }, h('i', {}), t);
     b.style.setProperty('--c', col);
@@ -294,6 +339,7 @@ function dibujarCapas() {
       desliz('Flexión', 'Exageración de la flexión|Multiplica el corrimiento de cada piso (la traslación). 1 = la automática; doble clic vuelve a 1. Los números son los reales.', () => rel(estado.roto3d.exag, ultimaDeformada.auto), m => { estado.roto3d.exag = m === null ? null : Math.max(1, ultimaDeformada.auto * m); }),
       desliz('Giro', 'Exageración del giro|Multiplica aparte el giro de la rototraslación para que el revirado se vea. 1 = la automática; doble clic vuelve a 1.', () => rel(estado.roto3d.giro, ultimaDeformada.giroAuto), m => { estado.roto3d.giro = m === null ? null : Math.max(1, ultimaDeformada.giroAuto * m); })));
   }
+  });
 }
 function dibujarEstadoCalculo() {
   dibujarModoCalculo();
@@ -388,9 +434,7 @@ let firmaCapas = '';
 document.addEventListener('torre:capas', () => dibujarCapas());
 
 // ------------------------------------------------------------------ modo de cálculo: en vivo o con botón
-const zonaModo = h('span', { class: 'modo-calculo' });
-// al final de la cabecera, a la derecha (el aviso de los controles va junto al nombre del proyecto)
-document.querySelector('.barra .zoom-ui')!.before(zonaModo);
+const zonaModo = $('ver-calculo'), zonaCalcular = $('zona-calcular');
 function dibujarModoCalculo() {
   const seg = h('div', { class: 'seg chico', role: 'group', 'aria-label': 'Modo de cálculo', 'data-globo': 'Modo de cálculo|«En vivo»: cada cambio recalcula todo y redibuja todas las vistas, como el Excel (ideal para presentar y para la sincronía con la planilla). «Con botón»: los cambios se guardan sin calcular; el cálculo, el 3D y los diagramas se actualizan con «Calcular» (o F9). Usa muchos menos recursos de la máquina.' });
   ([['vivo', 'En vivo'], ['boton', 'Con botón']] as const).forEach(([k, txt]) => {
@@ -398,18 +442,17 @@ function dibujarModoCalculo() {
     b.addEventListener('click', () => { if (estado.modo !== k) estado.cambiarModo(k); });
     seg.append(b);
   });
-  const partes: HTMLElement[] = [h('span', { class: 'nota chica' }, 'Cálculo'), seg];
+  zonaCalcular.replaceChildren();
   if (estado.modo === 'boton') {
     const bc = h('button', { type: 'button', class: 'chico' + (estado.pendiente ? ' primario' : ''), id: 'b-calcular', 'data-globo': 'Calcular (F9)|Calcula todo con los datos actuales y actualiza resultados, 3D y diagramas.' }, estado.pendiente ? `Calcular (${estado.cambiosPendientes})` : 'Calcular');
     bc.addEventListener('click', () => estado.calcularAhora());
-    partes.push(bc);
+    zonaCalcular.append(bc);
   }
   // tutorial: «En esta etapa», de dónde llega cada indicador, «Recorrer» y las explicaciones plegables. Se apaga para
   // ganar lugar cuando ya se conoce la app (se recuerda en este navegador)
-  const bt = h('button', { type: 'button', class: 'chico b-tutorial', 'aria-pressed': String(tutorialPrendido()),
-    'data-globo': 'Tutorial|Prendido: arriba de cada etapa, qué se calcula y de dónde llega cada dato, «Recorrer» las secciones y las explicaciones («Ver la explicación», «Cómo leer este gráfico»). Apagado: solo las herramientas y los resultados.' }, tutorialPrendido() ? 'Tutorial: sí' : 'Tutorial: no');
-  bt.addEventListener('click', () => { ponerTutorial(!tutorialPrendido()); dibujarModoCalculo(); });
-  zonaModo.replaceChildren(bt, ...partes);
+  const segT = h('div', { class: 'seg chico b-tutorial', role: 'group', 'aria-label': 'Tutorial', 'data-globo': 'Tutorial|Prendido: arriba de cada etapa, qué se calcula y de dónde llega cada dato, «Recorrer» las secciones y las explicaciones («Ver la explicación», «Cómo leer este gráfico»). Apagado: solo las herramientas y los resultados.' });
+  ([[true, 'Sí'], [false, 'No']] as const).forEach(([v, t]) => { const b = h('button', { type: 'button', 'aria-pressed': String(tutorialPrendido() === v) }, t); b.addEventListener('click', () => { ponerTutorial(v); dibujarModoCalculo(); }); segT.append(b); });
+  zonaModo.replaceChildren(h('div', { class: 'menu-fila' }, h('span', {}, 'Tutorial'), segT), h('div', { class: 'menu-fila' }, h('span', {}, 'Calcular'), seg));
 }
 const CLAVE_TUTORIAL = 'torre3d.tutorial';
 function tutorialPrendido(): boolean { try { return localStorage.getItem(CLAVE_TUTORIAL) !== 'no'; } catch { return true; } }
@@ -715,7 +758,7 @@ $('b-ejemplo-gherkin').addEventListener('click', () => { plantillaAbierta = null
 $('b-ejemplo-onterie').addEventListener('click', () => { plantillaAbierta = null; reemplazarConCopia(ejemploOnterie()); cerrarMenus(); mensaje('Cargado el Onterie Center: tubo de hormigón con X de paneles (etapa 08). La planta es supuesta: lo dice la etapa 08.'); });
 $('b-ejemplo-asim').addEventListener('click', () => { plantillaAbierta = null; reemplazarConCopia(ejemploAsimetrico()); cerrarMenus(); mensaje('Cargado el Anexo de la guía: T5 aislado, la planta rota. Es un ejemplo solo para la Planilla: con otro método no está dimensionado (con CIRSOC no verifican la deriva ni la armadura de T1, T3 y T6).'); });
 // proyecto nuevo: armado de la cátedra por defecto (lo que enseña la guía); los archivos viejos siguen con el que tenían
-$('b-torre-nueva').addEventListener('click', () => $('b-nuevo').click());
+$('b-torre-nueva').addEventListener('click', () => { cerrarMenus(); $('b-nuevo').click(); });
 $('b-nuevo').addEventListener('click', async () => {
   cerrarMenus();
   // documento en blanco: pisos, alturas y una losa rectangular, que se cambia en Planta → Losa → «Losa desde cero»
@@ -864,7 +907,11 @@ $('b-modelo3d').addEventListener('click', () => { cerrarMenus(); mensaje('Armand
 $('b-presentacion').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('armar la presentación')) return; mensaje('Armando la presentación…'); import('./ui/presentacion').then(m => m.descargarPresentacion()).then(n => mensaje(`Presentación del trabajo: ${n} láminas. ${AVISO_LETRA_PPTX}`)).catch(e => fallo('No se pudo armar la presentación', e)); });
 $('b-desglose-pptx').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('armar el PowerPoint')) return; mensaje('Armando el PowerPoint…'); descargarPPTX().then(n => mensaje(`Desglose en PowerPoint: ${n} diapositivas. ${AVISO_LETRA_PPTX}`)).catch(e => fallo('No se pudo armar el PowerPoint', e)); });
 $('b-recorrido').addEventListener('click', () => { cerrarMenus(); recorrido(0); });
-recorridoSiEsPrimeraVez();
+// la pantalla de inicio y, después de elegir, el recorrido guiado si es la primera vez
+const accionesInicio = { etapa: () => etapaPorId(estado.etapa).nombre, hacer: (id: string) => $(id).click(), alCerrar: () => {} };
+$('b-inicio').addEventListener('click', () => { cerrarMenus(); abrirInicio(accionesInicio); });
+inicioAlArrancar({ ...accionesInicio, alCerrar: recorridoSiEsPrimeraVez });
+montarBuscador($('b-buscar'), irA);
 $('b-planos').addEventListener('click', () => { cerrarMenus(); void import('./ui/planosDialogo').then(m => m.abrirPlanos()).catch(e => fallo('No se pudieron armar los planos', e)); });
 $('b-lamina').addEventListener('click', () => { cerrarMenus(); if (!resultadosListos('imprimir la lámina')) return; imprimirLaminas().catch(e => fallo('No se pudo armar la lámina', e)); });
 
@@ -941,23 +988,36 @@ function resultadosListos(que: string): boolean {
   return false;
 }
 // menús desplegables (tarjetas)
-function cerrarMenus() { document.querySelectorAll('.menu.abierto').forEach(m => { m.classList.remove('abierto'); (m.previousElementSibling as HTMLElement | null)?.setAttribute('aria-expanded', 'false'); }); }
-([['b-ejemplos', 'm-ejemplos'], ['b-mis', 'm-mis'], ['b-mostrar', 'm-mostrar'], ['b-exportar-menu', 'm-exportar'], ['b-zoom', 'm-zoom']] as const).forEach(([b, m]) => {
+function cerrarMenus() { document.querySelectorAll('.menu.abierto').forEach(m => m.classList.remove('abierto')); document.querySelectorAll('.barra [aria-haspopup="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')); }
+([['nombre-proyecto', 'm-torre'], ['b-ejemplos', 'm-ejemplos'], ['b-mis', 'm-mis'], ['b-mostrar', 'm-mostrar'], ['b-exportar-menu', 'm-exportar'], ['b-zoom', 'm-zoom']] as const).forEach(([b, m]) => {
   $(b).addEventListener('click', ev => { ev.stopPropagation(); if (m === 'm-mis') armarMis(); const abierto = $(m).classList.contains('abierto'); cerrarMenus(); if (!abierto) { $(m).classList.add('abierto'); $(b).setAttribute('aria-expanded', 'true'); } });
 });
 document.addEventListener('click', ev => { if (!(ev.target as Element).closest('.menu')) cerrarMenus(); });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && document.querySelector('.menu.abierto')) { cerrarMenus(); ev.stopImmediatePropagation(); } }, true);
 // aspecto: sistema, clásico o tablero oscuro
 function aplicarTema(t: string) {
+  document.querySelectorAll('#m-mostrar [data-tema]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.tema === t)));
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
   try { localStorage.setItem('torre3d.tema', t); } catch { /* sin almacenamiento */ }
   estado.avisarSeleccion();
 }
-document.querySelectorAll<HTMLButtonElement>('#m-mostrar [data-tema]').forEach(b => b.addEventListener('click', () => { aplicarTema(b.dataset.tema ?? ''); cerrarMenus(); dibujarTodo(); }));
+document.querySelectorAll<HTMLButtonElement>('#m-mostrar [data-tema]').forEach(b => b.addEventListener('click', () => { aplicarTema(b.dataset.tema ?? ''); dibujarTodo(); }));
 try { aplicarTema(localStorage.getItem('torre3d.tema') ?? ''); estado.etapa = localStorage.getItem('torre3d.etapa') ?? 'diseno'; } catch { /* sin almacenamiento */ }
 if (!todas().some(e => e.id === estado.etapa)) estado.etapa = 'diseno';
 // el zoom propio de la app (zoomUI.ts): la pastilla de la cabecera con su lista, y Alt + «+» / «−» / 0
 montarZoomUI($('b-zoom') as HTMLButtonElement, $('b-zoom-valor'), $('m-zoom'), () => cerrarMenus());
+// «Ver»: dónde van las herramientas de Diseño (distribucion.ts)
+function pintarDistribucion() {
+  $('ver-distribucion').replaceChildren(...DISTRIBUCIONES.map(d => {
+    const b = h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(distribucion() === d.id), 'data-dist': d.id }, miniDistribucion(d.id), h('span', {}, d.nombre, h('span', { class: 'pista' }, d.que)));
+    b.addEventListener('click', () => { ponerDistribucion(d.id); if (estado.etapa !== 'diseno') mensaje(`Herramientas de Diseño: ${d.nombre}.`); });
+    return b;
+  }), (() => { const b = h('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(botonesGrandes()) }, h('span', { class: 'mini-dist tilde' }, botonesGrandes() ? '✓' : ''), h('span', {}, 'Botones más grandes', h('span', { class: 'pista' }, 'De 44 px: para el lápiz o el dedo'))); b.addEventListener('click', () => { ponerBotonesGrandes(!botonesGrandes()); pintarDistribucion(); }); return b; })());
+}
+pintarDistribucion(); document.addEventListener('torre:distribucion', pintarDistribucion);
+// un grupo abierto por vez en los menús
+document.querySelectorAll<HTMLDetailsElement>('.menu-grupo').forEach(d => d.addEventListener('toggle', () => { if (d.open) d.parentElement!.querySelectorAll<HTMLDetailsElement>('.menu-grupo[open]').forEach(o => { if (o !== d) o.open = false; }); }));
+document.querySelector('label[for="b-abrir"]')!.addEventListener('keydown', ev => { if (['Enter', ' '].includes((ev as KeyboardEvent).key)) { ev.preventDefault(); $('b-abrir').click(); } });
 // teclas Alt+1…9: etapas
 document.addEventListener('keydown', ev => {
   if (!ev.altKey || ev.ctrlKey || ev.metaKey) return;
@@ -966,13 +1026,12 @@ document.addEventListener('keydown', ev => {
 });
 // modo presentación: todas las etapas menos la ayuda, en el orden del riel
 const presentacion = montarPresentacion({ etapas: () => todas().filter(e => e.id !== 'ayuda'), actual: () => estado.etapa, irA, redibujar: () => dibujarTodo() });
-$('b-presentar').addEventListener('click', () => presentacion.alternar());
 $('b-presentar-menu').addEventListener('click', () => { cerrarMenus(); presentacion.alternar(); });
 // modo práctica «Predecí antes de ver»
 { const b = $('b-predecir'), pintar = () => { b.setAttribute('aria-pressed', String(predecirActivo())); b.firstChild!.textContent = predecirActivo() ? 'Predecí antes de ver: prendido' : 'Predecí antes de ver'; };
   pintar(); b.addEventListener('click', () => { cerrarMenus(); ponerPredecir(!predecirActivo()); pintar(); mensaje(predecirActivo() ? 'Modo práctica: en Fuerzas, Rigidez y Rototraslación, la app te pide una estimación antes de mostrar el resultado.' : 'Modo práctica apagado.'); dibujarCentro(); }); }
-$('b-exportar').addEventListener('click', () => { void exportar(); });
-$<HTMLInputElement>('b-abrir').addEventListener('change', e => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) void abrir(f); (e.target as HTMLInputElement).value = ''; });
+$('b-exportar').addEventListener('click', () => { cerrarMenus(); void exportar(); });
+$<HTMLInputElement>('b-abrir').addEventListener('change', e => { const f = (e.target as HTMLInputElement).files?.[0]; cerrarMenus(); if (f) void abrir(f); (e.target as HTMLInputElement).value = ''; });
 
 estado.suscribir(() => dibujarTodo(true));
 estado.suscribirSeleccion(() => { if (etapaPorId(estado.etapa).centro !== 'planta') dibujarCentro(); });

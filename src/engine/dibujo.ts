@@ -77,9 +77,10 @@ export function puntosDeMuros(muros: Muro[]): PuntoRef[] {
  * o se alinea en x y/o en y con alguno de esos puntos (guías de puntos; si hay alineación en los dos sentidos, va al
  * cruce). Si no, a la grilla. El rótulo dice qué pasó: «medio de M3», «alineado con extremo de M2».
  * @param soloEje si se dibuja a 90°, solo se ajusta esa coordenada (la otra la fija el tramo)
+ * @param ofrece qué puntos se ofrecen, por su rótulo (los imanes que el usuario apagó no están)
  */
-export function inferir(q: Punto, muros: Muro[], tol: number, extra: PuntoRef[] = [], soloEje?: 'x' | 'y'): Inferencia {
-  const refs = [...extra, ...puntosDeMuros(muros)];
+export function inferir(q: Punto, muros: Muro[], tol: number, extra: PuntoRef[] = [], soloEje?: 'x' | 'y', ofrece: (rotulo: string) => boolean = () => true): Inferencia {
+  const refs = [...extra, ...puntosDeMuros(muros)].filter(r => ofrece(r.rotulo));
   if (!soloEje) {
     let mejor: PuntoRef | null = null, dmin = tol;
     refs.forEach(r => { const d = Math.hypot(r.p.x - q.x, r.p.y - q.y); if (d <= dmin) { dmin = d; mejor = r; } });
@@ -246,9 +247,10 @@ export function nodosMuro(m: Muro): (Punto & { t: TipoNodoMuro })[] {
  * Imán para arrastrar desde un nodo: primero un nodo de otro elemento (esquina, medio o centro), después un punto
  * sobre una cara de otro elemento (para apoyarlo contra un muro); si no hay nada cerca, la grilla de 5 cm.
  */
-export function imanarNodo(p: Punto, muros: Muro[], tol: number): { p: Punto; a: TipoNodoMuro | 'cara' | 'grilla'; id?: string } {
+export function imanarNodo(p: Punto, muros: Muro[], tol: number, ofrece: (t: TipoNodoMuro) => boolean = () => true): { p: Punto; a: TipoNodoMuro | 'cara' | 'grilla'; id?: string } {
   let mejor: { p: Punto; d: number; id: string; t: TipoNodoMuro } | null = null;
   for (const m of muros) for (const n of nodosMuro(m)) {
+    if (!ofrece(n.t)) continue;
     const d = Math.hypot(n.x - p.x, n.y - p.y);
     if (d <= tol && (!mejor || d < mejor.d - 1e-9 || (Math.abs(d - mejor.d) < 1e-9 && n.t === 'esquina'))) mejor = { p: n, d, id: m.id, t: n.t };
   }

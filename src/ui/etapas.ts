@@ -6,6 +6,7 @@
 import { centroAgrandado } from './divisores';
 import { etapaDeGrupo, irAEtapa } from './hilo';
 import { faltanMuros } from './sinMuros';
+import type { DatosRespuesta } from './respuesta';
 import { centroTunel, panelTunel } from './tunel2d';
 
 import { describirConfig } from '../engine/metodos/tipos';
@@ -20,6 +21,7 @@ import { dibujoRototraslacion, type DatosRotoPlano, type ElementoPlano, type Pas
 import { rototraslacionAnimada } from './rotoAnimada';
 import { centroCorte } from './corte';
 import { centroPerfil, panelPerfil } from './perfilEditor';
+import { NOMBRES_PASOS, pasoDiseno, vistaPaso } from './pasosDiseno';
 import { centroEcuaciones, panelEcuaciones, METODOS_ECUACIONES } from './ecuaciones/vista';
 import { esPerfilVariable } from '../engine/perfilTorre';
 import { protocoloDelCalculo } from '../engine/perfilVariable';
@@ -96,6 +98,19 @@ export function respuestasPredecir(): { dir: 'A' | 'B'; W: number; hw: number; M
     const dp = datosRotoPlano(d);
     const piezas = dp.paralelos.map(e => ({ nombre: e.nombre, pct: dp.Q > 0 ? (e.total / dp.Q) * 100 : 0 }));
     return { dir: d.dir, W: d.W, hw: d.hw, Mv: d.Mv, dTop: def.dTop, limite: def.limite, sinRigidez: deformadaAbsurda(def), piezas };
+  } catch { return null; }
+}
+/** los números de la tarjeta «primero la respuesta» (respuesta.ts): los mismos que muestra cada etapa. null si no se pueden calcular */
+export function datosRespuesta(): DatosRespuesta | null {
+  if (faltanMuros() || !estado.calculo.controles) return null;
+  try {
+    const d = datos(), sobre = d.alt.filter(x => x.z > 0), az = sobre.reduce((m, x) => (x.z > m.z ? x : m), sobre[0]), r = respuestasPredecir(), rg = rigidez(d.R, d.p.hormigon || 'H30').find(x => x.dir === d.dir)!;
+    const dp = datosRotoPlano(d), hayExo = !!d.p.exo;
+    let pct = NaN; if (hayExo) { try { pct = (datosExo(d.dir)?.r.fraccionExo ?? NaN) * 100; } catch { /* el exo no se pudo calcular: lo dice su etapa */ } }
+    let tensiones: DatosRespuesta['tensiones'] = null; if (!usaCirsoc201()) { try { tensiones = verifs().map(x => ({ nombre: x.nombre, traccion: x.traccion, compresion: x.compresion, verifica: x.verifica })); } catch { tensiones = []; } }
+    return { dir: d.dir, metodo: estado.config.metodo, controles: estado.calculo.controles, W: d.W, Mv: d.Mv, hw: d.hw, pBarlo: az?.pBarlo ?? NaN, pSota: az?.pSota ?? NaN,
+      dTop: r?.dTop ?? NaN, limite: r?.limite ?? NaN, absurda: r?.sinRigidez ?? true, SJ: rg.J, Jmin: rg.minimos.h500, e: Math.abs(dp.Xr), Mt: Math.abs(dp.Mt), piezas: r?.piezas ?? [],
+      tensiones, adm: TENSION_ADM(d.p.hormigon || 'H30'), exo: hayExo ? { pct } : null };
   } catch { return null; }
 }
 /**
@@ -229,20 +244,23 @@ function selectorNivel(alt: PuntoAltura[], clave: string): H {
 
 // ------------------------------------------------------------------ 01 Diseño
 const diseno: Etapa = {
-  id: 'diseno', nro: '01', nombre: 'Diseño', rol: '--r-diseno', sub: ['Proyecto', 'Niveles', 'Perfil', 'Muros', 'Piezas'],
+  id: 'diseno', nro: '01', nombre: 'Diseño', rol: '--r-diseno', sub: NOMBRES_PASOS,
   icono: '<rect x="4" y="4" width="18" height="16" rx="2"/><path d="M4 12h9M13 4v16"/>',
   globo: 'Diseño|Los datos de la torre: niveles, muros y piezas. Cada muro va en una pieza por dirección; la app arma con ellas los perfiles de las hojas J.',
-  panel(c, sub) {
-    recuadroJ(c);
-    if (sub === 'Niveles') panelNiveles(c);
-    else if (sub === 'Perfil') panelPerfil(c);
-    else if (sub === 'Muros') panelMuros(c);
-    else if (sub === 'Piezas') panelPiezas(c);
-    else panelProyecto(c);
+  // siete pasos, los mismos que las pestañas de la planta (pasosDiseno.ts); lo que cada herramienta pregunta va en su
+  // ficha, arriba del panel. La J de la planta, primero donde se la está mirando (muros) y al final en los demás
+  panel(c) {
+    const paso = pasoDiseno(), jArriba = paso === 'estructura' || paso === 'verificar';
+    if (jArriba) recuadroJ(c);
+    if (paso === 'pisos') { panelProyecto(c); panelNiveles(c); }
+    else if (paso === 'forma') panelPerfil(c);
+    else if (paso === 'estructura') { panelMuros(c); panelPiezas(c); }
+    else if (paso === 'verificar') panelAvisos(c);
+    if (!jArriba) recuadroJ(c);
   },
-  // en «Niveles», el corte: desde dónde hasta dónde llega cada muro (se edita arrastrando)
-  get centro() { return estado.sub.diseno === 'Niveles' ? (c: H, tam: Tam) => centroCorte(c, tam) : estado.sub.diseno === 'Perfil' ? (c: H, tam: Tam) => centroPerfil(c, tam) : 'planta' as const; },
-  nombreCentro: () => (estado.sub.diseno === 'Niveles' ? 'Corte · altura de cada muro' : estado.sub.diseno === 'Perfil' ? 'Perfil de la torre · los dos alzados' : 'Planta'),
+  // en «Pisos», el corte: desde dónde hasta dónde llega cada muro (se edita arrastrando); en «Forma en altura», los alzados
+  get centro() { const v = vistaPaso(); return v === 'corte' ? (c: H, tam: Tam) => centroCorte(c, tam) : v === 'alzados' ? (c: H, tam: Tam) => centroPerfil(c, tam) : 'planta' as const; },
+  nombreCentro: () => ({ planta: 'Planta', corte: 'Corte · altura de cada muro', alzados: 'Perfil de la torre · los dos alzados' })[vistaPaso()],
   estado() {
     const { asig, error } = estado.calculo;
     if (error) return 'no verifica';

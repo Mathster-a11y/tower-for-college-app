@@ -246,14 +246,14 @@ export function montarCurva(api: ApiCurva) {
 
   // ---------------------------------------------------------------- carta
   const panel = document.createElement('div'); panel.className = 'calco-panel colocar-panel contorno-panel curva-panel'; panel.hidden = true;
-  (svg.parentElement ?? api.dock).appendChild(panel);
+  api.dock.appendChild(panel);
   const mk = <K extends keyof HTMLElementTagNameMap>(t: K, txt = '', cls = '') => { const e = document.createElement(t); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; };
   const boton = (t: string, titulo: string, f: () => void, primario = false) => { const b = mk('button', t); b.type = 'button'; b.title = titulo; if (primario) b.classList.add('primario'); b.addEventListener('click', f); return b; };
   const fila = (...h: (Node | string)[]) => { const d = mk('div', '', 'col-fila'); d.append(...h); return d; };
   const seg = (etq: string, ops: [string, string, string][], val: string, f: (x: string) => void) => { const d = mk('div', '', 'seg chico'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', etq); ops.forEach(([k, t, a]) => { const b = boton(t, a, () => f(k)); b.setAttribute('aria-pressed', String(k === val)); d.append(b); }); return d; };
   const campoN = (etq: string, val: number, f: (x: number) => void, unidad = 'm') => { const l = mk('label', '', 'col-campo'); const i = mk('input'); i.type = 'text'; i.inputMode = 'decimal'; i.value = String(+val.toFixed(3)).replace('.', ','); i.style.width = '56px'; i.setAttribute('aria-label', etq); i.addEventListener('change', () => { const x = num(i.value); if (isFinite(x)) f(x); else i.value = String(val).replace('.', ','); }); l.append(etq, i, unidad); return l; };
   const tilde = (etq: string, val: boolean, f: (x: boolean) => void, titulo = '') => { const l = mk('label', '', 'col-campo'); l.title = titulo; const i = mk('input'); i.type = 'checkbox'; i.checked = val; i.addEventListener('change', () => f(i.checked)); l.append(i, etq); return l; };
-  const instr = () => (!ps.length ? 'Tocá el borde, punto por punto: la curva pasa por todos.'
+  const instr = () => (!ps.length ? 'Tocá punto por punto; la curva pasa por todos.'
     : cerrado ? 'Tocá un punto: curva ↔ vértice. Tocá la línea (o el lugar por donde tendría que pasar): agrega un punto. Arrastrá para corregir.'
       : ps.length < 3 ? 'Seguí tocando el borde. Un toque en un punto lo cambia entre curva y vértice.'
         : 'Seguí, o tocá el primer punto para cerrar. Un toque en un punto lo cambia entre curva y vértice.');

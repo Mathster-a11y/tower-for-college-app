@@ -102,7 +102,7 @@ export function montarCartas(cont: HTMLElement, dock: HTMLElement): Cartas {
     ab.title = abajo ? 'Volver las cartas a la planta' : 'Llevar todas las cartas debajo del 3D (panel derecho): la planta queda libre';
     ab.setAttribute('aria-label', ab.title); ab.setAttribute('aria-pressed', String(abajo));
   };
-  const todas = () => [...document.querySelectorAll<HTMLElement>('.calco-panel')].filter(e => cont.contains(e) || e.parentElement?.id === 'cartas-derecha');
+  const todas = () => [...document.querySelectorAll<HTMLElement>('.calco-panel')].filter(e => cont.contains(e) || dock.contains(e) || e.parentElement?.id === 'cartas-derecha');
   const repasar = () => todas().forEach(e => { preparar(e); ubicar(e); });
   const ponerAbajo = (v: boolean) => {
     abajo = v; guardar(CLAVE_ABAJO, v ? '1' : '0');
@@ -118,7 +118,7 @@ export function montarCartas(cont: HTMLElement, dock: HTMLElement): Cartas {
     const t = ev.target as HTMLElement;
     if (t.tagName !== 'B') return;
     const e = t.parentElement;
-    if (!e || !esCarta(e) || t !== e.querySelector(':scope > b') || !(cont.contains(e) || e.parentElement?.id === 'cartas-derecha')) return;
+    if (!e || !esCarta(e) || t !== e.querySelector(':scope > b') || !(cont.contains(e) || dock.contains(e) || e.parentElement?.id === 'cartas-derecha')) return;
     plegar(e);
   });
   // las cartas que se agregan después (el contorno, la de colocar…) también

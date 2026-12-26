@@ -6,6 +6,7 @@ import { conEspesor } from '../engine/juntas';
 import { dibujoPerfil } from './perfil';
 import { AUTOR, ANIO, HASTA, LICENCIA_NOMBRE, LICENCIA_URL, vigente } from '../autoria';
 import { estado, fmt, COLORES } from './estado';
+import { irPaso, ponerVistaPaso } from './pasosDiseno';
 import { confirmar, tarjeta } from './tarjeta';
 import { aplicarRenumerar, planRenumerar, textoPlan } from '../engine/renumerar';
 import { NOMBRE_CLASE, tipoDe, type ClasePieza, type Muro, type Nivel, type RolMolde, type TipoElemento } from '../engine/modelo';
@@ -180,7 +181,7 @@ export function cuerpoLosas(alCambiar?: () => void): H {
   const numero = (etq: string, val: number, ayuda: string, al: (x: number) => void, min = 0.01) => {
     const l = h('label', { title: ayuda }, `${etq} `);
     const i = h('input', { type: 'text', inputmode: 'decimal', class: 'n', value: String(val).replace('.', ',') }) as HTMLInputElement;
-    i.addEventListener('change', () => { const x = num(i.value); if (x !== null && x >= min) al(x); else i.value = String(val).replace('.', ','); });
+    i.addEventListener('change', () => { const x = num(i.value); if (x !== null && x >= min && x <= 2.9) al(x); else i.value = String(val).replace('.', ','); });
     l.append(i); return l;
   };
   const lista = <T extends string>(val: T, ops: [T, string][], ayuda: string, al: (x: T) => void) => {
@@ -418,8 +419,8 @@ export function panelMuros(c: H) {
   const p = estado.proyecto;
   // la altura de cada muro también se edita en el corte (Diseño → Niveles), arrastrando sus puntas
   const irCorte = h('button', { type: 'button', class: 'mini enlace-corte' }, 'Ver el corte');
-  irCorte.title = 'Diseño → Niveles: cada muro como una barra entre los niveles; se arrastran sus puntas';
-  irCorte.addEventListener('click', () => { estado.sub.diseno = 'Niveles'; estado.avisarPanel(); });
+  irCorte.title = 'Diseño → Pisos: cada muro como una barra entre los niveles; se arrastran sus puntas';
+  irCorte.addEventListener('click', () => { irPaso('pisos'); ponerVistaPaso('corte'); });
   c.append(h('p', { class: 'nota chica' }, '«Desde» y «Hasta» de cada muro también se ven y se cambian en el corte. ', irCorte));
   const acc = h('div', { class: 'fila-acciones' });
   const nuevo = h('button', { type: 'button' }, 'Nuevo muro');

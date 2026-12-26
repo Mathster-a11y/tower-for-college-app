@@ -113,9 +113,9 @@ export function proyectar(q: Punto, g: Guia): Punto {
 export const distGuia = (q: Punto, g: Guia) => { const p = proyectar(q, g); return Math.hypot(p.x - q.x, p.y - q.y); };
 
 /** imán de las guías: primero los puntos notables, después cualquier punto sobre la guía más cercana */
-export function imanGuias(q: Punto, gs: Guia[], tol: number): { p: Punto; t: string; punto: boolean } | null {
+export function imanGuias(q: Punto, gs: Guia[], tol: number, ofrece: (t: string) => boolean = () => true): { p: Punto; t: string; punto: boolean } | null {
   if (!gs.length) return null;
-  const pn = puntosNotables(gs).map(x => ({ ...x, d: Math.hypot(x.p.x - q.x, x.p.y - q.y) })).filter(x => x.d <= tol * 1.4).sort((a, b) => a.d - b.d)[0];
+  const pn = puntosNotables(gs).map(x => ({ ...x, d: Math.hypot(x.p.x - q.x, x.p.y - q.y) })).filter(x => x.d <= tol * 1.4 && ofrece(x.t)).sort((a, b) => a.d - b.d)[0];
   if (pn) return { p: { x: r4(pn.p.x), y: r4(pn.p.y) }, t: pn.t, punto: true };
   const g = gs.map(g => ({ g, d: distGuia(q, g) })).filter(x => x.d <= tol).sort((a, b) => a.d - b.d)[0];
   if (!g) return null;

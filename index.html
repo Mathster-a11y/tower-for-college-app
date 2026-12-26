@@ -32,16 +32,18 @@
     <noscript><br><br><b>Este visor tiene JavaScript desactivado.</b> Abrí torre3d.html con Chrome (menú ⋮ → Descargas) o entrá a mathster-a11y.github.io/tower-for-college-app.</noscript>
   </div>
   <header class="barra" role="toolbar" aria-label="Herramientas">
-    <span class="marca">TORRE</span>
-    <span class="proyecto" id="nombre-proyecto"></span>
-    <span class="chip-estado" id="estado-calculo">Calculado</span>
-    <span class="salto" aria-hidden="true"></span>
-    <span class="sep primera"></span>
-    <div class="grupo">
-      <button type="button" id="b-torre-nueva" title="Proyecto nuevo, en blanco: pedís la cantidad de pisos y su altura; la losa y los muros se dibujan desde cero">+&nbsp;<span class="largo">Torre&nbsp;</span>nueva</button>
-      <div class="menu-cont">
-        <button type="button" id="b-ejemplos" aria-haspopup="true" aria-expanded="false">Ejemplos</button>
-        <div class="menu" id="m-ejemplos" role="menu">
+    <button type="button" class="marca" id="b-inicio" title="Pantalla de inicio">TORRE</button>
+    <div class="menu-cont">
+      <button type="button" class="proyecto" id="nombre-proyecto" aria-haspopup="true" aria-expanded="false"></button>
+      <div class="menu" id="m-torre" role="menu" aria-label="Torre">
+        <button type="button" id="b-torre-nueva" role="menuitem">Torre nueva…<span class="pista">En blanco: pedís los pisos y su altura; la losa y los muros se dibujan</span></button>
+        <label class="boton" for="b-abrir" role="menuitem" tabindex="0">Abrir o importar…<span class="pista">Proyecto (.json), planilla del curso, tabla de niveles y muros o líneas de AutoCAD</span><input type="file" id="b-abrir" accept=".xlsx,.json,.csv,.tsv,.txt" hidden /></label>
+        <button type="button" id="b-mis" role="menuitem">Mis proyectos…<span class="pista">Las versiones guardadas en este navegador</span></button>
+        <button type="button" id="b-ejemplos" role="menuitem">Ejemplos resueltos…<span class="pista">Torres conocidas y las de la guía, listas para mirar</span></button>
+        <hr>
+        <button type="button" id="b-guardar" role="menuitem">Guardar proyecto (.json)<span class="pista">Para seguir en otra computadora</span></button>
+      </div>
+      <div class="menu" id="m-ejemplos" role="menu">
           <button type="button" id="b-nuevo" role="menuitem">Proyecto nuevo, en blanco<span class="pista">Pedís la cantidad de pisos y su altura; la losa y los muros se dibujan desde cero</span></button>
           <hr>
           <button type="button" id="b-ejemplo" role="menuitem">Ejemplo de la guía 2024<span class="pista">Neuquén · 20 pisos · planta 20 × 16 m · para Planilla y Guía (con CIRSOC, la deriva de un piso no verifica)</span></button>
@@ -58,62 +60,64 @@
           <hr><span class="menu-titulo">Torres de prueba (todas verifican)</span>
           <div id="torres-prueba"></div>
         </div>
-      </div>
-      <div class="menu-cont">
-        <button type="button" id="b-mis" aria-haspopup="true" aria-expanded="false" title="Versiones del proyecto guardadas en este navegador">Mis proyectos</button>
-        <div class="menu menu-mis" id="m-mis" role="menu"></div>
-      </div>
-      <label class="boton" for="b-abrir" title="Proyecto (.json), planilla del curso, tabla de niveles y muros o líneas de AutoCAD (.xlsx, .csv)">Abrir<span class="largo">&nbsp;/ importar</span>…<input type="file" id="b-abrir" accept=".xlsx,.json,.csv,.tsv,.txt" hidden /></label>
+      <div class="menu menu-mis" id="m-mis" role="menu"></div>
     </div>
-    <span class="sep"></span>
+    <button type="button" class="chip-estado" id="estado-calculo">Calculado</button>
+    <span class="espacio"></span>
+    <button type="button" class="b-buscar" id="b-buscar" title="Buscar una herramienta, un resultado o qué quiere decir algo (Ctrl + K)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg><span>Buscar</span><kbd>Ctrl + K</kbd></button>
     <div class="grupo">
       <button type="button" class="glifo" id="b-deshacer" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">↶</button>
       <button type="button" class="glifo" id="b-rehacer" title="Rehacer (Ctrl+Y)" aria-label="Rehacer">↷</button>
-      <button type="button" class="glifo" id="b-presentar" title="Modo presentación: pantalla completa con el dibujo de cada etapa; las flechas (o Av Pág / Re Pág del control remoto) pasan de etapa y Esc vuelve" aria-label="Modo presentación">⛶</button>
     </div>
-    <span class="sep"></span>
-    <div class="grupo">
-      <div class="menu-cont">
-        <button type="button" id="b-mostrar" aria-haspopup="true" aria-expanded="false">Mostrar</button>
-        <div class="menu" id="m-mostrar" role="menu">
-          <button type="button" data-tema="" role="menuitem">Aspecto del sistema<span class="pista">Claro u oscuro, según la computadora</span></button>
-          <button type="button" data-tema="light" role="menuitem">Clásico (claro)</button>
-          <button type="button" data-tema="dark" role="menuitem">Tablero de dibujo (oscuro)</button>
-          <hr />
-          <button type="button" id="b-predecir" role="menuitem" aria-pressed="false">Predecí antes de ver<span class="pista">Práctica: en Fuerzas, Rigidez y Rototraslación, primero estimás (el momento, la flecha, qué pieza toma más) y después ves el resultado</span></button>
-          <button type="button" id="b-presentar-menu" role="menuitem">Modo presentación<span class="pista">Pantalla completa con el dibujo de cada etapa; ← → o el control remoto pasan de etapa; Esc vuelve</span></button>
-          <button type="button" id="b-recorrido" role="menuitem">Recorrido guiado<span class="pista">Qué hay en cada parte de la pantalla</span></button>
-        </div>
+    <span id="zona-calcular"></span>
+    <div class="menu-cont">
+      <button type="button" id="b-mostrar" aria-haspopup="true" aria-expanded="false">Ver</button>
+      <div class="menu menu-der" id="m-mostrar" role="menu">
+        <span class="menu-titulo">Herramientas de Diseño</span>
+        <div id="ver-distribucion" class="ver-dist" role="group" aria-label="Dónde van las herramientas"></div>
+        <hr>
+        <details class="menu-grupo"><summary>Capas del 3D<span class="pista">Qué se ve en la axonometría</span></summary><div class="capas" id="capas-ver"></div></details>
+        <div class="menu-fila"><span>Tema</span><div class="seg chico" role="group" aria-label="Tema"><button type="button" data-tema="" title="Claro u oscuro, según la computadora">Sistema</button><button type="button" data-tema="light">Claro</button><button type="button" data-tema="dark">Oscuro</button></div></div>
+        <div id="ver-calculo"></div>
+        <hr>
+        <button type="button" id="b-presentar-menu" role="menuitem">Modo presentación<span class="pista">Pantalla completa con el dibujo de cada etapa; ← → o el control remoto pasan de etapa; Esc vuelve</span></button>
+        <button type="button" id="b-predecir" role="menuitem" aria-pressed="false">Predecí antes de ver<span class="pista">Práctica: en Fuerzas, Rigidez y Rototraslación, primero estimás (el momento, la flecha, qué pieza toma más) y después ves el resultado</span></button>
+        <button type="button" id="b-recorrido" role="menuitem">Recorrido guiado<span class="pista">Qué hay en cada parte de la pantalla</span></button>
+        <button type="button" id="b-informe-lentitud" role="menuitem">Informe de lentitud<span class="pista">Si la app se traba: copia qué tardó y cuánto en esta computadora, para mandarlo y encontrar la causa</span></button>
       </div>
-      <div class="menu-cont">
-        <button type="button" id="b-exportar-menu" aria-haspopup="true" aria-expanded="false">Exportar</button>
-        <div class="menu" id="m-exportar" role="menu">
-          <button type="button" id="b-vista-planilla" role="menuitem">Vista previa de la planilla ↗<span class="pista">En una ventana aparte (se puede llevar a otra pantalla): la planilla que se exporta, con las fórmulas calculadas; se actualiza sola mientras editás</span></button>
-          <button type="button" id="b-guardar" role="menuitem">Guardar proyecto (.json)<span class="pista">Para seguir en otra computadora</span></button>
-          <button type="button" id="b-informe-lentitud" role="menuitem">Informe de lentitud<span class="pista">Si la app se traba: copia qué tardó y cuánto en esta computadora, para mandarlo y encontrar la causa</span></button>
-          <button type="button" id="b-libro-guia" role="menuitem">Planilla de la guía (.xlsx)<span class="pista">Calculadora paso a paso de la guía 2024: se cargan los datos una vez y calcula sola, con gráficos (no necesita la app)</span></button>
-          <button type="button" id="b-libro-renovada" role="menuitem">Planilla renovada CIRSOC (.xlsx)<span class="pista">Calculadora con el CIRSOC 102-25, 101-25 y 201: simple o completa (con los diagramas N-M); funciona sola</span></button>
-          <button type="button" id="b-reporte-fem" role="menuitem">Reporte FEM (.xlsx)<span class="pista">Los números del modelo (modos, viento, desplazamientos, esfuerzos, deriva, hormigón) con sus diagramas</span></button>
-          <button type="button" id="b-comparacion" role="menuitem">Comparación de métodos (.xlsx)<span class="pista">Los cuatro métodos con la misma torre, capa por capa, con las diferencias y gráficos</span></button>
-          <button type="button" id="b-libros-zip" role="menuitem">Todos los libros (.zip)<span class="pista">Los de los cuatro métodos y la comparación, con la misma torre, en un solo archivo</span></button>
-          <button type="button" id="b-tabla" role="menuitem">Tabla de niveles y muros (.xlsx)<span class="pista">Sirve de plantilla para llenar en Excel</span></button>
-          <button type="button" id="b-planos" role="menuitem">Planos de arquitectura (PDF y DXF)<span class="pista">Plantas, cortes, vistas, quinta fachada y cimientos en láminas IRAM a escala, o en DXF para AutoCAD</span></button>
-          <button type="button" id="b-lamina" role="menuitem">Lámina de entrega A3<span class="pista">Una hoja apaisada por viento, con rótulo, para imprimir o guardar como PDF</span></button>
-          <button type="button" id="b-desglose" role="menuitem">Desglose por hoja (PDF)<span class="pista">Cálculo analítico paso por paso al lado del Excel, hoja por hoja</span></button>
-          <button type="button" id="b-presentacion" role="menuitem">Presentación del trabajo (PowerPoint)<span class="pista">Para exponer: la carta C de portada, la lámina A, la estabilidad, la rigidez, las verificaciones, el exo y los videos del túnel, con notas para el que habla</span></button>
-          <button type="button" id="b-desglose-pptx" role="menuitem">Desglose por hoja (PowerPoint)<span class="pista">Lo mismo en diapositivas (.pptx) para presentar</span></button>
-          <button type="button" id="b-pynite" role="menuitem">Contraste con Pynite (.py)<span class="pista">Un programa en Python que resuelve tu torre con Pynite (otro programa de elementos finitos, código abierto) y lo compara con la app: reparto del corte y flecha. Se corre en Google Colab</span></button>
-          <button type="button" id="b-modelo-skp" role="menuitem">Modelo 3D para SketchUp (.skp)<span class="pista">Un archivo de SketchUp que se abre con doble clic (SketchUp 2017 o más nuevo, también el de la web): cada elemento es un grupo con su nombre, en la etiqueta de su capa, con su color, en metros</span></button>
-          <button type="button" id="b-modelo3d" role="menuitem">Modelo 3D para Rhino y SketchUp (.zip)<span class="pista">Lo que se ve en la axonometría (losas, muros, fachada, exo) en .obj (Rhino, Blender), .dae y .skp (SketchUp), por capas y en metros, para hacer renders</span></button>
-          <button type="button" id="b-carta-pdf" role="menuitem">Carta PDF<span class="pista">Solo la carta de la torre: axonometría, M N y Q, vuelco y ficha, de los dos vientos (8 hojas A4 apaisadas)</span></button>
-          <button type="button" id="b-informe" role="menuitem">Informe para imprimir o PDF<span class="pista">Datos, cartas de los dos vientos, rototraslación y controles</span></button>
-          <button type="button" id="b-informe-analitico" role="menuitem">Informe analítico CIRSOC (PDF)<span class="pista">Todas las cuentas del método CIRSOC sustitución por sustitución (viento, cargas, vuelco, suelo, deriva, reparto, exo y tabiques), cada una comparada con la app, y el margen de capacidad: cuánto más viento soporta la torre</span></button>
-          <button type="button" id="b-sheets" role="menuitem">Sincronizar con Google Sheets…<span class="pista" id="b-sheets-pista">Editar el edificio desde la planilla o desde la app</span></button>
-        </div>
-      </div>
-      <button type="button" class="primario" id="b-exportar">Escribir planilla<span class="largo">&nbsp;.xlsx</span></button>
     </div>
-    <span class="espacio"></span>
+    <div class="menu-cont">
+      <button type="button" class="primario" id="b-exportar-menu" aria-haspopup="true" aria-expanded="false">Exportar</button>
+      <div class="menu menu-der" id="m-exportar" role="menu">
+        <button type="button" id="b-exportar" role="menuitem"><b>Escribir la planilla</b><span class="pista">La del curso (.xlsx), con tus datos, lista para abrir en Excel</span></button>
+        <button type="button" id="b-vista-planilla" role="menuitem">Vista previa de la planilla ↗<span class="pista">En una ventana aparte (se puede llevar a otra pantalla): la planilla que se exporta, con las fórmulas calculadas; se actualiza sola mientras editás</span></button>
+        <hr>
+        <details class="menu-grupo"><summary>Excel<span class="pista">Guía, CIRSOC, FEM, comparación de métodos y tablas</span></summary>
+            <button type="button" id="b-libro-guia" role="menuitem">Planilla de la guía (.xlsx)<span class="pista">Calculadora paso a paso de la guía 2024: se cargan los datos una vez y calcula sola, con gráficos (no necesita la app)</span></button>
+            <button type="button" id="b-libro-renovada" role="menuitem">Planilla renovada CIRSOC (.xlsx)<span class="pista">Calculadora con el CIRSOC 102-25, 101-25 y 201: simple o completa (con los diagramas N-M); funciona sola</span></button>
+            <button type="button" id="b-reporte-fem" role="menuitem">Reporte FEM (.xlsx)<span class="pista">Los números del modelo (modos, viento, desplazamientos, esfuerzos, deriva, hormigón) con sus diagramas</span></button>
+            <button type="button" id="b-comparacion" role="menuitem">Comparación de métodos (.xlsx)<span class="pista">Los cuatro métodos con la misma torre, capa por capa, con las diferencias y gráficos</span></button>
+            <button type="button" id="b-libros-zip" role="menuitem">Todos los libros (.zip)<span class="pista">Los de los cuatro métodos y la comparación, con la misma torre, en un solo archivo</span></button>
+            <button type="button" id="b-tabla" role="menuitem">Tabla de niveles y muros (.xlsx)<span class="pista">Sirve de plantilla para llenar en Excel</span></button>
+            <button type="button" id="b-sheets" role="menuitem">Sincronizar con Google Sheets…<span class="pista" id="b-sheets-pista">Editar el edificio desde la planilla o desde la app</span></button>
+          </details>
+        <details class="menu-grupo"><summary>Informes y presentación<span class="pista">Lámina, carta, informes en PDF y PowerPoint</span></summary>
+            <button type="button" id="b-lamina" role="menuitem">Lámina de entrega A3<span class="pista">Una hoja apaisada por viento, con rótulo, para imprimir o guardar como PDF</span></button>
+            <button type="button" id="b-carta-pdf" role="menuitem">Carta PDF<span class="pista">Solo la carta de la torre: axonometría, M N y Q, vuelco y ficha, de los dos vientos (8 hojas A4 apaisadas)</span></button>
+            <button type="button" id="b-informe" role="menuitem">Informe para imprimir o PDF<span class="pista">Datos, cartas de los dos vientos, rototraslación y controles</span></button>
+            <button type="button" id="b-informe-analitico" role="menuitem">Informe analítico CIRSOC (PDF)<span class="pista">Todas las cuentas del método CIRSOC sustitución por sustitución (viento, cargas, vuelco, suelo, deriva, reparto, exo y tabiques), cada una comparada con la app, y el margen de capacidad: cuánto más viento soporta la torre</span></button>
+            <button type="button" id="b-desglose" role="menuitem">Desglose por hoja (PDF)<span class="pista">Cálculo analítico paso por paso al lado del Excel, hoja por hoja</span></button>
+            <button type="button" id="b-presentacion" role="menuitem">Presentación del trabajo (PowerPoint)<span class="pista">Para exponer: la carta C de portada, la lámina A, la estabilidad, la rigidez, las verificaciones, el exo y los videos del túnel, con notas para el que habla</span></button>
+            <button type="button" id="b-desglose-pptx" role="menuitem">Desglose por hoja (PowerPoint)<span class="pista">Lo mismo en diapositivas (.pptx) para presentar</span></button>
+          </details>
+        <button type="button" id="b-planos" role="menuitem">Planos…<span class="pista">Plantas, cortes, vistas, quinta fachada y cimientos en láminas IRAM a escala, o en DXF para AutoCAD</span></button>
+        <details class="menu-grupo"><summary>Modelo<span class="pista">SketchUp, Rhino y Pynite</span></summary>
+            <button type="button" id="b-modelo-skp" role="menuitem">Modelo 3D para SketchUp (.skp)<span class="pista">Un archivo de SketchUp que se abre con doble clic (SketchUp 2017 o más nuevo, también el de la web): cada elemento es un grupo con su nombre, en la etiqueta de su capa, con su color, en metros</span></button>
+            <button type="button" id="b-modelo3d" role="menuitem">Modelo 3D para Rhino y SketchUp (.zip)<span class="pista">Lo que se ve en la axonometría (losas, muros, fachada, exo) en .obj (Rhino, Blender), .dae y .skp (SketchUp), por capas y en metros, para hacer renders</span></button>
+            <button type="button" id="b-pynite" role="menuitem">Contraste con Pynite (.py)<span class="pista">Un programa en Python que resuelve tu torre con Pynite (otro programa de elementos finitos, código abierto) y lo compara con la app: reparto del corte y flecha. Se corre en Google Colab</span></button>
+          </details>
+      </div>
+    </div>
     <div class="menu-cont zoom-ui">
       <button type="button" id="b-zoom" aria-haspopup="true" aria-expanded="false" title="Tamaño de toda la interfaz: letras, botones y paneles (Alt + «+», Alt + «−», Alt + 0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16 16 8M10.5 8H16v5.5"/></svg><span id="b-zoom-valor">100 %</span><span class="largo" id="b-zoom-auto" hidden>· auto</span></button>
       <div class="menu" id="m-zoom" role="menu" aria-label="Tamaño de la interfaz"></div>
@@ -124,7 +128,10 @@
     <aside class="lateral" id="lateral">
       <div class="banda" id="banda"><span class="chip" id="banda-nro">01</span><h2 id="banda-titulo"></h2></div>
       <div class="subpasos" id="subpasos" role="group"></div>
+      <div id="paso-diseno"></div>
+      <div id="ficha-herr" class="ficha-herr"></div>
       <section class="panel" id="panel"></section>
+      <nav class="pie-lateral" id="pie-lateral" aria-label="Etapa anterior y siguiente"></nav>
     </aside>
     <section class="centro" aria-label="Dibujo">
       <div class="tira" id="tira-centro"></div>

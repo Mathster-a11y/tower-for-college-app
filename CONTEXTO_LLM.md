@@ -112,6 +112,10 @@ detecta).
 - `src/xlsx/` — lectura y escritura de xlsx con JSZip editando el XML (conserva estilos y gráficos). `kit/` arma libros
   desde cero; `libros/` tiene la planilla de la guía, la «renovada» (CIRSOC) y `reporteFem.ts`.
 - `src/ui/` — planta SVG, 3D con three.js, etapas y paneles (`etapas.ts`, `fem.ts`, `ecuaciones/`, `exportarPynite*.ts`).
+  - Interfaz (26/12): `pasosDiseno.ts` (los siete pasos), `herramientas.ts` (todas las herramientas de Diseño, por paso, con
+    su ícono, ayuda y variantes: para sumar una, va ahí), `distribucion.ts` (dónde se ven: C, D o E), `imanes.ts`,
+    `manijas.ts`, `fichaHerr.ts` (la carta de la herramienta en el panel izquierdo), `respuesta.ts` (la frase de cada
+    etapa), `elegido.ts` (panel derecho), `inicio.ts`, `buscador.ts`. Estilos en `interfaz.css`.
 - `src/viento/` — túneles de viento (Lattice Boltzmann 2D y 3D en CPU, WASM y WebGPU).
 - `tools/` — verificadores con LibreOffice, `motor_fem/` (OpenSees y Pynite), `dudas/`, `figuras/`, revisión de punteros.
 - `test/` — pruebas de Vitest (además de las `*.test.ts` junto al código). Fixtures en `test/fixtures/`.

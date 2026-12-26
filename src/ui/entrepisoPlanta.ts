@@ -27,8 +27,7 @@ import { columnasConPunzonado, predimensionado, type Espesor, type Predimensiona
 import {
   ABACO_POR_DEFECTO, CAPITEL_POR_DEFECTO, NOMBRE_JUSTIF, NOMBRE_TIPO_VIGA, VIGA_POR_DEFECTO, abacosDe, agrandar, avisosEntrepiso, capitelesDe, centroColumna,
   columnaLlegaA, contornoForma, contornoViga, distanciaViga, enCota, flechaViga, formaAbaco, idNuevo, largoViga, medioViga, nombresEntrepiso, vigasDe,
-  vigasDeBorde, type Abaco, type Capitel, type Entrepiso, type JustifViga, type Punto, type TipoViga, type Viga,
-} from '../engine/entrepiso';
+  vigasDeBorde, type Abaco, type Capitel, type Entrepiso, type JustifViga, type Punto, type TipoViga, type Viga, acotarEntrepiso, enLimite } from '../engine/entrepiso';
 
 export interface CtxEntrepiso {
   el: <K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Record<string, string | number>, txt?: string) => SVGElementTagNameMap[K];
@@ -80,7 +79,7 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   const marcarBotones = () => (Object.keys(botones) as Que[]).forEach(k => botones[k].setAttribute('aria-pressed', String(activo && que === k)));
 
   const ent = (): Entrepiso => estado.proyecto.entrepiso ?? {};
-  const cambiar = (f: (e: Entrepiso) => void) => estado.cambiar(p => { const e = (p.entrepiso ??= {}); f(e); });
+  const cambiar = (f: (e: Entrepiso) => void) => { let fuera = false; estado.cambiar(p => { const e = (p.entrepiso ??= {}); f(e); fuera = acotarEntrepiso(e); }); if (fuera) ctx.mensaje('Esa medida no sirve para el entrepiso: quedó en la más cercana que se puede.'); };
   const zFT = () => { const p = estado.proyecto; return { zF: p.niveles.at(-1)?.cota ?? 0, zT: p.niveles[0]?.cota ?? 0 }; };
   /** las columnas que se ven en el nivel (las que siguen arriba o las que llegan desde abajo) */
   const columnasNivel = (): Muro[] => { const z = ctx.zNivel(), { zF, zT } = zFT(); return estado.proyecto.muros.filter(m => esColumna(m) && (presenteEn(m, z, zF, zT) || columnaLlegaA(m, z))); };
@@ -226,8 +225,8 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   const seccionNueva = () => [
     segmentos<TipoViga>('Tipo de viga', (['descolgada', 'invertida', 'plana'] as const).map(k => [k, NOMBRE_TIPO_VIGA[k]] as [TipoViga, string]), tipoViga,
       k => { tipoViga = k; medidas.viga = { ...VIGA_POR_DEFECTO[k] }; if (k === 'plana') medidas.viga.alto = espesorLosaEn(estado.proyecto, ctx.zNivel()); armar(); }),
-    campo('ancho', medidas.viga.ancho, x => { medidas.viga.ancho = Math.max(0.05, x); }),
-    ...(tipoViga === 'plana' ? [] : [campo('alto total', medidas.viga.alto, x => { medidas.viga.alto = Math.max(0.05, x); }, 'm', 'Con la losa incluida')]),
+    campo('ancho', medidas.viga.ancho, x => { medidas.viga.ancho = enLimite('ancho', x); armar(); }),
+    ...(tipoViga === 'plana' ? [] : [campo('alto total', medidas.viga.alto, x => { medidas.viga.alto = enLimite('alto', x); armar(); }, 'm', 'Con la losa incluida')]),
   ];
   function armarNuevaViga() {
     panel.append(...seccionNueva(),
@@ -239,10 +238,10 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   function armarNuevoEnColumna() {
     if (que === 'abaco') {
       panel.append(segmentos<Abaco['forma']>('Forma del ábaco', [['columna', 'Igual a la columna'], ['rectangular', 'Rectangular']], medidas.abaco.forma, k => { medidas.abaco.forma = k; armar(); }),
-        campo('vuelo desde la cara', medidas.abaco.vuelo, x => { medidas.abaco.vuelo = x; }, 'm', 'Cuánto sale de cada cara de la columna'),
-        campo('espesor bajo la losa', medidas.abaco.espesor, x => { medidas.abaco.espesor = x; }));
+        campo('vuelo desde la cara', medidas.abaco.vuelo, x => { medidas.abaco.vuelo = enLimite('vuelo', x); armar(); }, 'm', 'Cuánto sale de cada cara de la columna'),
+        campo('espesor bajo la losa', medidas.abaco.espesor, x => { medidas.abaco.espesor = enLimite('espesor', x); armar(); }));
     } else {
-      panel.append(campo('alto', medidas.capitel.alto, x => { medidas.capitel.alto = x; }), campo('vuelo', medidas.capitel.vuelo, x => { medidas.capitel.vuelo = x; }, 'm', 'Cuánto crece la sección arriba en cada lado'),
+      panel.append(campo('alto', medidas.capitel.alto, x => { medidas.capitel.alto = enLimite('alto', x); armar(); }), campo('vuelo', medidas.capitel.vuelo, x => { medidas.capitel.vuelo = enLimite('vuelo', x); armar(); }, 'm', 'Cuánto crece la sección arriba en cada lado'),
         mk('span', 'La forma la da la columna: circular, cono; cuadrada o rectangular, pirámide; poligonal, pirámide de n lados con el mismo giro.', 'nota-chica'));
     }
     const nCols = columnasNivel().length;

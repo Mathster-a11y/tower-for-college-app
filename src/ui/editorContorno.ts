@@ -73,7 +73,7 @@ export function montarEditorContorno(api: ApiPlanta) {
    */
   let destino: { titulo: string; guardar: (v: Vertice[]) => void } | null = null;
   const panel = document.createElement('div'); panel.className = 'calco-panel colocar-panel contorno-panel'; panel.hidden = true;
-  (svg.parentElement ?? api.dock).appendChild(panel);
+  api.dock.appendChild(panel);
 
   const anillos = (p: Perfil) => [p.v, ...(p.huecos ?? [])];
   const anilloDe = (p: Perfil, k: number) => (k === 0 ? p.v : p.huecos![k - 1]);

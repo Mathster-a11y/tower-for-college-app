@@ -24,6 +24,8 @@ function nota(err: number): string {
   const a = Math.abs(err);
   return a <= 0.15 ? 'Muy cerca.' : a <= 0.4 ? 'Cerca.' : a <= 1 ? 'Lejos.' : 'Muy lejos.';
 }
+/** el modo práctica está prendido y falta contestar la pregunta de esta etapa: la respuesta todavía no se muestra */
+export const faltaPredecir = (etapa: string) => predecirActivo() && !!tarjetaPredecir(etapa, () => {})?.pregunta;
 const numero = (t: string) => Number(t.replace(/\s/g, '').replace(',', '.'));
 
 /**

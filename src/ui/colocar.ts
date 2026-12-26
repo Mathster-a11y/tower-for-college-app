@@ -42,6 +42,8 @@ export interface ApiPlanta {
   seleccion: () => Seleccion;
   /** la planta deja de reaccionar a los toques (true) o vuelve a «Mover» (false) */
   activar: (on: boolean) => void;
+  /** dónde va la carta chica de la herramienta en uso (el renglón de órdenes, o la planta) */
+  lugarCompacto?: () => HTMLElement;
   /** lleva la vista para que el punto quede en el centro, si está tapado o fuera de la pantalla */
   centrarEn?: (x: number, y: number) => void;
 }
@@ -443,7 +445,7 @@ export function montarColocar(api: ApiPlanta) {
     // con una herramienta en uso, el panel se achica a la instrucción (no tapa la planta)
     if (herr) {
       panel.classList.add('compacto');
-      const planta = api.dock.parentElement;
+      const planta = api.lugarCompacto?.() ?? api.dock.parentElement;
       if (planta && panel.parentElement !== planta) planta.appendChild(panel);
       const extra: HTMLElement[] = [];
       if (herr === 'camino') extra.push(tilde('arco', op.arco, v => { op.arco = v; if (v) op.curva = false; if (caminoNuevo) { caminoNuevo.paso = undefined; caminoNuevo.ctrl = undefined; } }), ...(op.arco ? [tilde('tangente', op.arcoTg, v => { op.arcoTg = v; if (caminoNuevo) caminoNuevo.paso = undefined; }, 'El arco sale tangente al tramo anterior: alcanza con tocar el final (el primer arco pide un punto de paso)')] : []), tilde('Bézier', op.curva, v => { op.curva = v; if (v) op.arco = false; if (caminoNuevo) { caminoNuevo.paso = undefined; caminoNuevo.ctrl = undefined; } }), boton('Terminar', 'Enter', () => { terminarCamino(); poner(null); }), boton('Cerrar', 'Cierra el camino', () => { terminarCamino(true); poner(null); }));
@@ -772,7 +774,7 @@ export function montarColocar(api: ApiPlanta) {
       else operar({ t: 'espejar', eje: t === 'ex' ? 'x' : 'y', c }, false);
     },
     hayEleccion: () => !vacia(sel()),
-    herramientaActiva: () => herr,
+    herramientaActiva: () => herr, instruccion,
     botones: [bColocar, bCotas],
     capa,
     /** la planta cambió de herramienta: se cierra lo de acá */

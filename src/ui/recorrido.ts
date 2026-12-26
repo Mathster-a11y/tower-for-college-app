@@ -10,8 +10,8 @@ const PASOS: Paso[] = [
   { sel: '#vista-planta', titulo: '3 · La planta', texto: 'Se dibujan y mueven los muros, columnas y núcleos: agarralos desde una esquina, un medio o el centro (aparecen al pasar el mouse) y se pegan a las esquinas y caras de los demás. Rueda o pellizco para acercar. También se importa un plano de CAD, se insertan piezas tipo y se editan la losa, la carpintería y las áreas de influencia.' },
   { sel: '#vista-3d', titulo: '4 · La torre en 3D', texto: 'La axonometría se actualiza sola. En Rototraslación muestra la deformada exagerada: cuánto se traslada y cuánto gira cada nivel con el viento.' },
   { sel: '#avance', titulo: '5 · El avance', texto: 'Qué etapas están completas y cuáles no verifican. Un clic lleva a la etapa.' },
-  { sel: '#b-mis', titulo: '6 · Mis proyectos', texto: 'Guardá versiones con nombre en este navegador para comparar variantes. Al abrir un ejemplo u otro archivo, el proyecto actual se guarda solo.' },
-  { sel: '#b-exportar-menu', titulo: '7 · Para entregar', texto: 'La lámina A3, el informe en PDF, el proyecto (.json) y la planilla del curso escrita con tus datos (botón azul), lista para abrir en Excel.' },
+  { sel: '#nombre-proyecto', titulo: '6 · Mis proyectos', texto: 'Guardá versiones con nombre en este navegador para comparar variantes. Al abrir un ejemplo u otro archivo, el proyecto actual se guarda solo.' },
+  { sel: '#b-exportar-menu', titulo: '7 · Para entregar', texto: 'La lámina A3, el informe en PDF, el proyecto (.json) y la planilla del curso escrita con tus datos (la primera opción), lista para abrir en Excel.' },
 ];
 
 export function recorrido(desde = 0) {

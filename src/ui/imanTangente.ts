@@ -5,6 +5,7 @@ import type { Punto } from '../engine/silueta';
 import type { Curva } from '../engine/tangencias';
 import { curvasParaIman, imanTangente, rotuloIman, type ImanTangente } from '../engine/imanTangente';
 import { opGuias } from './guias';
+import { imanes } from './imanes';
 import type { ApiPlanta, Vista } from './colocar';
 
 export type { ImanTangente };
@@ -18,9 +19,9 @@ let memo: { nivel: number; caras: boolean; guias: boolean; v: Curva[] } | null =
 estado.suscribir(() => { memo = null; });
 /** «caras»: a los muros se llega por sus caras (para medir y acotar) y no por el eje (para dibujar) */
 export function buscarIman(nivel: number, muros: () => Muro[], u: Punto, q: Punto, tol: number, caras = false): ImanTangente | null {
-  if (!opIman.on) return null;
+  if (!opIman.on || (!imanes.tangente && !imanes.perpendicular)) return null;
   if (!memo || memo.nivel !== nivel || memo.caras !== caras || memo.guias !== opGuias.ver) memo = { nivel, caras, guias: opGuias.ver, v: curvasParaIman(estado.proyecto, nivel, { muros: muros(), guias: opGuias.ver, caras }) };
-  return imanTangente(memo.v, u, q, tol);
+  return imanTangente(memo.v, u, q, tol, t => (t.includes('perp') ? imanes.perpendicular : imanes.tangente));
 }
 /** un punto notable (extremo, medio, cruce) le gana al contacto, salvo que el contacto esté bastante más cerca; un cuadrante no le gana */
 export const ganaIman = (m: ImanTangente | null, nodo: Punto | null, q: Punto, rotulo: string): ImanTangente | null => (m && (!nodo || rotulo.startsWith('cuadrante') || m.d < 0.5 * Math.hypot(nodo.x - q.x, nodo.y - q.y)) ? m : null);

@@ -6,15 +6,20 @@
  * Escribe una línea «ok» o «MAL» por prueba y las capturas en la carpeta temporal del sistema.
  */
 const { chromium } = require('playwright');
+const URL_ = globalThis.URL;
 const D = require('path').join(require('os').tmpdir(), 'revision_punteros_');
 const SOLO = process.argv[2];
 const PARTE = process.argv[3];   // 'nuevas' (curva, puertas en curvas, formas, ejes radiales), 'contornos' (misma curvatura, suavizar, correa, por tangentes, círculos, cónicas) o 'resto'; sin nada, todo
+const DIST = process.env.DIST ?? 'C';   // la distribución de herramientas: C (mesa de dibujo), D (columna con nombres) o E (barra abajo)
 const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true });
   const pg = await ctx.newPage();
   const cdp = await ctx.newCDPSession(pg);
+  const FONDO = DIST === 'E' ? 0.1 : 0.2;   // un punto del fondo que no caiga sobre M1 (en E la planta es más ancha)
+  // después de editar código, Vite sirve estado.ts con «?t=…» y las pruebas leerían otra copia del estado
+  if (/estado\.ts\?t=/.test(await (await ctx.request.get(new URL_('/src/app.ts', URL).href)).text())) { console.log('Reiniciá Vite: hay dos copias del estado (se editó código con el servidor en marcha).'); await b.close(); process.exit(1); }
   const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   const espera = ms => pg.waitForTimeout(ms);
   // gesto: apoyar en el primer punto, pasar por los del medio y levantar en el último
@@ -41,7 +46,7 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
   const anota = (tipo, prueba, ok, det = '') => { res.push({ tipo, prueba, ok, det }); console.log(`${ok ? 'ok ' : 'MAL'} [${tipo}] ${prueba}${det ? ' · ' + det : ''}`); };
   async function inicio() {
     await pg.goto(URL); await espera(1200);
-    await pg.evaluate(async () => { localStorage.clear(); localStorage.setItem('torre3d.indicaciones', '1'); const { estado } = await import('/src/ui/estado.ts'); const { ejemploGuia } = await import('/src/engine/modelo.ts'); estado.reemplazar(ejemploGuia()); });
+    await pg.evaluate(async D => { localStorage.clear(); localStorage.setItem('torre3d.indicaciones', '1'); localStorage.setItem('torre3d.recorrido.visto', '1'); localStorage.setItem('torre3d.distribucion', D); const { estado } = await import('/src/ui/estado.ts'); const { ejemploGuia } = await import('/src/engine/modelo.ts'); estado.reemplazar(ejemploGuia()); }, DIST);
     await pg.reload(); await espera(1600);
   }
   // (el botón se lleva a la vista antes, como haría una persona: en una carta larga puede estar más abajo)
@@ -49,8 +54,18 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
 
   for (const tipo of ['mouse', 'pen', 'touch']) {
     if (SOLO && SOLO !== tipo) continue;
-    const herr = async (t) => { const s = `.herr-planta button:has(.tx:text-is("${t}"))`; if ((await pg.locator(s).getAttribute('aria-pressed')) !== 'true') await boton(tipo, s); await espera(300); };
-    const enCarta = async (t, raiz = '#lienzo') => boton(tipo, `${raiz} button:visible:text-is("${t}")`);
+    // una herramienta por su id: va al paso de Diseño que la tiene y, en la barra de abajo (E), a su pestaña
+    const PASO = { muro: 'estructura', muroCurvo: 'estructura', vano: 'estructura', losa: 'losa', aMano: 'losa', forma: 'losa', sumar: 'losa' }, TRAZAR = ['guias', 'tangentes', 'cota'];
+    const herr = async (id) => {
+      const paso = PASO[id];
+      if (paso && (await pg.locator(`.dist-pasos [data-paso=${paso}]`).getAttribute('aria-current')) !== 'step') { await boton(tipo, `.dist-pasos [data-paso=${paso}]`); await espera(400); }
+      if (id === 'losa') { await boton(tipo, '.dist-pasos [data-paso=losa]'); await espera(300); return; }
+      const pest = pg.locator(`.dist-pie [data-pest=${TRAZAR.includes(id) ? 'trazar' : id === 'repetir' ? 'elegido' : 'paso'}]`);
+      if (DIST === 'E' && id !== 'elegir' && await pest.count()) { await boton(tipo, `.dist-pie [data-pest=${TRAZAR.includes(id) ? 'trazar' : id === 'repetir' ? 'elegido' : 'paso'}]`); await espera(200); }
+      const s = `.dist [data-herr=${id === 'tangentes' && DIST === 'E' ? 'tg-recta' : id}]:visible`; if ((await pg.locator(s).first().getAttribute('aria-pressed')) !== 'true') await boton(tipo, s); await espera(300);
+      if (id === 'tangentes' && DIST !== 'E') { await boton(tipo, '.dist-vuelo [data-herr=tg-recta]'); await espera(300); }
+    };
+    const enCarta = async (t, raiz = 'main') => boton(tipo, `${raiz} button:visible:text-is("${t}")`);
     // metros de la planta a píxeles, con dos muros conocidos del ejemplo
     const aPx = async (x, y) => pg.evaluate(async ([x, y]) => {
       const { estado } = await import('/src/ui/estado.ts');
@@ -89,7 +104,7 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       // anillo de unión: quieto sobre la punta de M2 (con el dedo no hay «quieto encima»: se pega al tocar, como siempre)
       {
         const n = await est(e => { const m = e.proyecto.muros.find(m => m.id === 'M2'); return { x: m.x, y: m.y - m.largo / 2 }; }), n1 = await est(e => e.proyecto.muros.length);
-        await herr('Dibujar'); await tocar(n.x - 4, n.y); await espera(420);
+        await herr('muro'); await tocar(n.x - 4, n.y); await espera(420);
         const q = await aPx(n.x, n.y); let medio = 0, listo = 0;
         if (tipo !== 'touch') {
           const va = (x, y) => cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none', buttons: 0, pointerType: tipo });
@@ -101,21 +116,20 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
         await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.keyboard.press('Control+z'); await espera(300);
       }
       // (el lugar libre de muros: entre el núcleo y el borde de arriba de la losa)
-      await herr('Curva'); await enCarta('Muro');
+      await herr('muroCurvo');
       const nM = await est(e => e.proyecto.muros.length);
       await tocar(-3, 5); await tocar(0, 6.5); await tocar(3, 5);
-      await boton(tipo, '#lienzo button:visible:text-matches("^Guardar")'); await espera(400);
+      await boton(tipo, 'main button:visible:text-matches("^Guardar")'); await espera(400);
       const cur = await est(e => { const m = e.proyecto.muros.at(-1); return { n: e.proyecto.muros.length, v: m.receta?.v.length ?? 0 }; });
       anota(tipo, 'muro curvo por tres puntos', cur.n === nM + 1 && cur.v === 3, `${cur.n - nM} muro, ${cur.v} puntos`);
       await pg.keyboard.press('Escape'); await espera(200);
-      await herr('Calar'); await tocar(0, 6.5); await espera(300);
+      await herr('vano'); await tocar(0, 6.5); await espera(300);
       const ab = await est(e => e.proyecto.muros.at(-1).aberturas?.length ?? 0);
       anota(tipo, 'puerta en el muro curvo', ab === 1, `${ab} aberturas`);
       await pg.screenshot({ path: D + tipo + '_nuevas.png' });
       await pg.keyboard.press('Escape'); await espera(200);
       // restar un círculo en el medio de la losa: queda un hueco
-      await herr('Losa');
-      if ((await pg.locator('.losa-cero').nth(1).getAttribute('open')) === null) await boton(tipo, '.losa-cero >> nth=1 >> summary');
+      await herr('sumar'); await espera(400);
       await enCarta('Restar'); await enCarta('Poner en la planta');
       const h0 = await est(e => (e.proyecto.huecosLosa ?? []).length);
       await tocar(0, 0); await espera(400);
@@ -124,7 +138,7 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       await pg.screenshot({ path: D + tipo + '_formas.png' });
       await pg.keyboard.press('Escape'); await espera(200); await pg.keyboard.press('Escape'); await espera(200);
       // ejes radiales con el centro tocado en la planta
-      await boton(tipo, '#lienzo button[title^="Ayudas para dibujar"]'); await boton(tipo, '#lienzo button:visible:text-matches("^Guías")'); await espera(300);
+      await herr('guias'); await espera(300);
       await enCarta('Radial', '.guias-panel'); await enCarta('Tocar', '.guias-panel'); await tocar(1, 1); await enCarta('Armar los ejes', '.guias-panel'); await espera(300);
       const gs = await est(e => (e.proyecto.guias ?? []).filter(g => g.deEjes).length);
       anota(tipo, 'ejes radiales', gs > 5, `${gs} guías`);
@@ -132,9 +146,9 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       await pg.keyboard.press('Escape'); await espera(200);
       const C1 = { x: -4, y: 5, r: 1.2 }, C2 = { x: 3, y: 5, r: 1.8 };
       await pg.evaluate(async ([a, b]) => { const { estado } = await import('/src/ui/estado.ts'); estado.cambiar(p => { p.guias = [a, b].map((c, i) => ({ id: `L${i + 1}`, t: 'circulo', c: { x: c.x, y: c.y }, r: c.r })); p.caminos = []; }); }, [C1, C2]);
-      await boton(tipo, '#lienzo button[title^="Ayudas para dibujar"]'); await boton(tipo, '#lienzo button:visible:text-is("Tangentes")'); await espera(300);
+      await herr('tangentes'); await espera(300);
       const rec = () => est(e => { const g = e.proyecto.guias.at(-1), t = (g.ang ?? 0) * Math.PI / 180; return { n: e.proyecto.guias.length, d: g.t === 'recta' ? [[-4, 5], [3, 5], [-7, 6.5]].map(([x, y]) => Math.abs((x - g.p.x) * Math.sin(t) - (y - g.p.y) * Math.cos(t))) : [] }; });
-      await enCarta('Recta', '.tangentes-panel'); await tocar(-4, 6.2); await tocar(3, 6.8); await espera(300);
+      await tocar(-4, 6.2); await tocar(3, 6.8); await espera(300);
       const nS = await pg.locator('.tg-sols button').count(); await enCarta('2', '.tg-sols'); await enCarta('Poner la 2', '.tangentes-panel'); await espera(300);
       const r2 = await rec();
       anota(tipo, 'recta tangente a dos curvas, eligiendo la 2', nS === 4 && r2.n === 3 && Math.abs(r2.d[0] - 1.2) < 1e-3 && Math.abs(r2.d[1] - 1.8) < 1e-3, `${nS} soluciones, distancias ${r2.d.slice(0, 2).map(v => v.toFixed(4))}`);
@@ -197,14 +211,13 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       anota(tipo, 'deshacer vuelve la guía y lo que la seguía', (await g1()) === x1 && (await rotas())[1] === 0 && (await lib()) < 2e-3);
       // imán: un muro en cualquier ángulo se pega donde queda tangente al círculo
       await pg.keyboard.press('Escape'); await espera(200); await pg.keyboard.press('Escape'); await espera(200);
-      await herr('Dibujar'); await boton(tipo, '#lienzo button:visible:text-matches("Orto|Libre")'); await espera(200);
-      if (await pg.locator('#lienzo button:visible:text-matches("Orto")').count()) await boton(tipo, '#lienzo button:visible:text-matches("Orto")');
+      await herr('muro'); await boton(tipo, DIST === 'C' ? '.dist-orden [data-campo=orto]' : '#lienzo button:visible:text-matches("Orto")'); await espera(200);
       await tocar(-8, 2); await tocar(-5.05, 5.65); await espera(400);
       const im = await est(e => { const m = e.proyecto.muros.at(-1), v = m.perfil?.v; if (!v) return 9; const p = [0, 1, 2, 3].map(i => [v[i].x + m.x, v[i].y + m.y]), md = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], l = [0, 1].map(k => [md(p[k], p[k + 1]), md(p[k + 2], p[(k + 3) % 4])]).sort((x, y) => Math.hypot(y[1][0] - y[0][0], y[1][1] - y[0][1]) - Math.hypot(x[1][0] - x[0][0], x[1][1] - x[0][1]))[0], [a, b] = l, L = Math.hypot(b[0] - a[0], b[1] - a[1]); return Math.abs(Math.abs((b[0] - a[0]) * (5 - a[1]) - (b[1] - a[1]) * (-4 - a[0])) / L - 1.2); });
       anota(tipo, 'el imán deja el muro tangente al círculo', im < 2e-3, `se aparta ${im.toExponential(1)} m`);
       await pg.screenshot({ path: D + tipo + '_iman.png' });
     };
-    await nuevas().catch(e => anota(tipo, 'herramientas nuevas', false, String(e.message).split('\n')[0]));
+    await nuevas().catch(async e => { await pg.screenshot({ path: D + tipo + '_falla.png' }); anota(tipo, 'herramientas nuevas', false, String(e.message).split('\n')[0]); });
     }
     // 0b · la segunda mitad de la carta «Tangentes»
     if (!PARTE || PARTE === 'contornos') {
@@ -213,7 +226,7 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
       const sanas = () => leer(m => m.tangenciasRotas(m.p).length === 0);
       const seis = async () => {
         await pg.evaluate(async () => { const { estado } = await import('/src/ui/estado.ts'); estado.cambiar(p => { p.guias = [{ id: 'L1', t: 'circulo', c: { x: -4, y: 5 }, r: 1.2 }, { id: 'L2', t: 'circulo', c: { x: 3, y: 5 }, r: 1.8 }]; p.caminos = []; }); });
-        await boton(tipo, '#lienzo button[title^="Ayudas para dibujar"]'); await boton(tipo, '#lienzo button:visible:text-is("Tangentes")'); await espera(300);
+        await herr('tangentes'); await espera(300);
         // misma curvatura en las dos puntas
         await enCarta('Curva libre', TG); await tocar(-4, 6.2); await tocar(3, 3.2); await espera(300);
         await boton(tipo, `${TG} button:text-is("misma curvatura")`); await boton(tipo, `${TG} button:text-is("misma curvatura") >> nth=1`); await espera(200); await pg.screenshot({ path: D + tipo + '_misma_curvatura.png' }); await enCarta('Guardar', TG); await espera(300);
@@ -268,18 +281,18 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
     // 3 · tocar el fondo suelta la selección
     const sv = await caja('svg.planta');
     // el fondo libre empieza debajo de la tira de pasos y de la barra de herramientas (en una notebook ocupan arriba)
-    const libre = await pg.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.pasos-torre, .herr-planta')].filter(e => !e.hidden).map(e => e.getBoundingClientRect().bottom)));
+    const libre = await pg.evaluate(() => Math.max(0, ...[...document.querySelectorAll('.dist-pasos, .dist-orden')].filter(e => !e.hidden).map(e => e.getBoundingClientRect().bottom)));
     const yFondo = Math.max(sv[2].y + sv[2].height * 0.22, libre + 30), yDib = Math.max(sv[2].y + 90, libre + 40);
-    await espera(700); await toque(tipo, [sv[2].x + sv[2].width * 0.2, yFondo]);
+    await espera(700); await toque(tipo, [sv[2].x + sv[2].width * FONDO, yFondo]);
     anota(tipo, 'tocar el fondo suelta', await est(e => e.seleccion) === null, String(await est(e => e.seleccion)));
     // 4 · desplazar la vista arrastrando el fondo
     const m0 = (await caja('[data-muro="M2"] polygon, [data-muro="M2"] rect'))[0];
-    await gesto(tipo, [[sv[2].x + sv[2].width * 0.2, yFondo], [sv[2].x + sv[2].width * 0.2 + 100, yFondo]]);
+    await gesto(tipo, [[sv[2].x + sv[2].width * FONDO, yFondo], [sv[2].x + sv[2].width * FONDO + 100, yFondo]]);
     const m1 = (await caja('[data-muro="M2"] polygon, [data-muro="M2"] rect'))[0];
     await espera(1000);
     anota(tipo, 'correr la vista con el fondo', Math.abs(m1 - m0 - 100) < 15, `${(m1 - m0).toFixed(0)} px`);
     // 5 · dibujar un muro (dos toques) y terminar con doble toque / Esc
-    await boton(tipo, '.herr-planta button:has(.tx:text-is("Dibujar"))');
+    await herr('muro');
     const n0 = await est(e => e.proyecto.muros.length);
     const pA = [sv[2].x + sv[2].width * 0.35, yDib], pB = [sv[2].x + sv[2].width * 0.6, yDib];
     await toque(tipo, pA, { espera: 450 }); await toque(tipo, pB, { espera: 450 });
@@ -289,16 +302,20 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
     const enc = await pg.evaluate(() => document.querySelector('svg.planta .tramo-nuevo, svg.planta .muro-nuevo, svg.planta line.goma') !== null);
     anota(tipo, 'terminar el encadenado', (await est(e => e.proyecto.muros.length)) === n1, `muros ${await est(e => e.proyecto.muros.length)}`);
     await pg.keyboard.press('Escape'); await espera(200);
-    await boton(tipo, '.herr-planta button:has(.tx:text-is("Mover"))');
-    // 6 · menú Ayudas abre y cierra
-    await boton(tipo, '.herr-planta button:has(.tx:text-is("Ayudas"))');
-    const abre = await pg.locator('.menu-mas-lista:not([hidden])').count();
-    if (process.env.DEPURAR) console.log('menú', JSON.stringify(await pg.evaluate(() => { const b = [...document.querySelectorAll('.herr-planta button')].find(x => x.textContent === 'Ayudas ▾'); const r = b.getBoundingClientRect(); const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return [Math.round(r.x), Math.round(r.y), e.tagName + '.' + e.className + ':' + e.textContent.slice(0, 12)]; })));
-    await toque(tipo, [sv[2].x + sv[2].width * 0.5, sv[2].y + sv[2].height * 0.9]);
-    const cierra = await pg.locator('.menu-mas-lista:not([hidden])').count();
-    anota(tipo, 'menú Ayudas abre y se cierra afuera', abre === 1 && cierra === 0, `${abre}/${cierra}`);
+    await herr('elegir');
+    // 6 · el abanico de variantes: se abre dejando apretado (o tocando el triángulo) y se cierra tocando afuera
+    await pg.keyboard.press('Escape'); await espera(300);
+    { const q = DIST === 'E' ? '.dist [data-herr=nucleo]' : '.dist [data-herr=guias]:visible'; await pg.locator(q).first().scrollIntoViewIfNeeded(); }
+    { const x = await caja(DIST === 'E' ? '.dist [data-herr=nucleo]' : '.dist [data-herr=guias]:visible'); await toque(tipo, [x[2].x + x[2].width - 4, x[2].y + x[2].height - 4]); }
+    await pg.screenshot({ path: D + tipo + '_vuelo.png' });
+    const abre = await pg.locator('.dist-vuelo:not([hidden])').count();
+    await toque(tipo, [sv[2].x + sv[2].width * 0.5, sv[2].y + sv[2].height * 0.3]);
+    const cierra = await pg.locator('.dist-vuelo:not([hidden])').count();
+    anota(tipo, 'las variantes de una herramienta abren y se cierran afuera', abre === 1 && cierra === 0, `${abre}/${cierra}`);
     // 7 · carta: mover con el asa y cambiar el tamaño
-    await boton(tipo, '.herr-planta button:has(.tx:text-is("Colocar"))'); await espera(400);
+    await inicio(); { const m = await caja('[data-muro="M1"] polygon, [data-muro="M1"] rect'); await toque(tipo, [m[0], m[1]]); } await espera(500);
+    // (con el panel plegado la carta flota sobre la planta; con el panel abierto va fija arriba de los datos del paso)
+    await boton(tipo, '.divisor-lat .divisor-flecha'); await espera(500); await herr('repetir'); await espera(400);
     const asa = await caja('.dock-planta > .asa-mover');
     const pos0 = (await caja('.dock-planta'))[2];
     if (asa) await gesto(tipo, [[asa[0], asa[1]], [asa[0] + 80, asa[1] + 40]]);
@@ -314,10 +331,10 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
     await gesto(tipo, [[bx, by], [bx - 60, by]]);
     const cd1 = (await caja('.dock-planta'))[2];
     anota(tipo, 'mover una carta desde el borde', Math.abs(cd1.x - cd.x + 60) < 12, `${(cd1.x - cd.x).toFixed(0)} px`);
-    await boton(tipo, '.herr-planta button:has(.tx:text-is("Colocar"))'); await espera(300);
+    await boton(tipo, '.divisor-lat .divisor-flecha'); await espera(300);
     // 8 · losa: arrastrar un vértice (con las cartas en su lugar)
     await inicio();
-    await boton(tipo, '.herr-planta button:has(.tx:text-is("Losa"))'); await espera(500);
+    await herr('losa'); await espera(500);
     const vtx = await caja('svg.planta .manija-vertice');
     const s0 = await est(e => JSON.stringify(e.proyecto.niveles.find(n => n.nombre === 'PB').silueta ?? null));
     if (vtx) await gesto(tipo, [[vtx[0], vtx[1]], [vtx[0] - 40, vtx[1] - 30]]);
@@ -325,8 +342,7 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
     await pg.screenshot({ path: D + tipo + '_losa.png' });
     anota(tipo, 'losa: arrastrar un vértice', !!vtx && s0 !== s1, vtx ? '' : 'sin manija');
     // 9 · losa a mano: cuatro toques y cerrar tocando el primero
-    const det = pg.locator('.losa-cero').first(); if ((await det.getAttribute('open')) === null) await boton(tipo, '.losa-cero summary');
-    await boton(tipo, '.losa-cero button:has-text("Dibujar la losa a mano")'); await espera(300);
+    await herr('aMano'); await espera(300);
     const cx = sv[2].x + sv[2].width * 0.62, cy = sv[2].y + sv[2].height * 0.5;
     for (const [dx, dy] of [[-90, 80], [90, 80], [90, -80], [-90, -80], [-90, 80]]) await toque(tipo, [cx + dx, cy + dy], { espera: 200 });
     await pg.screenshot({ path: D + tipo + '_amano.png' });
@@ -346,7 +362,7 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
     await pg.keyboard.press('Escape'); await espera(300);
     // 11 · mantener apretado un vértice de la losa (en el toque eso es el «clic derecho») y después arrastrarlo
     await pg.keyboard.press('Escape'); await espera(200);
-    if ((await pg.locator('.herr-planta button:has(.tx:text-is("Losa"))').getAttribute('aria-pressed')) !== 'true') await boton(tipo, '.herr-planta button:has(.tx:text-is("Losa"))');
+    await herr('losa');
     await espera(400);
     const nv0 = await est(e => (e.proyecto.niveles.find(n => n.nombre === 'PB').silueta ?? []).length);
     const vt = await caja('svg.planta .manija-vertice');
@@ -359,7 +375,7 @@ const URL = process.env.TORRE_URL ?? 'http://localhost:5191/';
     const menu = await pg.locator('.menu-contextual:not([hidden])').count();
     anota(tipo, 'mantener apretado un vértice no lo borra', !!vt && nv1 === nv0, `${nv0} → ${nv1} vértices${menu ? ' · se abrió un menú' : ''}`);
     await pg.keyboard.press('Escape'); await espera(200);
-    await boton(tipo, '.herr-planta button:has(.tx:text-is("Mover"))').catch(() => {});
+    await herr('elegir').catch(() => {});
     // 12 · pellizcar (solo con dos dedos)
     if (tipo === 'touch') {
       const svz = (await caja('svg.planta'))[2], cxz = svz.x + svz.width * 0.55, cyz = svz.y + svz.height * 0.5;

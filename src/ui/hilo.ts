@@ -6,6 +6,7 @@
 import { h, type H } from './comp';
 import { estado } from './estado';
 import { separacionEje } from '../engine/exo';
+import { PASOS_DISENO, pasoDiseno } from './pasosDiseno';
 
 type Paso = [id: string, nombre: string, que: string];
 interface Hilo { hace: string; usa: Paso[]; pasa: Paso[] }
@@ -47,6 +48,8 @@ const chip = ([id, nombre, que]: Paso, flecha: '←' | '→') => {
 export function hiloDeEtapa(id: string): H | null {
   const x = hilos()[id];
   if (!x) return null;
+  // en Diseño, el paso a la vista en lugar de la etapa entera
+  if (id === 'diseno') { const p = PASOS_DISENO.find(q => q.id === pasoDiseno())!; return h('div', { class: 'hilo' }, h('p', { class: 'hilo-hace' }, h('b', {}, `Paso ${p.nombre}. `), p.que)); }
   const el = h('div', { class: 'hilo' }, h('p', { class: 'hilo-hace' }, h('b', {}, 'En esta etapa. '), x.hace));
   if (x.usa.length) el.append(h('div', { class: 'hilo-fila' }, h('span', { class: 'hilo-rot' }, 'Usa'), h('span', { class: 'hilo-pasos' }, ...x.usa.map(p => chip(p, '←')))));
   if (x.pasa.length) el.append(h('div', { class: 'hilo-fila' }, h('span', { class: 'hilo-rot' }, 'Pasa a'), h('span', { class: 'hilo-pasos' }, ...x.pasa.map(p => chip(p, '→')))));

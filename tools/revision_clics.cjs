@@ -39,13 +39,13 @@ const PELIGRO = /borrar|eliminar|quitar|sacar|exportar|descargar|bajar|abrir|imp
       document.addEventListener('mouseup', () => { const t = window.__md; if (t && !t.isConnected) window.__perdidos.push(window.__mdNombre); }, true);
     });
   };
-  // las vistas de una etapa: la etapa sola y cada paso de #subpasos (y de la planta, en Diseño)
-  const vistas = async () => (await pg.evaluate(() => [...document.querySelectorAll('#subpasos button, .pasos-torre button')].filter(x => x.offsetParent).map(x => x.textContent.trim()).filter(Boolean))).slice(0, 12);
+  // las vistas de una etapa: la etapa sola y cada paso de #subpasos (y de la fila de pasos, en Diseño)
+  const vistas = async () => (await pg.evaluate(() => [...document.querySelectorAll('#subpasos button, .dist-pasos button')].filter(x => x.offsetParent).map(x => x.textContent.trim()).filter(Boolean))).slice(0, 12);
   for (const etapa of ETAPAS) {
     await cargar(etapa);
     const pasos = ['', ...await vistas()];
     for (const paso of pasos) {
-      if (paso) { await cargar(etapa); const l = pg.locator('#subpasos button, .pasos-torre button', { hasText: paso }).first(); if (!(await l.count())) continue; await l.click().catch(() => {}); await pg.waitForTimeout(1500); }
+      if (paso) { await cargar(etapa); const l = pg.locator('#subpasos button, .dist-pasos button', { hasText: paso }).first(); if (!(await l.count())) continue; await l.click().catch(() => {}); await pg.waitForTimeout(1500); }
       // las secciones del panel abiertas: plegadas, sus campos no se ven y la prueba 1 no encontraba nada para escribir
       await pg.locator('#panel .plegar-todas button', { hasText: 'Abrir todas' }).first().click({ timeout: 800 }).catch(() => {}); await pg.waitForTimeout(400);
       const donde = `${etapa}${paso ? ` › ${paso}` : ''}`;

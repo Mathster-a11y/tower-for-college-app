@@ -27,9 +27,9 @@ export function curvasParaIman(p: Proyecto, i: number, o: { muros?: Proyecto['mu
 
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4 + 0;
 /** el contacto más cercano al cursor q, para un tramo que sale de u; null si no hay ninguno a menos de tol */
-export function imanTangente(curvas: Curva[], u: Punto, q: Punto, tol: number): ImanTangente | null {
+export function imanTangente(curvas: Curva[], u: Punto, q: Punto, tol: number, ofrece: (t: TipoIman) => boolean = () => true): ImanTangente | null {
   let m: ImanTangente | null = null;
-  const prueba = (c: ImanTangente) => { if (c.d <= tol && Math.hypot(c.p.x - u.x, c.p.y - u.y) > 0.05 && (!m || c.d < m.d - 1e-9)) m = c; };
+  const prueba = (c: ImanTangente) => { if (ofrece(c.tipo) && c.d <= tol && Math.hypot(c.p.x - u.x, c.p.y - u.y) > 0.05 && (!m || c.d < m.d - 1e-9)) m = c; };
   for (const c of curvas) {
     const en = masCercano(c, u), sobre = en.d < 0.006, cerca = masCercano(c, q);
     if (sobre) {
