@@ -1,4 +1,5 @@
 import { propiedades, tiras } from './perfil';
+import { muroGirado, type GiraLosa } from './giroMuro';
 /**
  * El proyecto tal como lo dibuja el alumno: datos del sitio, niveles y muros de la planta de PB.
  *
@@ -128,6 +129,12 @@ export interface Muro {
    */
   soloGravedad?: boolean | null;
   /**
+   * gira con la losa (torre retorcida): en cada piso el muro está en el mismo lugar de la losa, girado con ella. Los tramos
+   * salen del perfil de la torre y se rehacen en cada cambio (giraLosa.ts); con tramos lleva solo peso y no entra en el
+   * cálculo del viento (su J cambia en cada piso). Vacío o sin tramos: queda fijo, a plomo.
+   */
+  gira?: GiraLosa | null;
+  /**
    * papel del muro en el molde de la hoja J, elegido a mano para cada viento (vacío = el que propone la app):
    * alma (izquierda), alma der., ala sup., ala inf. o fuera (no entra al molde)
    */
@@ -238,15 +245,14 @@ export function espesorEn(m: Muro, z: number): number {
   if (m.espesores?.length) [...m.espesores].sort((a, b) => a.desde - b.desde).forEach(t => { if (z > t.desde + 1e-9 && t.e > 0) e = t.e; });
   return e;
 }
-/** el muro con el espesor que tiene a la cota z (el mismo objeto si no cambia) */
+/** el muro como está a la cota z: con su espesor ahí y, si gira con la losa, en su lugar de ese piso (el mismo objeto si no cambia) */
 export function muroEn(m: Muro, z: number): Muro {
-  if (!m.espesores?.length) return m;
-  const e = espesorEn(m, z);
-  return e === m.espesor ? m : { ...m, espesor: e };
+  const e = m.espesores?.length ? espesorEn(m, z) : m.espesor, me = e === m.espesor ? m : { ...m, espesor: e };
+  return m.gira?.tramos.length ? muroGirado(me, z) : me;
 }
-/** cotas donde el muro cambia de espesor, entre z0 y z1 */
+/** cotas donde el muro cambia de espesor (o de lugar, si gira con la losa), entre z0 y z1 */
 export function cambiosDeEspesor(m: Muro, z0: number, z1: number): number[] {
-  return [...new Set((m.espesores ?? []).map(t => t.desde).filter(z => z > z0 + 1e-6 && z < z1 - 1e-6))].sort((a, b) => a - b);
+  return [...new Set([...(m.espesores ?? []).map(t => t.desde), ...(m.gira?.tramos ?? []).map(t => t[0])].filter(z => z > z0 + 1e-6 && z < z1 - 1e-6))].sort((a, b) => a - b);
 }
 /** peso propio del muro entre z0 y z1 respecto del de una sección constante (la de PB): Σ A(z)·Δz / (A_PB·(z1 − z0)) */
 export function factorPesoEspesor(m: Muro, z0: number, z1: number): number {
@@ -287,9 +293,9 @@ export function presenteEn(m: Muro, z: number, zFund: number, zTop: number): boo
   return a <= z + 1e-6 && (z < b - 1e-6 || (z >= zTop - 1e-6 && b >= zTop - 1e-6));
 }
 
-/** El muro entra en el cálculo de la planilla: llega a la fundación y pasa por PB. */
+/** El muro entra en el cálculo de la planilla: llega a la fundación, pasa por PB y no gira con la losa. */
 export function entraEnCalculo(m: Muro, zFund: number, zTop: number): boolean {
-  return m.llega && (m.zDesde ?? zFund) <= zFund + 1e-6 && (m.zHasta ?? zTop) > 1e-6;
+  return m.llega && !m.gira?.tramos.length && (m.zDesde ?? zFund) <= zFund + 1e-6 && (m.zHasta ?? zTop) > 1e-6;
 }
 
 /**

@@ -6,7 +6,7 @@
  * Las 7 hojas originales no se tocan: solo se agregan hojas, estilos (al final de styles.xml) y gráficos.
  */
 import type JSZip from 'jszip';
-import type { Proyecto } from '../engine/modelo';
+import { entraEnCalculo, type Proyecto } from '../engine/modelo';
 import { T } from './proyectoTablas';
 import { FUENTE_EXCEL, NOTA_LETRAS } from '../ui/tipografia';
 
@@ -229,7 +229,7 @@ function armarHojas(p: Proyecto, o: OpcionesG): Hoja[] {
   const sr = new Hoja('G · Sección real', [8, 5, 7, 7, 7, 8, 9, 9, 7, 7, 5, 8, 8, 5, 5, 9, 9, 10, 10, 2, 2, 2, 9, 8, 8, 8, 10, 2, 9, 8, 8, 8, 10]);
   const SR = sr.nombre;
   const zF = p.niveles[p.niveles.length - 1]?.cota ?? 0, zT = p.niveles[0]?.cota ?? 0;
-  const entranG = p.muros.filter(m => m.llega && (m.zDesde ?? zF) <= zF + 1e-6 && (m.zHasta ?? zT) > 1e-6 && m.tipo !== 'perfil');
+  const entranG = p.muros.filter(m => entraEnCalculo(m, zF, zT) && m.tipo !== 'perfil');
   const nPzA = Math.max(1, Math.min(N_PIEZAS, new Set(entranG.map(m => m.piezaA).filter(Boolean)).size));
   const nPzB = Math.max(1, Math.min(N_PIEZAS, new Set(entranG.map(m => m.piezaB).filter(Boolean)).size));
   sr.p('A1', 'Sección real de cada pieza: área, baricentro y J con Steiner de todos sus muros', 'tit');
@@ -249,12 +249,12 @@ function armarHojas(p: Proyecto, o: OpcionesG): Hoja[] {
     sr.p(`H${r}`, `=IF(F${r}="","",IF(B${r}="circ",PI()/64*(C${r}^4-${ci}^4),IF(B${r}="rect",(D${r}*C${r}^3-${cj}*${ci}^3)/12,D${r}*C${r}^3/12)))`, 'n4');
     sr.p(`I${r}`, `=IF(${vacio},"",${m('C')})`, 'n3');
     sr.p(`J${r}`, `=IF(${vacio},"",${m('D')})`, 'n3');
-    // entra si llega a la fundación y pasa por PB (como entraEnCalculo): arranca en la fundación y termina arriba de 0
+    // entra si llega a la fundación, pasa por PB y no gira con la losa (como entraEnCalculo): arranca en la fundación y termina arriba de 0
     const niv2 = (c: string) => `${NV}!$${c}$2:$${c}$${N_NIV + 1}`;
     const cotaDe = (c: string, def: string) => `IF(${m(c)}="",${def},IF(ISNUMBER(${m(c)}),${m(c)},IFERROR(INDEX(${niv2('B')},MATCH(${m(c)},${niv2('A')},0)),${def})))`;
     sr.p(`AI${r}`, `=IF(${vacio},"",${cotaDe('O', '$AL$5')})`, 'n3');
     sr.p(`AJ${r}`, `=IF(${vacio},"",${cotaDe('P', '$AM$5')})`, 'n3');
-    sr.p(`K${r}`, `=IF(OR(${vacio},F${r}=""),"",IF(OR(LOWER(${m('G')})="no",AI${r}>$AL$5+0.000001,AJ${r}<=0.000001),0,1))`);
+    sr.p(`K${r}`, `=IF(OR(${vacio},F${r}=""),"",IF(OR(LOWER(${m('G')})="no",LEFT(${m('AI')},2)="sí",AI${r}>$AL$5+0.000001,AJ${r}<=0.000001),0,1))`);
     sr.p(`L${r}`, `=IF(${vacio},"",${m('I')}&"")`);
     sr.p(`M${r}`, `=IF(${vacio},"",${m('K')}&"")`);
     sr.p(`N${r}`, `=IF(OR(${vacio},L${r}="",K${r}<>1),"",IF(COUNTIFS(L$${r0}:L${r},L${r},K$${r0}:K${r},1)=1,MAX(N$${r0 - 1}:N${r - 1})+1,""))`);

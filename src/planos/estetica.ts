@@ -10,7 +10,8 @@
  * Sale en las mismas primitivas (mm de papel) que las láminas técnicas: el PDF y la vista previa las dibujan igual.
  */
 import type { Proyecto } from '../engine/modelo';
-import { huecoEn, muroEn, rectangulos, tipoDe } from '../engine/modelo';
+import { tramoGiro } from '../engine/giroMuro';
+import { huecoEn, muroEn, rectangulos, tipoDe, cambiosDeEspesor } from '../engine/modelo';
 import { enPlanta } from '../engine/perfil';
 import { discretizarCurva } from '../engine/curvas';
 import { bandasFachada, calcularPaneleria, tramoEn } from '../engine/carpinteria';
@@ -217,10 +218,11 @@ export function corteEstetico(p: Proyecto, k: CorteDef, q: Paleta, exo: BarraExo
   });
   // lo de atrás del plano: los muros y columnas, en un tono suave
   p.muros.forEach(m => {
-    const z0 = Math.max(zFondo(p), m.zDesde ?? -Infinity), z1 = Math.min(top, m.zHasta ?? top), mm = muroEn(m, (z0 + z1) / 2);
+    const za = Math.max(zFondo(p), m.zDesde ?? -Infinity), zb = Math.min(top, m.zHasta ?? top), zs = m.gira?.tramos.length ? [za, ...cambiosDeEspesor(m, za, zb), zb] : [za, zb];
+    zs.slice(1).forEach((z1, j) => { const z0 = zs[j], mm = muroEn(m, (z0 + z1) / 2);
     const pts = tipoDe(mm) === 'perfil' ? discretizarCurva(enPlanta(mm).v) : rectangulos(mm).flatMap(r => rect(r.x - r.ax / 2, r.y - r.ay / 2, r.x + r.ax / 2, r.y + r.ay / 2)), at = pts.filter(v => u(v) > 0);
     if (at.length < 2) return; const ws = at.map(w), a = Math.min(...ws), b = Math.max(...ws);
-    if (b - a > 0.05) figs.push({ t: 'area', pts: rect(a, z0, b, z1), c: mezcla(q.interior, q.muroLejos, 0.55) });
+    if (b - a > 0.05) figs.push({ t: 'area', pts: rect(a, z0, b, z1), c: mezcla(q.interior, q.muroLejos, 0.55) }); });
   });
   // la gente, unas pocas por piso
   pisos.forEach((a, i) => {
@@ -258,7 +260,7 @@ export function plantaEstetica(p: Proyecto, i: number, q: Paleta, o: OpcionesPla
   const barras = (o.exo ?? []).flatMap(b => { if ((b.a.z - zc) * (b.b.z - zc) > 0 || Math.abs(b.b.z - b.a.z) < 1e-6) return []; const t = (zc - b.a.z) / (b.b.z - b.a.z), x = b.a.x + (b.b.x - b.a.x) * t, y = b.a.y + (b.b.y - b.a.y) * t, r = Math.max(b.r, 0.12); return [rect(x - r, y - r, x + r, y + r)]; });
   // sus sombras sobre el piso (luz desde arriba a la izquierda), sin salir de la losa
   const cortados = unir(muros), piso = carp ? recortar(haciaAdentro(carp, 0.7), undefined, sil).map(x => x.pts) : [];
-  const tubos = p.muros.filter(m => tipoDe(m) === 'tubo-rect' && presente(m, azotea ? top - 0.5 : zc, p)).map(m => ({ m, r: rect(m.x - m.largo / 2, m.y - (m.ladoY ?? m.largo) / 2, m.x + m.largo / 2, m.y + (m.ladoY ?? m.largo) / 2) }));
+  const tubos = p.muros.filter(m => tipoDe(m) === 'tubo-rect' && !tramoGiro(m, azotea ? top - 0.5 : zc) && presente(m, azotea ? top - 0.5 : zc, p)).map(m => ({ m, r: rect(m.x - m.largo / 2, m.y - (m.ladoY ?? m.largo) / 2, m.x + m.largo / 2, m.y + (m.ladoY ?? m.largo) / 2) }));
   if (azotea) tubos.forEach(({ r }) => sombraDe(r, 1.6, -1.6).forEach(s => recortar(s.pts, s.huecos, sil).forEach(x => figs.push({ t: 'area', ...x, c: mezcla(q.sombraPiso, q.losa, 0.3) }))));
   else unir(cortados.flatMap(m => sombraDe(m.pts, 0.55, -0.55))).forEach(s => recortar(s.pts, s.huecos, sil).forEach(x => figs.push({ t: 'area', ...x, c: q.sombraPiso })));
   huecos.forEach(h => figs.push({ t: 'area', pts: h.v.map(v => ({ x: v.x, y: v.y })), c: h.tipo === 'ascensor' || h.tipo === 'pleno' ? mezcla(q.muroLejos, q.piso, 0.35) : q.cielo }, { t: 'linea', pts: h.v.map(v => ({ x: v.x, y: v.y })), cerrada: true, g: 0.18, c: q.marco }));

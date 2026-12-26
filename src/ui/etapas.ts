@@ -788,7 +788,7 @@ function datosRotoPlano(d: ReturnType<typeof datos>): DatosRotoPlano & { SJ: num
   // marco del viento: el viento sube; en el viento B la planta se gira 90° (transversal t = −y, sentido s = x)
   const t = (pos: number) => (A ? pos : -pos);
   const muros = (ids: string[]) => ids.map(id => porId.get(id)!).filter(Boolean);
-  const base = { dir: d.dir, T: A ? B : L, S: A ? L : B, muros: d.p.muros.filter(m => m.llega), papeles: d.asig.papeles };
+  const base = { dir: d.dir, T: A ? B : L, S: A ? L : B, muros: d.p.muros.filter(m => m.llega && !m.gira?.tramos.length), papeles: d.asig.papeles };
   const rg = estado.fuente === 'guia' ? (A ? d.corr.rotoA : d.corr.rotoB) : undefined;
   if (rg) {
     return {

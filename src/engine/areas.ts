@@ -3,7 +3,7 @@
  * «mitad de la luz»: el borde entre dos áreas queda a igual distancia de los dos elementos). Se cuadricula la losa
  * del nivel y cada cuadradito se suma al muro o columna más cercano.
  */
-import { huecoEn, presenteEn, rectangulos, tipoDe, type Muro, type Proyecto } from './modelo';
+import { huecoEn, presenteEn, rectangulos, tipoDe, type Muro, type Proyecto, muroEn } from './modelo';
 import { plantaDeNivel, puntosSilueta } from './silueta';
 
 type Punto = { x: number; y: number };
@@ -97,7 +97,7 @@ export function areasInfluencia(p: Proyecto, i: number, paso = 0.25): AreasInflu
 function areasInfluenciaSin(p: Proyecto, i: number, paso: number): AreasInfluencia {
   const zFund = p.niveles[p.niveles.length - 1]?.cota ?? 0, zTop = p.niveles[0]?.cota ?? 0;
   const z = p.niveles[i]?.cota ?? 0;
-  const ms = p.muros.filter(m => presenteEn(m, z, zFund, zTop));
+  const ms = p.muros.filter(m => presenteEn(m, z, zFund, zTop)).map(m => (m.gira?.tramos.length ? muroEn(m, z) : m));
   const pol = puntosSilueta(plantaDeNivel(p, i).silueta, 6);
   // huecos de la losa de este nivel (ascensores, escaleras): ahí no hay losa que cargar
   const huecos = (p.huecosLosa ?? []).filter(h => huecoEn(h, z) && h.v.length >= 3).map(h => h.v);

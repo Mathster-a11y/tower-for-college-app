@@ -6,13 +6,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ejemploGuia } from '../src/engine/modelo';
-import { torresPrueba } from '../src/engine/torresPrueba';
+import { torresPrueba, torreQueGira } from '../src/engine/torresPrueba';
 import { calcularProyecto } from '../src/ui/estado';
 import { calcularGuiaPasos, datosGuia } from '../src/engine/metodos/guiaPasos';
 import { verificarDireccion } from '../src/engine/flexocompresion';
 import { TENSION_ADM } from '../src/engine/verificaciones';
 
-describe.each([ejemploGuia(), ...torresPrueba()].map(p => ({ p, nombre: p.nombre })))('guía paso a paso = método Guía · $nombre', ({ p: p0 }) => {
+describe.each([ejemploGuia(), ...torresPrueba(), torreQueGira()].map(p => ({ p, nombre: p.nombre })))('guía paso a paso = método Guía · $nombre', ({ p: p0 }) => {
   const p = { ...p0, calculo: { metodo: 'guia' as const, armado: 'app' as const } };
   const c = calcularProyecto(p);
   const g = calcularGuiaPasos(datosGuia(p, c.asig.piezas));

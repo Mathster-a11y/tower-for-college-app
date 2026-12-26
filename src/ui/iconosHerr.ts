@@ -36,6 +36,7 @@ export const ICONOS = {
   alargar: '<path class="g" d="M3 12h9"/><path class="d" d="M12 12h7"/><path d="M20 4v16"/>',
   esquina: '<path class="g" d="M5 20V5h15"/><path d="M9 9l3 3"/>',
   unirTramos: '<path class="g" d="M2 12h20"/><path d="M12 7v10"/>',
+  girarLosa: '<rect class="l" x="5" y="5" width="14" height="14"/><path class="d" d="M12 2.1l9.9 9.9-9.9 9.9L2.1 12z"/><rect class="g" x="15" y="5" width="4" height="4"/><path d="M19.5 8.5c1.6 1 2 2 1.4 3.6"/>',
   unirPieza: '<path d="M5 3.5v13.5h14"/><path class="l" d="M8.5 3.5v10h10.5"/><circle cx="5" cy="17" r="1.6"/>',
   separar: '<path d="M5 3v9M5 17h14"/><path class="d" d="M2 14.5h8"/>',
   tipoLosa: '<path d="M3 7h18v3H3z"/><path class="l" d="M6 10v4M10 10v4M14 10v4M18 10v4"/>',

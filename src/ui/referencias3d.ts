@@ -6,14 +6,14 @@
  * Coordenadas de three: x = x de la planta, y = altura, z = −y de la planta.
  */
 import * as THREE from 'three';
-import { muroEn, presenteEn, type Proyecto } from '../engine/modelo';
+import { muroEn, presenteEn, type Proyecto, cambiosDeEspesor } from '../engine/modelo';
 import { huellaMuro } from '../engine/seccionPieza';
 import { plantaDeNivel } from '../engine/silueta';
 import { discretizarCurva } from '../engine/curvas';
 import type { GuiaRecta } from '../engine/guias';
 import { letraLienzo } from './tipografia';
 import { espesorLosaEn, nombreLosa, tramoLosaEn } from '../engine/losasTipo';
-import { contornoViga, cotasViga, enCota, nombresEntrepiso, vigasDe } from '../engine/entrepiso';
+import { contornoViga, cotasViga, nombresEntrepiso, vigasEn } from '../engine/entrepiso';
 
 export type ClaveRef = 'titulo' | 'muros' | 'piezas' | 'niveles' | 'alturas' | 'cotasNivel' | 'alturaTotal' | 'medidas' | 'largos' | 'material' | 'espesores' | 'ejes' | 'orientacion';
 export type Referencias = Partial<Record<ClaveRef, boolean>>;
@@ -250,7 +250,11 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
   // lo cortado: muros (con su alto) y losas
   const ms = p.muros.flatMap(m => {
     const z0 = m.zDesde ?? zFund, z1 = Math.min(m.zHasta ?? zTop, zTop);
-    return z1 > z0 ? cortes(anillo(m), k.eje, k.pos).map(([s0, s1]) => ({ m, s0, s1, z0, z1 })) : [];
+    if (!(z1 > z0)) return [];
+    // si gira con la losa, el nombre va una sola vez: en el tramo más alto donde el plano lo corta
+    const zs = m.gira?.tramos.length ? [z0, ...cambiosDeEspesor(m, z0, z1), z1] : [z0, z1];
+    for (let i = zs.length - 2; i >= 0; i--) { const xs = cortes(anillo(m, zs.length > 2 ? (zs[i] + zs[i + 1]) / 2 : undefined), k.eje, k.pos); if (xs.length) return xs.map(([s0, s1]) => ({ m, s0, s1, z0: zs[i], z1: zs[i + 1] })); }
+    return [];
   });
   const losas = p.niveles.flatMap((n, i) => n.sinLosa ? [] : cortes(discretizarCurva(plantaDeNivel(p, i).silueta).map(q => ({ x: q.x + (n.dx ?? 0), y: q.y + (n.dy ?? 0) })), k.eje, k.pos).map(([s0, s1]) => ({ n, s0, s1 })));
   const ss = [...ms.flatMap(x => [x.s0, x.s1]), ...losas.flatMap(x => [x.s0, x.s1])];
@@ -324,7 +328,7 @@ function referenciasAlzado(c: ContextoRef, g: THREE.Group, on: (k: ClaveRef) => 
     // las vigas que corta el plano en ese nivel: nombre y sección b × h (cm) debajo de cada una
     if (l) {
       const nom = nombresEntrepiso(p), e = espesorLosaEn(p, l.n.cota), d = { x: l.n.dx ?? 0, y: l.n.dy ?? 0 };
-      vigasDe(p).filter(v => enCota(v, l.n.cota)).forEach(v => cortes(contornoViga(v).map(q => ({ x: q.x + d.x, y: q.y + d.y })), k.eje, k.pos).slice(0, 1).forEach(([s0, s1]) => {
+      vigasEn(p, l.n.cota).forEach(v => cortes(contornoViga(v).map(q => ({ x: q.x + d.x, y: q.y + d.y })), k.eje, k.pos).slice(0, 1).forEach(([s0, s1]) => {
         const [z0] = cotasViga(v, l.n.cota, e), tm = texto(`${nom.get(v.id)} ${Math.round(v.ancho * 100)}×${Math.round(v.alto * 100)}`, h * 0.55, col.tinta, col.fondo);
         g.add(poner(pl, tm, (s0 + s1) / 2, z0 - h * 0.7));
       }));

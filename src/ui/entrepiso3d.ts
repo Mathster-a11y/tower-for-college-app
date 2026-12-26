@@ -12,7 +12,7 @@ import type { Proyecto } from '../engine/modelo';
 import { esColumna, formaColumna } from '../engine/renumerar';
 import { espesorLosaEn } from '../engine/losasTipo';
 import {
-  abacoDe, abacosDe, agrandar, capitelesDe, centroColumna, columnaLlegaA, contornoForma, contornoViga, cotasAbaco, cotasCapitel, cotasViga,
+  abacoDe, abacosDe, agrandar, capitelesDe, centroColumna, columnaLlegaA, contornoForma, contornoViga, cotasAbaco, cotasCapitel, cotasViga, enLaColumna, vigasEn,
   enCota, formaAbaco, nombresEntrepiso, vigasDe, type Punto,
 } from '../engine/entrepiso';
 
@@ -66,15 +66,14 @@ export function mallasEntrepiso(p: Proyecto, colorHormigon: number, colorTinta: 
   p.niveles.forEach(n => {
     if (n.sinLosa) return;
     const z = n.cota, e = espesorLosaEn(p, z), d = { x: n.dx ?? 0, y: n.dy ?? 0 }, piso = `piso ${n.nombre}`;
-    vigasDe(p).forEach(v => {
-      if (!enCota(v, z)) return;
+    vigasEn(p, z).forEach(v => {
       const [z0, z1] = cotasViga(v, z, e), c = contornoViga(v);
       tronco(vigas, c, c, z0, z1, d, ['Entrepiso', 'Vigas', `${nom.get(v.id)} · ${piso}`], true);
     });
     abacosDe(p).forEach(ab => {
       const m = cols.get(ab.columna);
       if (!m || !enCota(ab, z) || !columnaLlegaA(m, z)) return;
-      const c = centroColumna(m), pol = contornoForma(formaAbaco(ab, formaColumna(m)), c.x, c.y), [z0, z1] = cotasAbaco(ab, z, e);
+      const c = centroColumna(m), pol = enLaColumna(m, z, contornoForma(formaAbaco(ab, formaColumna(m)), c.x, c.y)), [z0, z1] = cotasAbaco(ab, z, e);
       tronco(abacos, pol, pol, z0, z1, d, ['Entrepiso', 'Ábacos', `${nom.get(ab.id)} · ${piso}`]);
     });
     capitelesDe(p).forEach(k => {
@@ -82,7 +81,7 @@ export function mallasEntrepiso(p: Proyecto, colorHormigon: number, colorTinta: 
       if (!m || !fc || !enCota(k, z) || !columnaLlegaA(m, z)) return;
       const c = centroColumna(m), [z0, z1] = cotasCapitel(k, z, e, abacoDe(p, m.id, z));
       // la misma cantidad de vértices abajo y arriba: el círculo con 32 lados en los dos
-      tronco(capiteles, contornoForma(fc, c.x, c.y), contornoForma(agrandar(fc, k.vuelo), c.x, c.y), z0, z1, d, ['Entrepiso', 'Capiteles', `${nom.get(k.id)} · ${piso}`]);
+      tronco(capiteles, enLaColumna(m, z, contornoForma(fc, c.x, c.y)), enLaColumna(m, z, contornoForma(agrandar(fc, k.vuelo), c.x, c.y)), z0, z1, d, ['Entrepiso', 'Capiteles', `${nom.get(k.id)} · ${piso}`]);
     });
   });
   const out: { obj: THREE.Object3D; nombre: string }[] = [];

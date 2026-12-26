@@ -384,14 +384,14 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         return;
       }
       const color = espectro ? new THREE.Color(0xffffff) : new THREE.Color(COLORES[papel] === '#FFFFFF' ? '#d9d9d9' : COLORES[papel]);
-      const entra = entraEnCalculo(m, fondoCota, top);
+      const gira = !!m.gira?.tramos.length, entra = gira || entraEnCalculo(m, fondoCota, top);   // (lo que gira con la losa no toma viento, pero está)
       if (!entra && !estado.capas.fuera) return;
       const mat = new THREE.MeshStandardMaterial({ color, vertexColors: espectro, roughness: 0.7, transparent: !entra, opacity: entra ? 1 : 0.4,
         emissive: estado.seleccion === m.id ? new THREE.Color(0x1f6f8b) : new THREE.Color(0x000000), emissiveIntensity: 0.6 });
       const z0 = Math.max(fondoCota, m.zDesde ?? fondoCota), z1 = Math.min(top, m.zHasta ?? top);
       if (z1 - z0 <= 0) return;
       const zs = [z0, ...cotas.filter(z => z > z0 + 1e-6 && z < z1 - 1e-6), z1];
-      if (tipoDe(m) === 'perfil' && !(m.aberturas?.length && m.receta)) {
+      if (tipoDe(m) === 'perfil' && !gira && !(m.aberturas?.length && m.receta)) {
         const pp = enPlanta(m), ext = discretizarCurva(pp.v), hs = (pp.huecos ?? []).map(hh => discretizarCurva(hh));
         const pr = new Prisma(ext, zs, mat, tinta, undefined, hs); pr.conBordes = def; prismas.push(pr);
         return;
@@ -415,8 +415,10 @@ export function montar3D(cont: HTMLElement, op: Opciones3D) {
         const zsT = [za, ...zs.filter(z => z > za + 1e-6 && z < zb - 1e-6), zb];
         const pols: P2[][] = tipoDe(mm) === 'tubo-circ'
           ? [circuloFino(mm.x, mm.y, mm.largo / 2)]
+          : tipoDe(mm) === 'perfil' ? [discretizarCurva(enPlanta(mm).v)]
           : rectangulos(mm).map(r => [{ x: r.x - r.ax / 2, y: r.y - r.ay / 2 }, { x: r.x + r.ax / 2, y: r.y - r.ay / 2 }, { x: r.x + r.ax / 2, y: r.y + r.ay / 2 }, { x: r.x - r.ax / 2, y: r.y + r.ay / 2 }]);
-        pols.forEach(pol => { const pr = new Prisma(pol, zsT, mat, tinta); pr.conBordes = def || cortes.length > 2; prismas.push(pr); });
+        const hs = tipoDe(mm) === 'perfil' ? (enPlanta(mm).huecos ?? []).map(hh => discretizarCurva(hh)) : [];
+        pols.forEach(pol => { const pr = new Prisma(pol, zsT, mat, tinta, undefined, hs); pr.conBordes = def || cortes.length > 2; prismas.push(pr); });
       }
       } finally { prismas.slice(k0).forEach(pr => { capa(pr.malla, 'Muros', `Muro ${m.id}`); pr.malla.userData.muro = m.id; }); }
     });

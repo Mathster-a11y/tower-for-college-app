@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ejemploAsimetrico, ejemploGuia, type Proyecto } from '../engine/modelo';
 import { ejemploPlanta34 } from '../engine/ejemplo34';
-import { torresPrueba } from '../engine/torresPrueba';
+import { torresPrueba, torreQueGira } from '../engine/torresPrueba';
 import { agruparNodos, copiarNodo, hacerComponente } from '../engine/grupos';
 import { piezaTipo } from '../engine/piezasTipo';
 import { ponerPerfil } from '../engine/perfil';
@@ -74,7 +74,7 @@ describe('la planilla alcanza sola para rearmar la torre', () => {
     expect(canon(await idaYVuelta(p))).toEqual(canon(p));
   });
   it('ejemplos y torres de prueba', async () => {
-    for (const p of [ejemploGuia(), ejemploAsimetrico(), ejemploPlanta34(), ...torresPrueba()]) expect(canon(await idaYVuelta(p))).toEqual(canon(p));
+    for (const p of [ejemploGuia(), ejemploAsimetrico(), ejemploPlanta34(), ...torresPrueba(), torreQueGira()]) expect(canon(await idaYVuelta(p))).toEqual(canon(p));
   });
   it('se puede editar a mano: cambiar un largo y el nombre del nivel en «Hasta»', async () => {
     const p = ejemploGuia();

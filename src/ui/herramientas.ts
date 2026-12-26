@@ -39,6 +39,8 @@ export interface Acciones {
   /** botones de prender y apagar lo que se muestra en la planta */
   mostrar: Record<'areas' | 'zona' | 'seccion' | 'escuadra' | 'distCentro', HTMLElement>;
   avisos: () => void;
+  /** la carta «Girar con la losa» (torre retorcida) */
+  girar: () => void; conGirar: () => boolean;
 }
 export interface Juego { elegir: Herramienta[]; transformar: Herramienta[]; pasos: Record<IdPaso, GrupoHerr[]>; trazar: Herramienta[]; medir: Herramienta[] }
 
@@ -127,7 +129,8 @@ export function herramientasDiseno(k: Acciones): Juego {
         t('unirTramos', 'Unir tramos', 'unirTramos', 'Dos tramos alineados y del mismo espesor pasan a ser un solo muro.', () => k.corregir('unir'), { activa: col('unir') })] },
       { rotulo: 'Juntar', hs: [
         t('unirPieza', 'Unir pieza', 'unirPieza', 'Los muros elegidos trabajan juntos en el cálculo, en los dos vientos.', () => k.unirPieza(), { conEleccion: true }),
-        t('separar', 'Separar', 'separar', 'Cada muro elegido vuelve a ser una pieza propia.', () => k.separar(), { conEleccion: true })] }],
+        t('separar', 'Separar', 'separar', 'Cada muro elegido vuelve a ser una pieza propia.', () => k.separar(), { conEleccion: true }),
+        t('girarLosa', 'Girar con la losa', 'girarLosa', 'En una torre retorcida: las columnas que elijas giran con la losa de cada piso y llevan solo peso.', () => k.girar(), { corto: 'Con la losa', activa: () => k.conGirar() })] }],
     entrepiso: [
       { rotulo: 'Losa', hs: [
         t('tipoLosa', 'Tipo de losa', 'tipoLosa', 'Maciza, sin vigas, nervurada, casetonada… por tramos de altura.', () => k.entrepiso('losa'), { corto: 'Tipo', activa: () => k.conEntrepiso('losa') }),

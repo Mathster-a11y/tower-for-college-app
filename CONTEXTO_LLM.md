@@ -94,6 +94,9 @@ detecta).
 ## 5. Mapa del código
 
 - `src/engine/` — cálculo, sin DOM.
+  - Lo que gira con la losa (torre retorcida, escalonado): `Muro.gira` guarda el centro y los tramos; `estado.cambiar` los rehace
+    con `actualizarGiro` (`giraLosa.ts`). El muro en una cota es siempre `muroEn(m, z)` (nunca `m.x`, `m.y` a secas) y las vigas,
+    `vigasEn(p, z)`. Lo que gira no entra al cálculo del viento (`entraEnCalculo`). Interfaz en `src/ui/giraLosaUi.ts`.
   - `modelo.ts`: tipos `Proyecto`, `Muro`, `Nivel`; ejemplos `ejemploGuia`, `ejemploAsimetrico` (anexo), `ejemploCiticorp`.
   - `planilla.ts`: **réplica de la planilla** fórmula por fórmula (`calcularPlanilla`, `calcRoto`, `calcMNyQ`, …), con
     los motores «actual», «nuevo» (2025) y «corregida».

@@ -14,6 +14,7 @@ import { CalculoFondo } from './calculoFondo';
 import type { RespuestaCalculo } from '../engine/calculoEnFondo';
 import { aplicarLofts } from '../engine/loft';
 import { aplicarPerfil } from '../engine/perfil_torre';
+import { actualizarGiro } from '../engine/giraLosa';
 import { aplicarCarpinteriaTramos } from '../engine/carpinteria';
 import { aplicarPlanosCorte } from '../engine/planos_corte';
 
@@ -267,6 +268,7 @@ class Estado {
     // lofts de losas: las siluetas intermedias siguen a las losas sección
     // perfil de la torre, después los lofts (mandan sobre los niveles que generan) y la carpintería que sigue a la losa
     if (this.proyecto.perfilTorre) aplicarPerfil(this.proyecto);
+    actualizarGiro(this.proyecto);                             // los muros que giran con la losa: su lugar en cada piso
     if (this.proyecto.lofts?.length) aplicarLofts(this.proyecto);
     if (this.proyecto.planosCorte?.length) aplicarPlanosCorte(this.proyecto);
     if (this.proyecto.carpinteriaTramos?.length || (this.proyecto.carpinteriaRetiro !== null && this.proyecto.carpinteriaRetiro !== undefined)) aplicarCarpinteriaTramos(this.proyecto);
@@ -358,7 +360,7 @@ export const COLORES: Record<string, string> = {
   // compresión): la columna va en marrón (era rojo) y el ala inferior en verde azulado (era celeste). Solo en la app:
   // las planillas tienen sus propios colores
   alma: '#FFFF00', 'alma der.': '#FFCC99', 'ala sup.': '#00FF00', 'ala inf.': '#3FA796', columna: '#8C6D4F',
-  tubo: '#B07CFF', perfil: '#5EC8B4', 'fuera del cálculo': '#B8B8B8', 'sin pieza': '#FFFFFF',
+  tubo: '#B07CFF', perfil: '#5EC8B4', 'fuera del cálculo': '#B8B8B8', 'gira con la losa': '#C9BCE8', 'sin pieza': '#FFFFFF',
 };
 /** número en castellano con signo menos verdadero (−) y sin «−0» */
 export const fmt = (x: number | null | undefined, d = 2) => {

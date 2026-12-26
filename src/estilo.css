@@ -2884,3 +2884,16 @@ body.presentando .zoom-ui { display: none; }
 .planta .punta-muro { cursor: ew-resize; } .planta .punta-muro.vert { cursor: ns-resize; }
 .planta .punta-muro:hover rect { fill: var(--accent); }
 .planta .largo-punta { font-weight: 600; pointer-events: none; }
+/* lo que gira con la losa (torre retorcida; giraLosaUi.ts): dónde queda en cada piso, el recorrido de lo elegido y la carta */
+.planta .giro-muro { cursor: pointer; }
+.planta .giro-muro path { fill: #c9bce8; stroke: var(--ink); stroke-width: 1.8; }
+.planta .giro-muro.sel path { stroke: var(--elegido); stroke-width: 3; }
+.planta.chica .giro-muro:not(.sel) path { stroke-width: .8; } .planta.chica .giro-muro.sel path { stroke-width: 2; }
+.planta .giro-recorrido { fill: none; stroke: #7a5cc0; stroke-width: 1.6; stroke-dasharray: 5 4; pointer-events: none; }
+.planta .giro-paso { fill: #7a5cc0; pointer-events: none; }
+.giro-panel { width: 290px; }
+.giro-panel p { margin: 0; } .giro-panel .giro-total { font-weight: 600; }
+.giro-botones { display: flex; flex-wrap: wrap; gap: 6px; } .giro-botones button { white-space: normal; }
+.giro-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; } .giro-tabla th { text-align: right; font-weight: 600; color: var(--ink2); } .giro-tabla td { text-align: right; font-family: var(--mono); padding: 2px 0; border-top: 1px solid var(--rule); } .giro-tabla :is(th, td):first-child { text-align: left; font-family: inherit; }
+.giro-tabla tr.ojo td, .giro-nota.ojo { color: var(--revisar); }
+.giro-empuje { padding: 7px 9px; border-radius: 7px; background: var(--panel); line-height: 1.4; }

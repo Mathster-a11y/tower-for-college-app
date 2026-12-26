@@ -16,12 +16,13 @@ import { seccionReal } from './seccionPieza';
 import { seTocan } from './dibujo';
 import { nombrePieza, sigueA, tangenciasRotas } from './seguirTangencias';
 import { esAbrazo } from './contornosTg';
-import { huecoEn, presenteEn, rectangulos, tipoDe, type Muro, type Proyecto } from './modelo';
+import { huecoEn, presenteEn, rectangulos, tipoDe, type Muro, type Proyecto, muroEn } from './modelo';
 import { comunLosas, tramoEn } from './carpinteria';
+import { resumenGiro } from './giraLosa';
 import { contornoEnvolventeEnZ } from './envolvente';
 import { cajaSilueta, carpinteriaDeNivel, contornoAlViento, medidasAlViento, plantaDeNivel, puntosSilueta, type Punto } from './silueta';
 
-export type TipoAviso = 'fuera-losa' | 'hueco-fuera' | 'sobre-hueco' | 'carpinteria-fuera' | 'losa-fuera-envolvente' | 'carpinteria-vacio' | 'carpinteria-partida' | 'bl-caja' | 'sin-pieza' | 'muros-superpuestos' | 'junta-abierta' | 'sin-pieza-un-viento' | 'se-tocan' | 'dintel-curvo' | 'tangencia';
+export type TipoAviso = 'fuera-losa' | 'gira-sin-apoyo' | 'hueco-fuera' | 'sobre-hueco' | 'carpinteria-fuera' | 'losa-fuera-envolvente' | 'carpinteria-vacio' | 'carpinteria-partida' | 'bl-caja' | 'sin-pieza' | 'muros-superpuestos' | 'junta-abierta' | 'sin-pieza-un-viento' | 'se-tocan' | 'dintel-curvo' | 'tangencia';
 export interface AvisoDiseno {
   tipo: TipoAviso;
   /** texto para el usuario */
@@ -93,8 +94,9 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
       const max = Math.max(...densos(hh.v).map(q => (adentro(q, pol) ? 0 : distanciaBorde(q, pol))));
       if (max > TOL) { const f = huecoFuera.get(hh.id) ?? { nombre: hh.nombre || hh.id, cotas: [], max: 0 }; f.cotas.push(n.cota); f.max = Math.max(f.max, max); huecoFuera.set(hh.id, f); }
     });
-    p.muros.forEach(m => {
-      if (!presenteEn(m, n.cota, zFund, zTop)) return;
+    p.muros.forEach(m0 => {
+      if (!presenteEn(m0, n.cota, zFund, zTop)) return;
+      const m = m0.gira?.tramos.length ? muroEn(m0, n.cota) : m0;   // (el que gira con la losa, donde está en este piso)
       const sale = esquinas(m).map(q => (adentro(q, pol) ? 0 : distanciaBorde(q, pol)));
       const max = Math.max(...sale);
       if (max > TOL) { const f = fuera.get(m.id) ?? { cotas: [], max: 0 }; f.cotas.push(n.cota); f.max = Math.max(f.max, max); fuera.set(m.id, f); }
@@ -217,7 +219,7 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
     const nombres = (m: Muro) => ({ A: m.piezaA, B: m.piezaB });
     p.muros.forEach(m => {
       const pa = papeles[m.id];
-      if (!pa || !m.llega || m.soloGravedad) return;
+      if (!pa || !m.llega || m.soloGravedad || m.gira?.tramos.length) return;
       for (const [d, o] of [['A', 'B'], ['B', 'A']] as const) {
         if ((pa[d] ?? 'sin pieza') !== 'sin pieza' || (pa[o] ?? 'sin pieza') === 'sin pieza' || (pa[o] ?? '') === 'fuera del cálculo') continue;
         const otro = nombres(m)[o];
@@ -233,9 +235,17 @@ export function avisosDiseno(p: Proyecto, papeles?: Record<string, { A?: string;
   // muros que se tocan y están en piezas distintas: cada uno trabaja solo. Las piezas se unen solo a mano (pedido del
   // usuario, 04/12): esto avisa y ofrece «Unir pieza» o «Dejar separadas» (que queda anotado en el proyecto)
   out.push(...avisosSeTocan(p));
+  // lo que gira con la losa y en cada piso apoya en menos de la mitad de lo de abajo: la carga pasa por la losa
+  const mal = resumenGiro(p)?.muros.filter(x => x.apoyo < 0.5) ?? [];
+  if (mal.length) {
+    const peor = mal.reduce((a, b) => (b.apoyo < a.apoyo ? b : a)), c = (v: number) => v.toFixed(2).replace('.', ','), ids = mal.map(x => x.id);
+    out.push({ tipo: 'gira-sin-apoyo', muro: peor.id, muros: ids, cotas: [peor.z],
+      texto: `${ids.length > 4 ? `${ids.slice(0, 3).join(', ')} y ${ids.length - 3} más` : ids.join(', ')}: al girar con la losa ${ids.length > 1 ? 'saltan' : 'salta'} hasta ${c(peor.d)} m por piso y la de arriba ${peor.apoyo < 0.005 ? 'no pisa' : `pisa solo el ${Math.round(peor.apoyo * 100)} % de`} la de abajo.`,
+      arreglo: 'La carga de toda la torre pasaría por la losa en cada piso. Girá menos, agrandá la columna, acercala al centro, o dejala fija en la zona común a todos los pisos.' });
+  }
   if (papeles) p.muros.forEach(m => {
     const pa = papeles[m.id];
-    if (!pa || !m.llega || m.soloGravedad) return;
+    if (!pa || !m.llega || m.soloGravedad || m.gira?.tramos.length) return;
     if ((pa.A ?? 'sin pieza') === 'sin pieza' && (pa.B ?? 'sin pieza') === 'sin pieza') out.push({ tipo: 'sin-pieza', muro: m.id, muros: [m.id], cotas: [], texto: `${m.id} no forma pieza en ningún viento: no toma viento.`, arreglo: 'Elegilo con los muros con que trabaja y tocá «Unir pieza», o asignale una pieza en Diseño → Muros. Si lleva solo peso, marcalo «solo de gravedad».' });
   });
   return out;
@@ -249,7 +259,7 @@ export const claveSeparadas = (a: string, b: string) => (a < b ? `${a}|${b}` : `
  * del viento A, sin contar los pares marcados «separadas a propósito». Un aviso por grupo.
  */
 export function avisosSeTocan(p: Proyecto): AvisoDiseno[] {
-  const ms = p.muros.filter(m => m.llega && !m.soloGravedad && m.piezaA);
+  const ms = p.muros.filter(m => m.llega && !m.soloGravedad && !m.gira?.tramos.length && m.piezaA);
   const adrede = new Set(p.separadasAdrede ?? []);
   const padre = ms.map((_, i) => i);
   const raiz = (i: number): number => (padre[i] === i ? i : (padre[i] = raiz(padre[i])));

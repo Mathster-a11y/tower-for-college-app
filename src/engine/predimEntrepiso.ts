@@ -29,7 +29,7 @@ import { espesorLosaEn, tramoLosaEn, cargaPermanenteEn } from './losasTipo';
 import { datos101De, sobrecarga } from './cargas/cirsoc101';
 import { fcDe, PHI_CORTE } from './verificacion/cirsoc201';
 import { plantaDeNivel, puntosSilueta } from './silueta';
-import { abacoDe, agrandar, areaForma, capitelesDe, columnaLlegaA, enCota, formaAbaco, largoViga, puntaApoyada, vigasDe, distanciaViga, nombresEntrepiso, type Abaco, type Punto, type Viga } from './entrepiso';
+import { abacoDe, agrandar, areaForma, capitelesDe, columnaLlegaA, enCota, formaAbaco, largoViga, puntaApoyada, vigasDe, distanciaViga, nombresEntrepiso, type Abaco, type Punto, type Viga, enLaColumna, vigasEn } from './entrepiso';
 import { rectangulos } from './modelo';
 
 const T_POR_N = 1 / 9806.65;
@@ -123,8 +123,9 @@ export function predimensionado(p: Proyecto): Predimensionado {
     if (!presentes.length) return;
     const h = espesorLosaEn(p, z), t = tramoLosaEn(p, z), notas: string[] = [];
     const sil = puntosSilueta(plantaDeNivel(p, i).silueta, 5);
-    const centros = presentes.map(m => ({ x: m.x, y: m.y }));
-    const vigasN = vigasDe(p).filter(v => enCota(v, z));
+    // (la columna que gira con la losa, donde llega a este piso)
+    const centroEn = (m: Muro) => enLaColumna(m, z, [{ x: m.x, y: m.y }])[0], centros = presentes.map(centroEn);
+    const vigasN = vigasEn(p, z);
     // la losa: ¿se aplica la Tabla 8.3.1.1?
     const aplica = !t || t.tipo === 'maciza' || t.tipo === 'sinVigas' || (t.tipo === 'nervurada' && t.nervurada?.direccion === 'dos' && t.nervurada?.sistema !== 'viguetas');
     if (!aplica) notas.push('La Tabla 8.3.1.1 es para losas en dos direcciones: esta losa (en una dirección, de viguetas o colaborante) no se controla acá.');
@@ -133,7 +134,7 @@ export function predimensionado(p: Proyecto): Predimensionado {
     const D = cargaPermanenteEn(p, z), qu = 1.2 * D + 1.6 * L;           // t/m²
     const nom = nombresEntrepiso(p);
     presentes.forEach(m => {
-      const fcol = formaColumna(m)!, [c1, c2] = ladosEquivalentes(fcol), c = { x: m.x, y: m.y };
+      const fcol = formaColumna(m)!, [c1, c2] = ladosEquivalentes(fcol), c = centroEn(m);
       const v = vecinas(c, centros.filter(o => o.x !== c.x || o.y !== c.y));
       // un lado es libre si el borde de la losa queda antes de cerrar la sección crítica
       const dLosa = h - RECUBRIMIENTO_D;

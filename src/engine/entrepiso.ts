@@ -17,7 +17,10 @@
  * Peso: hormigón a 2,4 t/m³ de lo que no está ya en la losa (la parte de la viga fuera del espesor de la losa, el
  * ábaco y el capitel). Se suma a la carga permanente del nivel (losasTipo.cargaPermanenteEn), repartido en su área.
  */
-import { losasDeNivel, type Muro, type Nivel, type Proyecto } from './modelo';
+import { losasDeNivel, muroEn, rectangulos, type Muro, type Nivel, type Proyecto } from './modelo';
+import { puntoQueGira } from './giroMuro';
+import { pasoEntreLosas } from './giroTorre';
+import { plantaDeNivel, puntosSilueta } from './silueta';
 import { esColumna, formaColumna, type FormaColumna } from './renumerar';
 
 export type TipoViga = 'descolgada' | 'invertida' | 'plana';
@@ -86,6 +89,47 @@ export const enCota = (e: { zDesde?: number | null; zHasta?: number | null }, z:
   z >= (e.zDesde ?? -Infinity) - 1e-6 && z <= (e.zHasta ?? Infinity) + 1e-6;
 /** ¿la columna llega desde abajo a la losa de cota z? (arranca debajo y termina en z o más arriba) */
 export const columnaLlegaA = (m: Muro, z: number) => (m.zDesde ?? -Infinity) < z - 1e-6 && (m.zHasta ?? Infinity) >= z - 1e-6;
+
+/**
+ * un contorno centrado en la columna, llevado a donde está la columna que llega a la losa de cota z (si gira con la losa,
+ * la de abajo: el ábaco y el capitel van en su cabeza)
+ */
+export const enLaColumna = (m: Muro, z: number, pts: Punto[]): Punto[] => (m.gira?.tramos.length ? pts.map(puntoQueGira(m, z - 0.01)) : pts);
+/** qué puntas de una viga dibujada en la losa de cota z acompañan a la losa: las que están en su borde o en un muro que gira */
+function siguenALaLosa(p: Proyecto, z: number): (q: Punto) => boolean {
+  const i = p.niveles.findIndex(n => Math.abs(n.cota - z) < 1e-6), pol = puntosSilueta(plantaDeNivel(p, i).silueta, 3);
+  const toca = (m: Muro, q: Punto) => rectangulos(muroEn(m, z)).some(r => Math.abs(q.x - r.x) <= r.ax / 2 + 0.1 && Math.abs(q.y - r.y) <= r.ay / 2 + 0.1);
+  const borde = (q: Punto) => pol.some((a, j) => { const b = pol[(j + 1) % pol.length], dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy) < 0.35; });
+  return q => { const m = p.muros.find(x => toca(x, q)); return m ? !!m.gira?.tramos.length : borde(q); };
+}
+/** el primer nivel de la viga (de planta baja para arriba): ahí vale el lugar donde está dibujada */
+const cotaViga = (p: Proyecto, v: Pick<Viga, 'zDesde' | 'zHasta'>) => Math.min(...p.niveles.map(n => n.cota).filter(c => c >= -1e-6 && enCota(v, c)));
+function llevarViga<V extends Pick<Viga, 'a' | 'b' | 'flecha'>>(v: V, sigue: (q: Punto) => boolean, paso: (q: Punto) => Punto): V {
+  const a = sigue(v.a) ? paso(v.a) : v.a, b = sigue(v.b) ? paso(v.b) : v.b;
+  if (a === v.a && b === v.b) return v;
+  const c0 = Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y) || 1;
+  return { ...v, a, b, ...(v.flecha ? { flecha: (v.flecha * Math.hypot(b.x - a.x, b.y - a.y)) / c0 } : {}) };
+}
+/**
+ * las vigas del nivel de cota z, en su lugar. En una torre que gira (o se afina), la punta que está en el borde de la losa
+ * o en una columna que gira con ella acompaña a la losa; la que está en algo fijo (el núcleo) queda donde se dibujó. El
+ * lugar dibujado es el del primer nivel de la viga.
+ */
+export function vigasEn(p: Proyecto, z: number): Viga[] {
+  const vs = vigasDe(p).filter(v => enCota(v, z));
+  if (!vs.length || !p.perfilTorre) return vs;
+  const caja = new Map<number, { paso: ((q: Punto) => Punto) | null; sigue: (q: Punto) => boolean }>();
+  return vs.map(v => {
+    const zr = cotaViga(p, v); if (!isFinite(zr) || z <= zr + 1e-6) return v;
+    let k = caja.get(zr); if (!k) { const paso = pasoEntreLosas(p, zr, z); k = { paso, sigue: paso ? siguenALaLosa(p, zr) : () => false }; caja.set(zr, k); }
+    return k.paso ? llevarViga(v, k.sigue, k.paso) : v;
+  });
+}
+/** al revés: una viga dibujada o movida mirando la losa de cota z, llevada a su primer nivel (donde se guarda) */
+export function vigaDesdeNivel<V extends Pick<Viga, 'a' | 'b' | 'flecha' | 'zDesde' | 'zHasta'>>(p: Proyecto, v: V, z: number): V {
+  const zr = cotaViga(p, v); if (!p.perfilTorre || !isFinite(zr) || Math.abs(z - zr) < 1e-6) return v;
+  const paso = pasoEntreLosas(p, z, zr); return paso ? llevarViga(v, siguenALaLosa(p, z), paso) : v;
+}
 
 /** los niveles con losa donde está el elemento */
 export const nivelesDe = (p: Proyecto, e: { zDesde?: number | null; zHasta?: number | null }): Nivel[] =>
@@ -234,7 +278,7 @@ const columnaPorId = (p: Proyecto) => new Map(p.muros.filter(esColumna).map(m =>
 export function pesoEntrepisoNivel(p: Proyecto, n: Nivel, e: number): { vigas: number; abacos: number; capiteles: number; total: number } {
   const z = n.cota, g = PESO_HORMIGON_ENTREPISO, cols = columnaPorId(p);
   let vigas = 0, abacos = 0, capiteles = 0;
-  vigasDe(p).forEach(v => { if (enCota(v, z) && v.tipo !== 'plana') vigas += g * v.ancho * Math.max(0, v.alto - e) * largoViga(v); });
+  vigasEn(p, z).forEach(v => { if (v.tipo !== 'plana') vigas += g * v.ancho * Math.max(0, v.alto - e) * largoViga(v); });
   abacosDe(p).forEach(ab => {
     const m = cols.get(ab.columna);
     if (!m || !enCota(ab, z) || !columnaLlegaA(m, z)) return;

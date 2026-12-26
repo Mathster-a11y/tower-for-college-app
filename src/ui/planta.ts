@@ -18,7 +18,7 @@ import { jMuros, nombresLibres, piezaPropia, sacarDePieza, separarPieza, separar
 import { aportes, datosSeccion, type DatosSeccion } from '../engine/datosPieza';
 import { seccionTecho } from './techoCarta';
 import { estado, COLORES } from './estado';
-import { areaMuro, cajaMuro, dInterior, huecoEn, huella, presenteEn, rectangulos, tipoDe, type HuecoLosa, type Muro, type Nivel, type Proyecto } from '../engine/modelo';
+import { areaMuro, cajaMuro, dInterior, huecoEn, huella, muroEn, presenteEn as presenteEnTorre, rectangulos, tipoDe, type HuecoLosa, type Muro, type Nivel, type Proyecto } from '../engine/modelo';
 import { calarMuro, cerrarVano, fijarPasoGrilla, imanarNodo, inferir, muroDesdeTramo, nodosMuro, seTocan, tuboEnTabiques, type GuiaInferencia, type Punto } from '../engine/dibujo';
 import { crearEntrepisoPlanta } from './entrepisoPlanta';
 import { LADO_MIN_ASCENSOR, NOMBRE_ARTEFACTO, cajaHueco, ladoMinimo, nuevoArtefacto, rectanguloMinimo, tipoArtefacto, type TipoArtefacto } from '../engine/artefactos';
@@ -66,6 +66,9 @@ import { irPaso, pasoDiseno, ponerVistaPaso, type IdPaso } from './pasosDiseno';
 import { montarManijas } from './manijas';
 import { montarFicha } from './fichaHerr';
 import { montarElegido } from './elegido';
+import { motivoSinGiro } from '../engine/giraLosa';
+import { tramoGiro } from '../engine/giroMuro';
+import { cambiarGiro, montarGiro } from './giraLosaUi';
 import { dibujoAreas, type DibujoAreas } from './areasContorno';
 import { hacerMovible, hacerRedimensionable } from './flotantes';
 import { borrarGrupo, copiarNodo, espejarNodo, girarNodo, hacerComponente, hacerUnico } from '../engine/grupos';
@@ -82,6 +85,8 @@ function datoPieza(rotulo: string, valor: string, unidad: string): HTMLSpanEleme
 }
 
 const NS = 'http://www.w3.org/2000/svg';
+/** en la planta de un nivel, lo que gira con la losa no está donde se dibujó: lo dibuja aparte giraLosaUi.ts, en su lugar */
+const presenteEn = (m: Muro, z: number, zFund: number, zTop: number) => presenteEnTorre(m, z, zFund, zTop) && !(m.gira && tramoGiro(m, z));
 const el = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}, txt?: string) => {
   const e = document.createElementNS(NS, tag);
   Object.entries(attrs).forEach(([k, v]) => e.setAttribute(k, String(v)));
@@ -104,7 +109,7 @@ export function montarPlanta(cont: HTMLElement) {
   const ley = document.createElement('div');
   ley.className = 'leyenda leyenda-planta';
   // solo lo que hay dibujado, y qué quieren decir las palabras (pedido del usuario, 26/12)
-  const quePapel = ([['alma', 'alma'], ['alma der.', 'alma derecha'], ['ala sup.', 'ala superior'], ['ala inf.', 'ala inferior'], ['tubo', 'tubo'], ['perfil', 'perfil'], ['columna', 'columna'], ['fuera del cálculo', 'fuera del cálculo']] as const).map(([k, t]) => {
+  const quePapel = ([['alma', 'alma'], ['alma der.', 'alma derecha'], ['ala sup.', 'ala superior'], ['ala inf.', 'ala inferior'], ['tubo', 'tubo'], ['perfil', 'perfil'], ['columna', 'columna'], ['fuera del cálculo', 'fuera del cálculo'], ['gira con la losa', 'gira con la losa']] as const).map(([k, t]) => {
     const sp = document.createElement('span'); const i = document.createElement('i'); i.className = 'caja'; i.style.background = COLORES[k]; sp.append(i, t); ley.append(sp); return { k, sp };
   });
   const papelesVistos = new Set<string>();
@@ -720,7 +725,7 @@ export function montarPlanta(cont: HTMLElement) {
   /** elige los muros que no entran al cálculo: no llegan a la fundación o quedan fuera del molde en los dos vientos */
   const elegirFueraDelCalculo = () => {
     const p = estado.proyecto, pap = estado.calculo.asig?.papeles ?? {};
-    const ms = p.muros.filter(m => !muroOculto(p, m) && !muroBloqueado(p, m) && dentroDe(p, m, estado.contexto) && (!m.llega || ((pap[m.id]?.A ?? 'fuera del cálculo') === 'fuera del cálculo' && (pap[m.id]?.B ?? 'fuera del cálculo') === 'fuera del cálculo')));
+    const ms = p.muros.filter(m => !m.gira?.tramos.length && !muroOculto(p, m) && !muroBloqueado(p, m) && dentroDe(p, m, estado.contexto) && (!m.llega || ((pap[m.id]?.A ?? 'fuera del cálculo') === 'fuera del cálculo' && (pap[m.id]?.B ?? 'fuera del cálculo') === 'fuera del cálculo')));
     estado.multi = { m: ms.map(m => m.id), g: [] }; estado.grupoSel = null;
     mensaje(ms.length ? `${ms.length} muros fuera del cálculo elegidos: Supr para borrarlos.` : 'No hay muros fuera del cálculo.');
     estado.avisarPanel();
@@ -2466,7 +2471,7 @@ export function montarPlanta(cont: HTMLElement) {
     // solo lo que se pone o se mueve; las posiciones de antes no se tocan
     estado.retoque = v ? (previo, p) => {
       if (previo.nombre !== p.nombre) return;
-      const ids = movidosONuevos(previo, p); if (!ids.length || ids.length > 60) return;
+      const ids = movidosONuevos(previo, p).filter(id => !p.muros.find(m => m.id === id)?.gira); if (!ids.length || ids.length > 60) return;
       const r = traerAdentro(p, ids); if (!r) return;
       const t = 'error' in r ? r.error : `${r.ids.length > 1 ? `${r.ids.length} muros corridos` : `${r.ids[0]} corrido`} ${fm(Math.hypot(r.dx, r.dy))} m para quedar en la zona común a todos sus pisos. Con Ctrl+Z vuelve; para dejarlo afuera, apagala en «Ayudas».`;
       setTimeout(() => mensaje(t), 0);
@@ -2480,6 +2485,17 @@ export function montarPlanta(cont: HTMLElement) {
     estado.cambiar(p => (deAUno ? ids.map(i => [i]) : [ids]).forEach(g => { const r = traerAdentro(p, g); if (r && 'error' in r) e = r.error; else if (r) n += r.ids.length; }));
     mensaje(e || (n ? `${n > 1 ? `${n} muros llevados` : `${ids[0]} llevado`} adentro de la losa de todos sus pisos. Ctrl+Z deshace.` : 'Ya está adentro de la losa de todos sus pisos.'));
   };
+  // «Girar con la losa» (torre retorcida): la carta, lo que gira en cada piso y el paso a planta baja para moverlo (giraLosaUi.ts)
+  const gir = montarGiro({
+    dock, el: (t, a, txt) => el(t as 'g', a, txt),
+    elegidos: () => { const s = apiPlanta.seleccion(); return s.m.length || s.g.length ? [...resolverSel(estado.proyecto, s).ids] : []; },
+    irPB: () => { estado.nivelPlanta = null; dibujar(); }, abrirPerfil: () => { irPaso('forma'); abrirCarta('losa', 'altura', 'Perfil de la torre'); }, redibujar: () => dibujar(),
+    puedeElegir: () => modo === 'mover' && !col.activo(),
+    elegir: (m, suma) => { if (suma || estado.eligeVarios) { alternarMulti(m); return; } estado.grupoSel = null; estado.multi = { m: [m.id], g: [] }; estado.seleccion = m.id; estado.avisarPanel(); dibujar(); },
+  });
+  const nivelZ = () => estado.proyecto.niveles[iNivel]?.cota ?? 0;
+  /** lo elegido gira y se mira un piso de arriba: a planta baja, que es donde se mueve */
+  const bajarSiGira = () => { const s = apiPlanta.seleccion(); return gir.aPlantaBaja([...resolverSel(estado.proyecto, s).ids], nivelZ()); };
   const bVerD = document.createElement('button');
   bVerD.type = 'button'; bVerD.textContent = 'Muros a escuadra (D)';
   bVerD.title = 'Ver los muros como rectángulos a escuadra que no se tocan (criterio D), con el espacio muerto rayado. Apagado: los encuentros a tope (A) o a inglete (B), como se diseñan.';
@@ -2658,7 +2674,7 @@ export function montarPlanta(cont: HTMLElement) {
     ponerCarpinteria: v => estado.cambiar(() => { const nv = estado.proyecto.niveles[iNivel], sec = seccionEnv(iNivel); if (sec) sec.v = v; else { soltarCarp(nv); nv.carpinteria = v; } }),
   });
   cur.boton.addEventListener('click', () => { if (cur.activo()) { cur.cerrar(); return; } const q = modo === 'silueta' ? (editaCarp ? 'carpinteria' : 'losa') : primeraLosa() ? 'losa' : cur.que(); if (edc.activo()) edc.cerrar(); col.cerrar(); gui.cerrar(); tan.cerrar(); cur.nueva(q); });
-  estado.suscribir(() => { col.refrescar(); gui.refrescar(); tan.refrescar(); dist?.pedir(); });
+  estado.suscribir(() => { col.refrescar(); gui.refrescar(); tan.refrescar(); gir.armar(); dist?.pedir(); });
   // comandos de teclado como en CAD: se escribe el alias (L, M, CO, RO, MI, ES, O, AL, PA, UN, F…) y Enter o Espacio
   const COMANDOS: Record<string, [string, () => void]> = {};
   const cmd = (alias: string[], nombre: string, f: () => void) => alias.forEach(a => { COMANDOS[a] = [nombre, f]; });
@@ -2705,7 +2721,7 @@ export function montarPlanta(cont: HTMLElement) {
     if (comando && ev.key === 'Backspace') { ev.preventDefault(); ev.stopImmediatePropagation(); comando = comando.slice(0, -1); mensaje(comando ? `Comando: ${comando}▌` : ''); return; }
     if (comando && ev.key === 'Escape') { ev.stopImmediatePropagation(); comando = ''; mensaje(''); }
   }, true);
-  estado.suscribirSeleccion(() => { col.refrescar(); dist?.pedir(); });
+  estado.suscribirSeleccion(() => { col.refrescar(); gir.armar(); dist?.pedir(); });
   const bJuntas = document.createElement('button'); bJuntas.type = 'button';
   const pintarJuntas = () => { bJuntas.textContent = estado.juntasLimpias ? 'Juntas: unidas ✓' : 'Juntas: muros separados'; bJuntas.setAttribute('aria-pressed', String(estado.juntasLimpias)); };
   bJuntas.title = 'Unidas: los muros que se encuentran (L, T, X, también en ángulo) se dibujan como una sola pieza, sin la línea de la junta y sin superposición. Separados: cada muro con su rectángulo.';
@@ -2758,7 +2774,7 @@ export function montarPlanta(cont: HTMLElement) {
   let copiaManija = false;
   man = montarManijas({
     svg, el, aMundo: ev => aMundo(ev), ajustar: v => aj(v), seleccion: () => apiPlanta.seleccion(), copiar: () => copiaManija,
-    mostrar: () => distribucion() === 'C' && modo === 'mover' && !arrastre && !arrastreNodo && !arrPunta && !col.activo() && !edc.activo() && !cur.activo() && !tan.activo() && !fon.activo(),
+    mostrar: () => distribucion() === 'C' && modo === 'mover' && !estado.proyecto.muros.some(m => m.gira && tramoGiro(m, nivelZ()) && (estado.seleccion === m.id || enMultiM(m))) && !arrastre && !arrastreNodo && !arrPunta && !col.activo() && !edc.activo() && !cur.activo() && !tan.activo() && !fon.activo(),
     pedirDibujo: () => pedirDibujo(), dibujar: () => dibujar(), mensaje: t => mensaje(t), seguir: (f, m, s) => seguirAlArrastrar(f, m, s),
   });
   const abrirCarta: Acciones['carta'] = (q, pest, texto) => {
@@ -2792,8 +2808,8 @@ export function montarPlanta(cont: HTMLElement) {
     vano: t => { if (modo === 'calar' && calQue === 'muro' && calTipo === t) { ponerModo('mover'); return; } if (t !== calTipo) { calAlto = t === 'ventana' ? 1.2 : 2.1; calTipo = t; } calQue = 'muro'; huecoTipo = 'hueco'; losaIni = null; if (modo === 'calar') { armarPanelCal(); dibujar(); } else ponerModo('calar'); },
     calando: () => (modo === 'calar' && calQue === 'muro' ? calTipo : null),
     corregir: h => { if (col.herramientaActiva() === h) { col.cerrar(); ponerModo('mover'); return; } if (modo !== 'mover' && modo !== 'lazo' && modo !== 'colocar') ponerModo('mover'); gui.cerrar(); tan.cerrar(); cur.cerrar(false); col.iniciar(h); },
-    transformar: h => { if (h === 'g90' || h === 'g270' || h === 'ex' || h === 'ey') col.transformar(h); else col.herramienta(h); dist?.pedir(); },
-    colocar: texto => { col.iniciar(null); const p = dock.querySelector<HTMLElement>('.colocar-panel:not([hidden]):not(.guias-panel):not(.tangentes-panel)'), e = p && [...p.querySelectorAll<HTMLElement>('*')].find(x => !x.children.length && (x.textContent ?? '').startsWith(texto)); if (e) { e.scrollIntoView({ block: 'start' }); e.classList.add('destello'); setTimeout(() => e.classList.remove('destello'), 1200); } },
+    transformar: h => { bajarSiGira(); if (h === 'g90' || h === 'g270' || h === 'ex' || h === 'ey') col.transformar(h); else col.herramienta(h); dist?.pedir(); },
+    colocar: texto => { bajarSiGira(); col.iniciar(null); const p = dock.querySelector<HTMLElement>('.colocar-panel:not([hidden]):not(.guias-panel):not(.tangentes-panel)'), e = p && [...p.querySelectorAll<HTMLElement>('*')].find(x => !x.children.length && (x.textContent ?? '').startsWith(texto)); if (e) { e.scrollIntoView({ block: 'start' }); e.classList.add('destello'); setTimeout(() => e.classList.remove('destello'), 1200); } },
     herrColocar: () => col.herramientaActiva(),
     unirPieza: () => unirElegidosEnPieza(), separar: () => { void separarElegidas(); }, borrar: () => borrarElegidos(),
     entrepiso: (q, texto) => {
@@ -2806,6 +2822,7 @@ export function montarPlanta(cont: HTMLElement) {
     guias: () => gui.boton.click(), fondo: () => inCalco.click(), tangentes: q => { if (modo !== 'mover') ponerModo('mover'); tan.abrir(q); }, conTangentes: () => tan.activo(),
     mostrar: { areas: bAreas, zona: bZona, seccion: bSec, escuadra: bVerD, distCentro: bDist },
     avisos: () => bAvisos.click(),
+    girar: () => { if (modo !== 'mover' && modo !== 'lazo') ponerModo('mover'); gir.abrir(); }, conGirar: () => gir.abierta(),
   };
   const juego = registrarJuego(herramientasDiseno(acciones));
   const numero = (t: string) => { const v = Number(t.trim().replace(',', '.')); return t.trim() && isFinite(v) ? v : NaN; };
@@ -2896,7 +2913,7 @@ export function montarPlanta(cont: HTMLElement) {
   });
   // al entrar a un paso, su herramienta de arranque: la carta de la losa, la de la carpintería o la del entrepiso
   const alPaso = (id: IdPaso) => {
-    salirDeTodo();
+    salirDeTodo(); if (id !== 'estructura') gir.abrir(false);
     if (id === 'losa' || id === 'carp') abrirCarta(id === 'losa' ? 'losa' : 'carpinteria', id === 'losa' ? 'forma' : undefined);
     else if (id === 'entrepiso') { ent.activar('losa'); ponerModo('entrepiso'); }
     else ponerModo('mover');
@@ -3249,25 +3266,26 @@ export function montarPlanta(cont: HTMLElement) {
   // «Elegir»: tocar una viga, un ábaco o un capitel (fuera de los muros) lo elige y abre la herramienta del entrepiso
   svg.addEventListener('pointerdown', ev => {
     if (modo !== 'mover' || ev.button > 0 || col.herramientaActiva() || ev.shiftKey) return;
-    if ((ev.target as Element).closest?.('[data-muro], .nodos, .dock-planta')) return;
+    if ((ev.target as Element).closest?.('[data-muro], [data-gira], .nodos, .dock-planta')) return;
     if (!entP?.tocarDesdeElegir(ev)) return;
     ev.preventDefault(); ev.stopImmediatePropagation();
     ponerModo('entrepiso');
   }, true);
   svg.addEventListener('pointerdown', ev => {
     if (modo !== 'mover' || ev.button > 0 || !ev.isTrusted || col.herramientaActiva()) return;
-    if ((ev.target as Element).closest?.('[data-muro], .nodos, .carpinteria.editando, .dock-planta')) return;
+    if ((ev.target as Element).closest?.('[data-muro], [data-gira], .nodos, .carpinteria.editando, .dock-planta')) return;
     const q = aMundo(ev), lim = CERCA_PX / escala;
     let mejor: { id: string; d: number } | null = null;
-    svg.querySelectorAll<SVGGElement>('[data-muro]:not(.ausente)').forEach(g => {
-      const m = estado.proyecto.muros.find(x => x.id === g.dataset.muro); if (!m) return;
+    svg.querySelectorAll<SVGGElement>('[data-muro]:not(.ausente), [data-gira]').forEach(g => {
+      const m0 = estado.proyecto.muros.find(x => x.id === (g.dataset.muro ?? g.dataset.gira)); if (!m0) return;
+      const m = g.dataset.gira ? muroEn(m0, nivelZ()) : m0;
       const d = tipoDe(m) === 'tubo-circ' ? Math.max(0, Math.hypot(q.x - m.x, q.y - m.y) - m.largo / 2)
         : Math.min(...rectangulos(m).map(r => Math.hypot(Math.max(0, Math.abs(q.x - r.x) - r.ax / 2), Math.max(0, Math.abs(q.y - r.y) - r.ay / 2))));
       if (d <= lim && (!mejor || d < mejor.d)) mejor = { id: m.id, d };
     });
     const elegido = mejor as { id: string; d: number } | null;
     if (!elegido) return;
-    const destino = svg.querySelector(`[data-muro="${CSS.escape(elegido.id)}"]`); if (!destino) return;
+    const destino = svg.querySelector(`[data-muro="${CSS.escape(elegido.id)}"]:not(.ausente), [data-gira="${CSS.escape(elegido.id)}"]`); if (!destino) return;
     ev.stopImmediatePropagation(); ev.preventDefault();
     destino.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, clientX: ev.clientX, clientY: ev.clientY, pointerId: ev.pointerId, pointerType: ev.pointerType, button: ev.button, buttons: ev.buttons, shiftKey: ev.shiftKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey, isPrimary: ev.isPrimary }));
   }, true);
@@ -3523,7 +3541,7 @@ export function montarPlanta(cont: HTMLElement) {
         if (!v) return;
         // el rótulo va en el centro del área; si ahí pisa otro texto o un muro, se prueban lugares alrededor (al final)
         const c = a.centro[id];
-        const mu = p.muros.find(o => o.id === id);
+        const mu0 = p.muros.find(o => o.id === id), mu = mu0?.gira ? muroEn(mu0, zN) : mu0;
         const cands: [number, number][] = [[c.x, c.y]];
         if (mu) {
           const { ax, ay } = huella(mu);
@@ -3660,7 +3678,7 @@ export function montarPlanta(cont: HTMLElement) {
     // lo que no está en este nivel (atenuado) va debajo de lo que sí está, para no velarlo
     [...p.muros].sort((a, b) => Number(presenteEn(a, zN, zFund, zTop)) - Number(presenteEn(b, zN, zFund, zTop))).forEach(m => {
       if (muroOculto(p, m)) return;
-      const papel = papeles[m.id]?.[estado.dir] ?? 'sin pieza';
+      const papel = m.gira?.tramos.length ? 'gira con la losa' : papeles[m.id]?.[estado.dir] ?? 'sin pieza';
       const { ax: dx, ay: dy } = huella(m);
       const t = tipoDe(m);
       const esta = presenteEn(m, zN, zFund, zTop);
@@ -3745,6 +3763,7 @@ export function montarPlanta(cont: HTMLElement) {
       });
       svg.appendChild(grupo);
     });
+    gir.dibujar(svg, zN, X, Y);
     // caja del grupo elegido y de los elegidos para agrupar
     const caja = (ms: Muro[], cls: string, rot: string) => {
       if (!ms.length) return;
@@ -4322,7 +4341,7 @@ export function montarPlanta(cont: HTMLElement) {
   let pan: { sx: number; sy: number; c: { x: number; y: number }; toque?: boolean } | null = null;
   let pellizco: { d: number; z: number; mx: number; my: number; c: { x: number; y: number } } | null = null;
   const local = (ev: PointerEvent) => { const r = svg.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
-  const esFondo = (t: EventTarget | null) => !(t as Element | null)?.closest?.('.muro, .nodos, .vertice, .manija-vertice, .editando, .areas-inf text');
+  const esFondo = (t: EventTarget | null) => !(t as Element | null)?.closest?.('.muro, .giro-muro, .nodos, .vertice, .manija-vertice, .editando, .areas-inf text');
   // Lápiz: mientras el lápiz está apoyado o cerca de la pantalla (hasta 0,8 s después), los toques de la mano se ignoran
   let lapizAbajo = false, lapizVisto = 0;
   const ignorados = new Set<number>();
@@ -4963,7 +4982,7 @@ export function montarPlanta(cont: HTMLElement) {
     if (modo !== 'mover') { ev.preventDefault(); svg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return; }
     // «Mover»: sobre un muro o un grupo, el menú de herramientas; en el fondo vacío, como Esc
     // el muro bajo el puntero (el destino del evento puede ser el svg si el arrastre capturó el puntero)
-    const bajo = document.elementsFromPoint(ev.clientX, ev.clientY).map(e => (e.closest?.('g.muro') as SVGGElement | null)?.dataset.id).find(Boolean);
+    const bajo = document.elementsFromPoint(ev.clientX, ev.clientY).map(e => (e.closest?.('g.muro') as SVGGElement | null)?.dataset.id ?? (e.closest?.('g.giro-muro') as SVGGElement | null)?.dataset.gira).find(Boolean);
     const idM = ((ev.target as Element).closest?.('g.muro') as SVGGElement | null)?.dataset.id ?? bajo;
     if (idM) { ev.preventDefault(); menuDe(idM, ev.clientX, ev.clientY); return; }
     if (estado.multi.m.length || estado.multi.g.length || estado.contexto) { ev.preventDefault(); svg.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return; }
@@ -5067,6 +5086,7 @@ export function montarPlanta(cont: HTMLElement) {
       { texto: 'Copiar al portapapeles', atajo: 'Ctrl+C', accion: () => { copiarAlPortapapeles(); } },
       ...(m.receta ? [{ texto: 'Editar la curva…', atajo: 'doble clic', no: mot || false, ayuda: 'Los puntos por los que pasa el muro: mover, agregar, sacar', accion: () => { cur.editarMuro(idM); } } as EntradaMenu] : []),
       { texto: 'Llevar a la zona común', no: mot || false, ayuda: 'Lo corre lo mínimo para que apoye en la losa de todos sus pisos', accion: () => traer([idM]) },
+      ...(m.gira || !motivoSinGiro(p) ? [{ texto: 'Girar con la losa', marcado: !!m.gira, no: muroBloqueado(p, m) ? 'Está bloqueado 🔒' : false, ayuda: 'En cada piso queda en el mismo lugar de la losa; lleva solo peso', accion: () => cambiarGiro([idM], !m.gira) } as EntradaMenu] : []),
       '—',
       ...menuClase([idM]), '—',
       { texto: 'Borrar', atajo: 'Supr', peligro: true, no: mot || false, accion: () => borrarElegidos() }]);
@@ -5179,6 +5199,7 @@ export function montarPlanta(cont: HTMLElement) {
     const paso = ev.shiftKey ? 1 : 0.05;
     const mov: Record<string, [number, number]> = { ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, paso], ArrowDown: [0, -paso] };
     if (!mov[ev.key]) return;
+    if (bajarSiGira()) { ev.preventDefault(); return; }
     const p = estado.proyecto;
     // varios elegidos o un grupo: se mueve todo junto (con sus cotas)
     const sel = !vaciaSel(estado.multi) ? estado.multi : estado.grupoSel ? { m: [], g: [estado.grupoSel] } : null;

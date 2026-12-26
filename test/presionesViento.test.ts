@@ -6,12 +6,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ejemploGuia, type Proyecto } from '../src/engine/modelo';
-import { torresPrueba } from '../src/engine/torresPrueba';
+import { torresPrueba, torreQueGira } from '../src/engine/torresPrueba';
 import { viento102, KN_POR_T } from '../src/engine/cargas/cirsoc102';
 import { calcularProyecto } from '../src/ui/estado';
 import { factoresCaso, fuerzaFranja, mapaCirsoc, mapaPlanilla, rolDeCara, type Caso } from '../src/viento/presiones';
 
-const torres = [ejemploGuia(), ...torresPrueba()];
+const torres = [ejemploGuia(), ...torresPrueba(), torreQueGira()];
 const cerca = (a: number, b: number, tol = 1e-9) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol * Math.max(1, Math.abs(b)));
 
 describe.each(torres.map(p => ({ p, nombre: p.nombre })))('presiones del 102-25 · $nombre', ({ p }) => {

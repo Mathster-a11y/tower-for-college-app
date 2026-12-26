@@ -6,6 +6,7 @@
  */
 import { estado, fmt } from './estado';
 import { h, type H } from './comp';
+import { giraActivo } from '../engine/giraLosa';
 import { entraEnCalculo, type Muro } from '../engine/modelo';
 import type { Tam } from './diagramas';
 
@@ -70,7 +71,7 @@ export function centroCorte(c: H, tam: Tam) {
     const entra = entraEnCalculo(m, zFund, zTop);
     const g = el('g', { class: `corte-muro${entra ? '' : ' fuera'}${estado.seleccion === m.id ? ' sel' : ''}`, 'data-muro': m.id });
     const barra = el('rect', { x: X(i) - wb / 2, y: Y(hasta), width: wb, height: Math.max(2, Y(desde) - Y(hasta)), rx: 2, class: 'barra' });
-    barra.append(el('title', {}, `${m.id}: de ${nombreDe(desde)} a ${nombreDe(hasta)}${entra ? '' : ' · no llega a la fundación: no entra al cálculo de la planilla'}`));
+    barra.append(el('title', {}, `${m.id}: de ${nombreDe(desde)} a ${nombreDe(hasta)}${entra ? '' : giraActivo(m) ? ' · gira con la losa: lleva solo peso, no entra al cálculo del viento' : ' · no llega a la fundación: no entra al cálculo de la planilla'}`));
     const mangoA = el('rect', { x: X(i) - wb / 2 - 3, y: Y(hasta) - 5, width: wb + 6, height: 10, rx: 3, class: 'mango' });
     const mangoB = el('rect', { x: X(i) - wb / 2 - 3, y: Y(desde) - 5, width: wb + 6, height: 10, rx: 3, class: 'mango' });
     mangoA.append(el('title', {}, `Arrastrá: hasta dónde llega ${m.id}`));
@@ -116,6 +117,7 @@ export function centroCorte(c: H, tam: Tam) {
   }
 
   c.append(h('div', { class: 'scroll' }, svg));
-  const fuera = muros.filter(m => !entraEnCalculo(m, zFund, zTop));
+  const giran = muros.filter(giraActivo), fuera = muros.filter(m => !entraEnCalculo(m, zFund, zTop) && !giraActivo(m));
+  if (giran.length) c.append(h('p', { class: 'aviso-linea' }, `${giran.map(m => m.id).join(', ')}: ${giran.length > 1 ? 'giran' : 'gira'} con la losa. ${giran.length > 1 ? 'Llevan' : 'Lleva'} solo peso y no ${giran.length > 1 ? 'entran' : 'entra'} al cálculo del viento.`));
   if (fuera.length) c.append(h('p', { class: 'aviso-linea' }, `${fuera.map(m => m.id).join(', ')}: no ${fuera.length > 1 ? 'arrancan' : 'arranca'} en la fundación y no ${fuera.length > 1 ? 'entran' : 'entra'} al cálculo de la planilla (la carga tiene que bajar hasta la fundación por otro elemento).`));
 }

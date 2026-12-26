@@ -5,13 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { ejemploGuia } from '../src/engine/modelo';
-import { torresPrueba } from '../src/engine/torresPrueba';
+import { torresPrueba, torreQueGira } from '../src/engine/torresPrueba';
 import { aPlanilla } from '../src/engine/mapping';
 import { calcularGuiaPasos, datosGuia } from '../src/engine/metodos/guiaPasos';
 import { libroGuia, HG } from '../src/xlsx/libros/libroGuia';
 import { Evaluador, esError, seEntiende } from '../src/xlsx/formulas';
 
-const torres = [ejemploGuia(), ...torresPrueba()];
+const torres = [ejemploGuia(), ...torresPrueba(), torreQueGira()];
 
 describe.each(torres.map(p => ({ p, nombre: p.nombre })))('planilla de la guía · $nombre', ({ p }) => {
   const asig = aPlanilla(p);

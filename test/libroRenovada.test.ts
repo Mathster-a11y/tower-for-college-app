@@ -6,14 +6,14 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { ejemploGuia, type Proyecto } from '../src/engine/modelo';
-import { torresPrueba } from '../src/engine/torresPrueba';
+import { torresPrueba, torreQueGira } from '../src/engine/torresPrueba';
 import { calcularProyecto } from '../src/ui/estado';
 import { datosRenovada, libroRenovada, HR } from '../src/xlsx/libros/libroRenovada';
 import { Evaluador, esError, seEntiende } from '../src/xlsx/formulas';
 import { vuelco102 } from '../src/engine/metodos/cirsoc';
 import { sueloCirsoc } from '../src/engine/fundaciones';
 
-const torres = [ejemploGuia(), ...torresPrueba()];
+const torres = [ejemploGuia(), ...torresPrueba(), torreQueGira()];
 const casos = [
   ...torres.map(p => ({ p, nivel: 'simple' as const, nombre: `${p.nombre} · simple` })),
   ...[0, 2, 6, 10].map(i => ({ p: torres[i], nivel: 'completa' as const, nombre: `${torres[i].nombre} · completa` })),

@@ -12,7 +12,7 @@ import { moverBordeEnCorte, tramoCorte, type EjeCorte } from '../engine/corte';
 import { cajaSilueta, carpinteriaDeNivel, plantaDeNivel, type Vertice } from '../engine/silueta';
 import { nivelBase } from '../engine/perfil_torre';
 import { nivelesDeLoft } from '../engine/loft';
-import { presenteEn, rectangulos, type Proyecto } from '../engine/modelo';
+import { presenteEn, rectangulos, type Proyecto, cambiosDeEspesor, muroEn } from '../engine/modelo';
 import { anguloPlano, semiplano, type PlanoCorte } from '../engine/planos_corte';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -138,14 +138,15 @@ export function montarCorte(cont: HTMLElement, mensaje: (t: string) => void) {
     // tabiques que corta el plano (de referencia)
     const zF = p.niveles.at(-1)?.cota ?? 0, zT = p.niveles[0]?.cota ?? 0;
     p.muros.forEach(m => {
-      rectangulos(m).forEach(r => {
+      const a0 = Math.max(zF, m.zDesde ?? zF), b0 = Math.min(zT, m.zHasta ?? zT), zs = m.gira?.tramos.length ? [a0, ...cambiosDeEspesor(m, a0, b0), b0] : [a0, b0];
+      zs.slice(1).forEach((b, j) => rectangulos(zs.length > 2 ? muroEn(m, (zs[j] + b) / 2) : m).forEach(r => {
         const u0 = eje === 'x' ? r.y - r.ay / 2 : r.x - r.ax / 2, u1 = eje === 'x' ? r.y + r.ay / 2 : r.x + r.ax / 2;
         if (c < u0 || c > u1) return;
         const w0 = eje === 'x' ? r.x - r.ax / 2 : r.y - r.ay / 2, w1 = eje === 'x' ? r.x + r.ax / 2 : r.y + r.ay / 2;
-        const a = Math.max(zF, m.zDesde ?? zF), b = Math.min(zT, m.zHasta ?? zT);
+        const a = zs[j];
         if (!presenteEn(m, a, zF, zT) && b <= a) return;
         svg.append(el('rect', { x: W(w0), y: Z(b), width: Math.max(1, (w1 - w0) * k), height: Math.max(1, (b - a) * k), class: 'muro-cortado' }));
-      });
+      }));
     });
     // losas, sus bordes (manijas) y la línea de la fachada
     const filas = p.niveles.map((n, i) => ({ n, i, v: previa?.get(i) ?? plantaDeNivel(p, i).silueta })).map(x => ({ ...x, t: tramoCorte(x.v, eje, c) })).filter(x => x.t).sort((a, b) => a.n.cota - b.n.cota);

@@ -9,10 +9,10 @@
  * Coordenadas de three: x = x de la planta, y = altura, z = −y de la planta.
  */
 import { esColumna, formaColumna } from '../engine/renumerar';
-import { abacoDe, abacosDe, agrandar, capitelesDe, centroColumna, columnaLlegaA, contornoForma, contornoViga, cotasAbaco, cotasCapitel, cotasViga, enCota, formaAbaco, vigasDe } from '../engine/entrepiso';
+import { abacoDe, abacosDe, agrandar, capitelesDe, centroColumna, columnaLlegaA, contornoForma, contornoViga, cotasAbaco, cotasCapitel, cotasViga, enCota, formaAbaco, enLaColumna, vigasEn } from '../engine/entrepiso';
 import * as THREE from 'three';
 import { estado } from './estado';
-import { muroEn, presenteEn, type Proyecto } from '../engine/modelo';
+import { muroEn, presenteEn, type Proyecto, cambiosDeEspesor } from '../engine/modelo';
 import { huellaMuro } from '../engine/seccionPieza';
 import { plantaDeNivel } from '../engine/silueta';
 import { discretizarCurva } from '../engine/curvas';
@@ -149,9 +149,13 @@ function rellenoAlzado(p: Proyecto, eje: 'x' | 'y', c: number, matMuro: THREE.Ma
   p.muros.forEach(m => {
     const z0 = m.zDesde ?? zFund, z1 = Math.min(m.zHasta ?? zTop, zTop);
     if (!(z1 > z0)) return;
-    const [ext] = huellaMuro(m) as [number, number][][];
-    if (!ext) return;
-    cortesRecta(ext.map(([x, y]) => ({ x, y })), eje, c).forEach(([s0, s1]) => rect(s0, s1, z0, z1, matMuro));
+    // (si gira con la losa, está en otro lugar en cada piso)
+    const zs = m.gira?.tramos.length ? [z0, ...cambiosDeEspesor(m, z0, z1), z1] : [z0, z1];
+    for (let k = 0; k + 1 < zs.length; k++) {
+      const [ext] = huellaMuro(zs.length > 2 ? muroEn(m, (zs[k] + zs[k + 1]) / 2) : m) as [number, number][][];
+      if (!ext) return;
+      cortesRecta(ext.map(([x, y]) => ({ x, y })), eje, c).forEach(([s0, s1]) => rect(s0, s1, zs[k], zs[k + 1], matMuro));
+    }
   });
   p.niveles.forEach((n, i) => {
     if (n.sinLosa) return;
@@ -183,16 +187,16 @@ function rellenoAlzado(p: Proyecto, eje: 'x' | 'y', c: number, matMuro: THREE.Ma
     p.niveles.forEach(n => {
       if (n.sinLosa) return;
       const z = n.cota, e = espesorLosaEn(p, z), d = { x: n.dx ?? 0, y: n.dy ?? 0 }, mv = (q: { x: number; y: number }) => ({ x: q.x + d.x, y: q.y + d.y });
-      vigasDe(p).forEach(v => { if (!enCota(v, z)) return; const [z0, z1] = cotasViga(v, z, e); cortesRecta(contornoViga(v).map(mv), eje, c).forEach(([s0, s1]) => rect(s0, s1, z0, z1, matLosa)); });
+      vigasEn(p, z).forEach(v => { const [z0, z1] = cotasViga(v, z, e); cortesRecta(contornoViga(v).map(mv), eje, c).forEach(([s0, s1]) => rect(s0, s1, z0, z1, matLosa)); });
       abacosDe(p).forEach(ab => {
         const m = cols.get(ab.columna); if (!m || !enCota(ab, z) || !columnaLlegaA(m, z)) return;
         const cc = centroColumna(m), [z0, z1] = cotasAbaco(ab, z, e);
-        cortesRecta(contornoForma(formaAbaco(ab, formaColumna(m)), cc.x, cc.y).map(mv), eje, c).forEach(([s0, s1]) => rect(s0, s1, z0, z1, matLosa));
+        cortesRecta(enLaColumna(m, z, contornoForma(formaAbaco(ab, formaColumna(m)), cc.x, cc.y)).map(mv), eje, c).forEach(([s0, s1]) => rect(s0, s1, z0, z1, matLosa));
       });
       capitelesDe(p).forEach(k => {
         const m = cols.get(k.columna), fc = m ? formaColumna(m) : null; if (!m || !fc || !enCota(k, z) || !columnaLlegaA(m, z)) return;
         const cc = centroColumna(m), [z0, z1] = cotasCapitel(k, z, e, abacoDe(p, m.id, z));
-        const ab = cortesRecta(contornoForma(fc, cc.x, cc.y).map(mv), eje, c)[0], ar = cortesRecta(contornoForma(agrandar(fc, k.vuelo), cc.x, cc.y).map(mv), eje, c)[0];
+        const ab = cortesRecta(enLaColumna(m, z, contornoForma(fc, cc.x, cc.y)).map(mv), eje, c)[0], ar = cortesRecta(enLaColumna(m, z, contornoForma(agrandar(fc, k.vuelo), cc.x, cc.y)).map(mv), eje, c)[0];
         if (ab && ar) trapecio(ab[0], ab[1], ar[0], ar[1], z0, z1);
         else if (ar) trapecio((ar[0] + ar[1]) / 2, (ar[0] + ar[1]) / 2, ar[0], ar[1], z0, z1);    // el plano solo toca el borde de arriba
       });

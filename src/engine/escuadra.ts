@@ -136,7 +136,7 @@ export function rectsEscuadra(m: Muro): P[][] | null {
 let firmaActiva = '';
 export function criterioDelProyecto(p: { encuentrosCalculo?: 'escuadra' | null; muros: Muro[]; juntas?: Record<string, EleccionJunta> }) {
   const D = p.encuentrosCalculo === 'escuadra';
-  const ms = p.muros.filter(m => m.llega && !(m.zDesde && m.zDesde > 0));
+  const ms = p.muros.filter(m => m.llega && !m.gira?.tramos.length && !(m.zDesde && m.zDesde > 0));
   const f = JSON.stringify([D, p.juntas ?? {}, ms.map(m => [m.id, firmaMuro(m)])]);
   if (activo && f === firmaActiva) return;
   // A (el diseño): el dibujo resuelve los encuentros con aTope; el cálculo usa la sección de cada pieza sin repetir lo que

@@ -18,7 +18,8 @@ import { discretizarCurva } from '../engine/curvas';
 import { solidosEnAltura, prismasCalados } from '../engine/aberturas';
 import { espesorLosaEn } from '../engine/losasTipo';
 import { losasJuntas } from '../engine/losasJuntas';
-import { contornoViga, enCota, vigasDe, abacosDe, contornoForma, NOMBRE_TIPO_VIGA } from '../engine/entrepiso';
+import { tramoGiro } from '../engine/giroMuro';
+import { contornoViga, enCota, enLaColumna, vigasDe, vigasEn, abacosDe, contornoForma, NOMBRE_TIPO_VIGA } from '../engine/entrepiso';
 import { esColumna, formaColumna } from '../engine/renumerar';
 import { tramosBaranda } from '../engine/barandas';
 import { geometriaTecho } from '../engine/techo';
@@ -261,7 +262,7 @@ function cotasAltura(cotas: number[], x: number, mm: number): Ents {
 function firmaPlanta(p: Proyecto, i: number): string {
   const n = p.niveles[i], z = n.cota + 1.2;
   return JSON.stringify([plantaDeNivel(p, i).silueta, carpinteriaDeNivel(p, i)?.v ?? null, n.barandas ?? null, n.sinLosa ?? false,
-    p.muros.filter(m => presente(m, z, p)).map(m => [m.id, muroEn(m, z).espesor, m.aberturas ?? null]),
+    p.muros.filter(m => presente(m, z, p)).map(m => [m.id, muroEn(m, z).espesor, m.aberturas ?? null, ...(m.gira ? [tramoGiro(m, z)] : [])]),
     (p.huecosLosa ?? []).filter(h => huecoEn(h, n.cota)).map(h => h.id), vigasDe(p).filter(v => enCota(v, n.cota)).map(v => v.id)]);
 }
 /** los niveles agrupados: consecutivos con la misma planta van juntos («planta tipo») */
@@ -379,13 +380,13 @@ export function plantaArq(p: Proyecto, i: number, titulo?: string, o: OpcionesPl
     } catch { /* sin panelería: solo el vidrio */ }
   }
   // vigas de la losa de arriba (están arriba del plano de corte): en trazos
-  if (arriba) vigasDe(p).filter(v => enCota(v, arriba.cota)).forEach(v => E.push({ t: 'poli', pts: contornoViga(v), cerrada: true, capa: 'oculto' }));
+  if (arriba) vigasEn(p, arriba.cota).forEach(v => E.push({ t: 'poli', pts: contornoViga(v), cerrada: true, capa: 'oculto' }));
   tramosBaranda(plantaDeNivel(p, i).silueta, n.barandas).forEach(t => E.push({ t: 'poli', pts: t.puntos, cerrada: t.cerrado, capa: n.barandas?.tipo === 'hormigon' ? 'contorno' : 'vista' }));
   // muros y columnas cortados a 1,20 m: una sola pieza por grupo que se toca, rayada como hormigón, contorno grueso
   const cortados = p.muros.filter(m => presente(m, zc, p)).flatMap(m => plantaMuro(muroEn(m, zc), hc));
   unir(cortados).forEach(s => E.push({ t: 'area', pts: s.pts, huecos: s.huecos, relleno: rellenoEst(o), capa: 'corte' }));
   // el núcleo con su nombre (un tubo: ascensores, escaleras y plenos adentro)
-  p.muros.filter(m => presente(m, zc, p) && tipoDe(m) === 'tubo-rect').forEach(m => {
+  p.muros.filter(m => presente(m, zc, p) && tipoDe(m) === 'tubo-rect' && !tramoGiro(m, zc)).forEach(m => {
     const caja = rect(m.x - m.largo / 2, m.y - (m.ladoY ?? m.largo) / 2, m.x + m.largo / 2, m.y + (m.ladoY ?? m.largo) / 2);
     const tieneHuecos = (p.huecosLosa ?? []).some(h => huecoEn(h, z) && h.v.length && dentro(h.v[0], caja));
     if (!tieneHuecos) E.push({ t: 'texto', p: { x: m.x, y: m.y + 1.2 * mm }, s: 'NÚCLEO', alto: 2.5, capa: 'textos', ancla: 'medio', negrita: true }, { t: 'texto', p: { x: m.x, y: m.y - 3 * mm }, s: 'circulación vertical', alto: 1.9, capa: 'textos', ancla: 'medio' });
@@ -485,7 +486,7 @@ export function corteArq(p: Proyecto, eje: EjeCorteArq, c: number, titulo: strin
   losasDibujo(p).forEach(({ n, z, pol }) => {
     const xs = cruces(pol), e = espesorLosaEn(p, z), zs = z - TERM;
     for (let k = 0; k + 1 < xs.length; k += 2) { const r = rect(xs[k], zs - e, xs[k + 1], zs); piezas.push(r); losas.push(r); }
-    vigasDe(p).filter(v => enCota(v, z) && v.tipo !== 'plana').forEach(v => {
+    vigasEn(p, z).filter(v => v.tipo !== 'plana').forEach(v => {
       const vs = cruces(contornoViga(v));
       for (let k = 0; k + 1 < vs.length; k += 2) piezas.push(v.tipo === 'invertida' ? rect(vs[k], zs - e, vs[k + 1], zs - e + v.alto) : rect(vs[k], zs - v.alto, vs[k + 1], zs));
     });
@@ -750,7 +751,7 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
   const pisa = (a2: Caja, b2: Caja) => Math.max(0, Math.min(a2.x1, b2.x1) - Math.max(a2.x0, b2.x0)) * Math.max(0, Math.min(a2.y1, b2.y1) - Math.max(a2.y0, b2.y0));
   const rotulos: { txt: string; sec: string; cands: P[]; ancla: P }[] = [];
   p.muros.filter(m => presente(m, zc, p)).forEach(m => {
-    const me = muroEn(m, zc), tp = tipoEstructural(me), partes = plantaMuro(me, 1.2);
+    const me = muroEn(m, zc), tp = tipoEstructural(muroEn({ ...m, gira: null }, zc)), partes = plantaMuro(me, 1.2);
     partes.forEach(s2 => { E.push({ t: 'area', pts: s2.pts, ...(s2.huecos ? { huecos: s2.huecos } : {}), relleno: 'macizo', capa: 'corte', color: R }); if (!s2.huecos) ocupado.push(cajaDe(s2.pts)); else { const c2 = cajaDe(s2.pts), e2 = me.espesor; ocupado.push({ ...c2, y1: c2.y0 + e2 }, { ...c2, y0: c2.y1 - e2 }, { ...c2, x1: c2.x0 + e2 }, { ...c2, x0: c2.x1 - e2 }); } });
     cuenta[tp.pref] = (cuenta[tp.pref] ?? 0) + 1;
     const nom = `${tp.pref}${cuenta[tp.pref]}`;
@@ -800,7 +801,7 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
   }
   // vigas (bajo la losa, en trazos) y ábacos
   let nV = 0;
-  vigasDe(p).filter(v => enCota(v, z)).forEach(v => {
+  vigasEn(p, z).forEach(v => {
     E.push({ t: 'poli', pts: contornoViga(v), cerrada: true, capa: 'oculto', color: R });
     const mx = (v.a.x + v.b.x) / 2, my = (v.a.y + v.b.y) / 2, L = Math.hypot(v.b.x - v.a.x, v.b.y - v.a.y) || 1, nx = -(v.b.y - v.a.y) / L, ny = (v.b.x - v.a.x) / L, d = v.ancho / 2 + 3 * mm;
     E.push({ t: 'texto', p: { x: mx + nx * d, y: my + ny * d - 1 * mm }, s: `V${++nV} · ${Math.round(v.ancho * 100)}×${Math.round(v.alto * 100)}`, alto: 2, capa: 'textos', ancla: 'medio', fondo: true });
@@ -809,7 +810,7 @@ export function plantaEstructura(p: Proyecto, i: number, titulo?: string, o: Opc
   abacosDe(p).filter(a => enCota(a, z)).forEach(a => {
     const m = p.muros.find(x => x.id === a.columna); if (!m) return;
     const fc = formaColumna(m), pts = a.forma === 'rectangular' || !fc ? rect(m.x - a.a / 2, m.y - a.b / 2, m.x + a.a / 2, m.y + a.b / 2) : contornoForma(fc.forma === 'circular' ? { forma: 'circular', D: a.a } : fc.forma === 'poligonal' ? { ...fc, D: a.a } : { forma: 'rectangular', ax: a.a, ay: a.b }, m.x, m.y);
-    E.push({ t: 'poli', pts, cerrada: true, capa: 'oculto', color: R });
+    E.push({ t: 'poli', pts: enLaColumna(m, z, pts), cerrada: true, capa: 'oculto', color: R });
     const u = usados.get('A') ?? { nombre: 'Ábaco (bajo la losa, en trazos)', n: 0, secciones: new Set<string>() }; u.n++; u.secciones.add(`${Math.round(a.a * 100)}×${Math.round(a.b * 100)} e=${Math.round(a.espesor * 100)}`); usados.set('A', u);
   });
   // el exoesqueleto: las barras cortadas (acero, rellenas) y las vigas de borde más cercanas, en trazos
@@ -953,7 +954,7 @@ export function quintaFachada(p: Proyecto, o: OpcionesPlano = {}): Dibujo {
     notaQuinta = 'Azotea: embudos Ø 110 mm cerca de las esquinas, pendiente mínima 1,5 %, membrana con protección de baldosas';
   }
   // la sala de máquinas y el tanque sobre el núcleo (lo que sobresale de la azotea)
-  p.muros.filter(m => presente(m, top - 0.5, p) && tipoDe(m) === 'tubo-rect').forEach(m => {
+  p.muros.filter(m => presente(m, top - 0.5, p) && tipoDe(m) === 'tubo-rect' && !tramoGiro(m, top - 0.5)).forEach(m => {
     const B = m.largo, H = m.ladoY ?? m.largo, r = rect(m.x - B / 2, m.y - H / 2, m.x + B / 2, m.y + H / 2);
     E.push({ t: 'area', pts: r, relleno: 'claro', capa: 'contorno' }, { t: 'linea', a: r[0], b: r[2], capa: 'lejos' }, { t: 'linea', a: r[1], b: r[3], capa: 'lejos' });
     E.push({ t: 'texto', p: { x: m.x, y: m.y + 1.5 * mm }, s: 'SALA DE MÁQUINAS', alto: 2.2, capa: 'textos', ancla: 'medio', negrita: true }, { t: 'texto', p: { x: m.x, y: m.y - 2.5 * mm }, s: 'y tanque de reserva', alto: 1.9, capa: 'textos', ancla: 'medio' });

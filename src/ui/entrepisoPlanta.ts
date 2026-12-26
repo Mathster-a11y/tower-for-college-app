@@ -19,14 +19,14 @@
  */
 import { estado } from './estado';
 import { esColumna, formaColumna } from '../engine/renumerar';
-import { presenteEn, rectangulos, type Muro } from '../engine/modelo';
+import { muroEn, presenteEn, rectangulos, type Muro } from '../engine/modelo';
 import { espesorLosaEn, nombreLosa, tramoLosaEn } from '../engine/losasTipo';
 import { plantaDeNivel } from '../engine/silueta';
 import { cuerpoLosas } from './paneles';
 import { columnasConPunzonado, predimensionado, type Espesor, type Predimensionado, type Punzonado } from '../engine/predimEntrepiso';
 import {
   ABACO_POR_DEFECTO, CAPITEL_POR_DEFECTO, NOMBRE_JUSTIF, NOMBRE_TIPO_VIGA, VIGA_POR_DEFECTO, abacosDe, agrandar, avisosEntrepiso, capitelesDe, centroColumna,
-  columnaLlegaA, contornoForma, contornoViga, distanciaViga, enCota, flechaViga, formaAbaco, idNuevo, largoViga, medioViga, nombresEntrepiso, vigasDe,
+  columnaLlegaA, enLaColumna, vigaDesdeNivel, vigasEn, contornoForma, contornoViga, distanciaViga, enCota, flechaViga, formaAbaco, idNuevo, largoViga, medioViga, nombresEntrepiso, vigasDe,
   vigasDeBorde, type Abaco, type Capitel, type Entrepiso, type JustifViga, type Punto, type TipoViga, type Viga, acotarEntrepiso, enLimite } from '../engine/entrepiso';
 
 export interface CtxEntrepiso {
@@ -83,14 +83,15 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   const zFT = () => { const p = estado.proyecto; return { zF: p.niveles.at(-1)?.cota ?? 0, zT: p.niveles[0]?.cota ?? 0 }; };
   /** las columnas que se ven en el nivel (las que siguen arriba o las que llegan desde abajo) */
   const columnasNivel = (): Muro[] => { const z = ctx.zNivel(), { zF, zT } = zFT(); return estado.proyecto.muros.filter(m => esColumna(m) && (presenteEn(m, z, zF, zT) || columnaLlegaA(m, z))); };
-  const columnaBajo = (q: Punto, tol = 0.1) => columnasNivel().find(m => rectangulos(m).some(r => Math.abs(q.x - r.x) <= r.ax / 2 + tol && Math.abs(q.y - r.y) <= r.ay / 2 + tol)) ?? null;
+  // (en su lugar en este nivel, si gira con la losa: la que sigue arriba o la que llega de abajo)
+  const columnaBajo = (q: Punto, tol = 0.1) => { const z = ctx.zNivel(); return columnasNivel().find(m => (m.gira ? [muroEn(m, z), muroEn(m, z - 0.01)] : [m]).some(c => rectangulos(c).some(r => Math.abs(q.x - r.x) <= r.ax / 2 + tol && Math.abs(q.y - r.y) <= r.ay / 2 + tol))) ?? null; };
   /**
    * la punta de una viga: el centro de la columna si se toca una (o se pasa cerca), si no el imán de la planta; la
    * segunda punta, además, se endereza si la viga queda a menos de 3° de horizontal o vertical
    */
   const puntaViga = (ev: PointerEvent, desde: Punto | null): Punto => {
     const w = ctx.aMundo(ev), m = columnaBajo(w, 0.35);
-    let q = m ? centroColumna(m) : ctx.pegar(ev);
+    let q = m ? centroColumna(muroEn(m, ctx.zNivel())) : ctx.pegar(ev);
     if (desde && !m) {
       const ang = Math.abs(Math.atan2(q.y - desde.y, q.x - desde.x) * 180 / Math.PI);       // 0 a 180
       if (ang < 3 || ang > 177) q = { x: q.x, y: desde.y };
@@ -108,13 +109,13 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   };
 
   // ------------------------------------------------------------------ qué hay bajo el puntero
-  const vigaBajo = (q: Punto) => vigasDe(estado.proyecto).filter(v => enCota(v, ctx.zNivel())).find(v => {
+  const vigaBajo = (q: Punto) => vigasEn(estado.proyecto, ctx.zNivel()).find(v => {
     // tocar el cuerpo de la viga (también con justificación a una cara) o cerca de su línea
     return dentroPol(q, contornoViga(v)) || distanciaViga(q, v) <= v.ancho / 2 + Math.max(0.15, ini ? 0 : 6 / Math.abs(ctx.X(1) - ctx.X(0)));   // de lejos una viga son 3 px
   }) ?? null;
   const cols = () => new Map(estado.proyecto.muros.filter(esColumna).map(m => [m.id, m]));
-  const abacoBajo = (q: Punto) => { const z = ctx.zNivel(), c = cols(); return abacosDe(estado.proyecto).find(ab => { const m = c.get(ab.columna); if (!m || !enCota(ab, z)) return false; const k = centroColumna(m); return dentroPol(q, contornoForma(formaAbaco(ab, formaColumna(m)), k.x, k.y)); }) ?? null; };
-  const capitelBajo = (q: Punto) => { const z = ctx.zNivel(), c = cols(); return capitelesDe(estado.proyecto).find(cp => { const m = c.get(cp.columna), fc = m ? formaColumna(m) : null; if (!m || !fc || !enCota(cp, z)) return false; const k = centroColumna(m); return dentroPol(q, contornoForma(agrandar(fc, cp.vuelo), k.x, k.y)); }) ?? null; };
+  const abacoBajo = (q: Punto) => { const z = ctx.zNivel(), c = cols(); return abacosDe(estado.proyecto).find(ab => { const m = c.get(ab.columna); if (!m || !enCota(ab, z)) return false; const k = centroColumna(m); return dentroPol(q, enLaColumna(m, z, contornoForma(formaAbaco(ab, formaColumna(m)), k.x, k.y))); }) ?? null; };
+  const capitelBajo = (q: Punto) => { const z = ctx.zNivel(), c = cols(); return capitelesDe(estado.proyecto).find(cp => { const m = c.get(cp.columna), fc = m ? formaColumna(m) : null; if (!m || !fc || !enCota(cp, z)) return false; const k = centroColumna(m); return dentroPol(q, enLaColumna(m, z, contornoForma(agrandar(fc, cp.vuelo), k.x, k.y))); }) ?? null; };
   /** el elemento del entrepiso bajo un punto, de lo más chico a lo más grande: viga, capitel, ábaco */
   const elementoBajo = (q: Punto): { id: string; que: Que } | null => {
     const v = vigaBajo(q); if (v) return { id: v.id, que: 'viga' };
@@ -343,7 +344,7 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
     const p = estado.proyecto, z = ctx.zNivel();
     let id = '';
     const alto = tipoViga === 'plana' ? espesorLosaEn(p, z) : medidas.viga.alto;
-    cambiar(e => { id = idNuevo({ ...p, entrepiso: e }, 'v'); (e.vigas ??= []).push({ id, a, b, tipo: tipoViga, ancho: medidas.viga.ancho, alto, ...(flecha ? { flecha } : {}), ...(justif !== 'eje' ? { justif } : {}) }); });
+    cambiar(e => { id = idNuevo({ ...p, entrepiso: e }, 'v'); (e.vigas ??= []).push(vigaDesdeNivel<Viga>(p, { id, a, b, tipo: tipoViga, ancho: medidas.viga.ancho, alto, ...(flecha ? { flecha } : {}), ...(justif !== 'eje' ? { justif } : {}) }, z)); });
     const v = vigasDe(estado.proyecto).find(x => x.id === id)!, nombre = nombresEntrepiso(estado.proyecto).get(id) ?? id;
     ctx.mensaje(`Viga ${nombre} ${NOMBRE_TIPO_VIGA[tipoViga].toLowerCase()}${flecha ? ' en arco' : ''} de ${f2(largoViga(v))} m (${f2(medidas.viga.ancho)} × ${f2(alto)}, ${NOMBRE_JUSTIF[justif].toLowerCase()}) en todos los niveles. Seguí con otra o tocala para cambiarla.`);
   }
@@ -358,8 +359,8 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
   }
   /** empieza a arrastrar algo de la viga elegida si el toque cae en su tirador (o en su cuerpo) */
   function empezarArrastre(w: Punto): boolean {
-    const v = vigaElegida(), z = ctx.zNivel();
-    if (!v || !enCota(v, z)) return false;
+    const z = ctx.zNivel(), v = sel ? vigasEn(estado.proyecto, z).find(x => x.id === sel) : null;   // donde está en este nivel
+    if (!v) return false;
     const cerca = (q: Punto) => Math.hypot(ctx.X(w.x) - ctx.X(q.x), ctx.Y(w.y) - ctx.Y(q.y)) <= 14;
     const cual = cerca(v.a) ? 'a' : cerca(v.b) ? 'b' : cerca(medioViga(v)) ? 'flecha' : vigaBajo(w)?.id === v.id ? 'toda' : null;
     if (!cual) return false;
@@ -368,8 +369,8 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
       removeEventListener('pointerup', soltar); removeEventListener('pointercancel', soltar);
       const ar = arrastre; arrastre = null;
       if (!ar || !ar.movio) { ctx.redibujar(); return; }
-      const nv = ar.previa;
-      cambiar(e => { const o = (e.vigas ?? []).find(x => x.id === ar.id); if (o) { o.a = nv.a; o.b = nv.b; o.flecha = nv.flecha || null; } });
+      const nv = ar.previa, g = vigaDesdeNivel(estado.proyecto, nv, ctx.zNivel());
+      cambiar(e => { const o = (e.vigas ?? []).find(x => x.id === ar.id); if (o) { o.a = g.a; o.b = g.b; o.flecha = g.flecha || null; } });
       ctx.mensaje(ar.cual === 'flecha' ? (nv.flecha ? `Viga curva: flecha ${f2(Math.abs(nv.flecha))} m, ${f2(largoViga(nv))} m de arco.` : 'Viga recta.') : `Viga de ${f2(largoViga(nv))} m.`);
       armar(); ctx.redibujar();
     };
@@ -449,17 +450,16 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
     const nom = nombresEntrepiso(p), cs = cols();
     abacosDe(p).forEach(ab => {
       const m = cs.get(ab.columna); if (!m || !enCota(ab, z)) return;
-      const c = centroColumna(m), f = formaAbaco(ab, formaColumna(m));
-      g.append(el('polygon', { points: pts(contornoForma(f, c.x, c.y)), class: `ep-abaco${sel === ab.id ? ' elegido' : ''}` }));
-      g.append(el('text', { x: X(c.x), y: Y(c.y) + (Y(c.y - (f.forma === 'rectangular' ? f.ay : f.D) / 2) - Y(c.y)) - 3, class: 'etiqueta ep-txt', 'text-anchor': 'middle' }, nom.get(ab.id) ?? ''));
+      const c = centroColumna(m), f = formaAbaco(ab, formaColumna(m)), k = enLaColumna(m, z, [c])[0];
+      g.append(el('polygon', { points: pts(enLaColumna(m, z, contornoForma(f, c.x, c.y))), class: `ep-abaco${sel === ab.id ? ' elegido' : ''}` }));
+      g.append(el('text', { x: X(k.x), y: Y(k.y) + (Y(c.y - (f.forma === 'rectangular' ? f.ay : f.D) / 2) - Y(c.y)) - 3, class: 'etiqueta ep-txt', 'text-anchor': 'middle' }, nom.get(ab.id) ?? ''));
     });
     capitelesDe(p).forEach(k => {
       const m = cs.get(k.columna), fc = m ? formaColumna(m) : null; if (!m || !fc || !enCota(k, z)) return;
       const c = centroColumna(m);
-      g.append(el('polygon', { points: pts(contornoForma(agrandar(fc, k.vuelo), c.x, c.y)), class: `ep-capitel${sel === k.id ? ' elegido' : ''}` }));
+      g.append(el('polygon', { points: pts(enLaColumna(m, z, contornoForma(agrandar(fc, k.vuelo), c.x, c.y))), class: `ep-capitel${sel === k.id ? ' elegido' : ''}` }));
     });
-    vigasDe(p).forEach(v0 => {
-      if (!enCota(v0, z)) return;
+    vigasEn(p, z).forEach(v0 => {
       const v = conPrevia(v0), elegida = activo && sel === v.id;
       g.append(el('polygon', { points: pts(contornoViga(v)), class: `ep-viga ${v.tipo}${sel === v.id ? ' elegido' : ''}` }));
       const { x: mx, y: my } = medioViga(v);
@@ -483,7 +483,7 @@ export function crearEntrepisoPlanta(ctx: CtxEntrepiso) {
       const usos = columnasConPunzonado(preNivel());
       usos.forEach((x, id) => {
         const m = cs.get(id); if (!m) return;
-        const t = el('text', { x: X(m.x) + 9, y: Y(m.y) + 14, class: `etiqueta ep-uso ${x.ok ? 'ok' : 'mal'}` }, pct(x.uso));
+        const c = enLaColumna(m, z, [m])[0], t = el('text', { x: X(c.x) + 9, y: Y(c.y) + 14, class: `etiqueta ep-uso ${x.ok ? 'ok' : 'mal'}` }, pct(x.uso));
         t.append(el('title', {}, `Punzonado de ${id} (${x.ubicacion}, ${x.seccion}): Vu ${f2(x.Vu)} t, φVc ${f2(x.phiVc)} t`));
         g.append(t);
       });

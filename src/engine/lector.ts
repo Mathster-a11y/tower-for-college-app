@@ -20,6 +20,7 @@ import { entrepisoValido } from './entrepiso';
 import { techoValido } from './techo';
 import { ACABADOS, TIPOS_BARANDA, type AcabadoMetal, type TipoBaranda } from './barandas';
 import { cortarCiclosGrupos } from './grupos';
+import { actualizarGiro } from './giraLosa';
 import { normalizarProyecto, type Muro, type Nivel, type Proyecto } from './modelo';
 import { IDS_METODO, METODOS, type IdMetodo } from './metodos/tipos';
 import { CIUDADES, GCPI } from './cargas/cirsoc102';
@@ -167,6 +168,7 @@ export function leerProyecto(x: unknown): Lectura {
       if (!nulo(m.circular) && !(esObj(m.circular) && num(m.circular.D) && num(m.circular.d) && m.circular.D > 0)) error(`${nom}: la columna circular está dañada.`);
       if (!nulo(m.pieza) && !(esObj(m.pieza) && typeof m.pieza.tipo === 'string' && esObj(m.pieza.med))) error(`${nom}: la pieza tipo está dañada.`);
       for (const k of ['grupo', 'gd', 'cref'] as const) if (!nulo(m[k]) && typeof m[k] !== 'string') error(`${nom}: «${k}» tiene que ser texto.`);
+      if (nulo(m.gira) || m.gira === false) delete m.gira; else if (m.gira === true || esObj(m.gira)) m.gira = { cx: 0, cy: 0, tramos: [] }; else error(`${nom}: «gira con la losa» tiene que ser sí o no.`);
       if (!nulo(m.portico) && typeof m.portico !== 'boolean') error(`${nom}: «pórtico» tiene que ser sí o no.`);
     });
   }
@@ -296,7 +298,10 @@ export function leerProyecto(x: unknown): Lectura {
   }
   if (sueltas) avisos.push(`${sueltas === 1 ? 'Una referencia apuntaba' : `${sueltas} referencias apuntaban`} a muros o grupos que no existen: se soltó.`);
 
-  return { ok: true, proyecto: normalizarProyecto(proyecto), avisos };
+  // los que giran con la losa: sus tramos se rehacen siempre con el perfil de la torre (lo guardado solo dice cuáles son)
+  const listo = normalizarProyecto(proyecto);
+  actualizarGiro(listo);
+  return { ok: true, proyecto: listo, avisos };
 }
 
 /** contorno: lista de vértices (al menos «min») con x e y numéricos (b, c1 y c2 opcionales) */
